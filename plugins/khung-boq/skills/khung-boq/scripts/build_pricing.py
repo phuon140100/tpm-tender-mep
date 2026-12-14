@@ -1034,7 +1034,8 @@ def main(cfg_path):
            # defined name cấp workbook của file kết quả – add-in dùng khi "ghi khung vào file đang mở"
            # (insertWorksheetsFromBase64 chỉ chép sheet, không chép name cấp workbook)
            "names": [[n, d.attr_text] for n, d in wb.defined_names.items()
-                     if d.attr_text and "#REF" not in d.attr_text and "[" not in d.attr_text]}
+                     if d.attr_text and "#REF" not in d.attr_text and "[" not in d.attr_text
+                     and not n.startswith("_xl")]}          # _xlfn.IFERROR… = name hệ thống rác (Google Sheets) – không chép
     with open(os.path.splitext(cfg["output"])[0] + "_log.json", "w", encoding="utf-8") as fh:
         json.dump(rep, fh, ensure_ascii=False, indent=1)
     print(json.dumps({"tong": dict(tot), "so_sheet_MEP": len(detail), "canh_bao": len(LOG["warn"]),
