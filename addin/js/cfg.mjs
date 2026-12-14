@@ -5,7 +5,7 @@ export const SYSTEMS = [
   ["E", "Điện"], ["ELV", "Điện nhẹ"], ["P", "Cấp thoát nước"], ["F", "PCCC"], ["MVAC", "Điều hòa - thông gió"], ["EQ", "Phần thiết bị"],
 ];
 export const FACTOR_LABELS = {
-  W_RATE: "W Rate", W_PRELIM: "W-PRELIM", NTP: "NTP (thầu phụ mua)", WEC: "WEC (WEC mua)", PRE: "PRE (Subc_prelim, NC)", HS_TK: "HS_TK (hệ số giá TK – SUPP7)",
+  W_RATE: "W Rate|hệ số chung", W_PRELIM: "W-PRELIM|chi phí chung", NTP: "NTP|thầu phụ mua", WEC: "WEC|WEC mua", PRE: "PRE|Subc_prelim, NC", HS_TK: "HS_TK|giá TK – SUPP7",
 };
 // Gợi ý xóa (người dùng đã xóa ở dự án 2664) – CHỈ là gợi ý, không bao giờ tự chọn.
 export const DELETE_HINT = /kien truc va hoan thien|cong tac id|giao thong/;

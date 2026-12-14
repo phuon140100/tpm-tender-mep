@@ -125,9 +125,10 @@ $("k-useopen").onclick = () => guard("Đang đọc file đang mở…", async ()
 
 function renderFactors() {
   const f = S.scan.cfg.factors, custom = document.querySelector('input[name="k-fac"]:checked').value === "custom";
+  const lab = (t) => { const [a, b] = String(t).split("|"); return `<b>${esc(a)}</b><small>${esc(b || " ")}</small>`; };
   $("k-factors").innerHTML = Object.entries(f).map(([k, v]) =>
-    `<label>${esc(FACTOR_LABELS[k] || k)}<input data-f="${k}" type="number" step="any" value="${v}" ${custom ? "" : "disabled"}></label>`).join("")
-    + `<label>Head Office (%)<input id="k-ho" type="number" step="any" value="${(S.scan.cfg.head_office * 100).toFixed(1)}" ${custom ? "" : "disabled"}></label>`;
+    `<label class="fac">${lab(FACTOR_LABELS[k] || k)}<input data-f="${k}" type="number" step="any" value="${v}" ${custom ? "" : "disabled"}></label>`).join("")
+    + `<label class="fac">${lab("Head Office|% chi phí VP")}<input id="k-ho" type="number" step="any" value="${(S.scan.cfg.head_office * 100).toFixed(1)}" ${custom ? "" : "disabled"}></label>`;
 }
 document.querySelectorAll('input[name="k-fac"]').forEach((r) => r.onchange = () => S.scan && renderFactors());
 
