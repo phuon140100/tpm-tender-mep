@@ -20,7 +20,7 @@ Mỗi dòng hạng mục MEP có 4 tầng:
 | Nộp CĐT (vùng in) | STT · Mô tả · ĐVT · **KL CĐT** · **KL WEC** · Đơn giá VT · Đơn giá NC · Tổng · **Thành tiền (KL CĐT)** · **Thành tiền WEC** · Ghi chú | Form CĐT + 2 cột WEC chèn thêm |
 | Giá chọn | MAT_SEL, LAB_SEL | giá đã nhân hệ số mua |
 | Nguồn giá | MAT/LAB **FROM RATE SHEET** (lấy từ sheet RATE), SUPP1..7, SUBC1, SUBC2, SUBC3 | giá chọn ở RATE + báo giá NCC / thầu phụ theo dòng |
-| Mã | RATE ROW · Code1_Sys · Code2_Mat (khóa giá) · Code3 (hệ số) · FOR SUMIF (VT, NC) | để tra RATE và tổng hợp theo mã trong INDEX |
+| Mã | RATE ROW · Code1_Sys · Code2_Mat (khóa giá – CHỈ khi có sheet RATE) · Code3 (hệ số) · FOR SUMIF (VT, NC) | để tra RATE và tổng hợp theo mã trong INDEX |
 
 Chuỗi công thức (đúng như file MIS / VER1):
 
@@ -43,7 +43,7 @@ Chuỗi công thức (đúng như file MIS / VER1):
   - Dòng tổng của sheet: "TỔNG CỘNG…" hoặc "TOTAL OF … (EXCL. VAT)", "GRAND TOTAL", "TOTAL CARRIED TO…". Thành tiền WEC ở dòng tổng luôn `=SUBTOTAL(9,<cột WEC><dòng đầu>:<trước dòng tổng>)`; nếu SUBTOTAL/SUM của CĐT bỏ sót dòng hạng mục → cảnh báo (ô CĐT giữ nguyên).
 - **Freeze panes mọi sheet BILL = `A{first_data_row}` (A10)** để khóa các hàng tiêu đề 1–9; bỏ freeze lệch của form CĐT (K10, A430, K441…). Đặt freeze bằng `set_freeze()` (xóa pane + selection cũ trước) – nếu để openpyxl giữ selection cũ của form CĐT, Excel báo file hỏng "Repaired Records: View" và add-in không mở được file kết quả (chốt 14.12.2026).
 - Cột vùng làm việc theo thứ tự: MAT_SEL, LAB_SEL, MAT_SRC, LAB_SRC, S1..S7, SUBC1 (2 cột), SUBC2 (2 cột), SUBC3 (2 cột), RATE_ROW, CODE, CODE2, FACTOR, SUM_MAT, SUM_LAB (36 cột tính từ cột A đến AN khi form có vùng in A:M). **Không còn cột "Lần nộp trước" trong BILL** (phần so sánh lần nộp nằm ở INDEX); đơn giá cũ có sẵn trong form CĐT, nếu có, bị thay bằng công thức và được ghi vào log cảnh báo.
-- **Tiêu đề hàng 7 phải MERGE 2 ô (MAT rate + LABOR) cho mọi cụm đôi**: UNIT RATE SELECTED (N:O), FROM RATE SHEET (P:Q), SUBC1, SUBC2, SUBC3, FOR SUMIF; các cột đơn (SUPP1..7, RATE ROW, Code1_Sys, Code2_Mat, Code3_SELECT) không merge. Bố cục thực tế: N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R..X SUPP1..7 · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF.
+- **Tiêu đề hàng 7 phải MERGE 2 ô (MAT rate + LABOR) cho mọi cụm đôi**: UNIT RATE SELECTED (N:O), FROM RATE SHEET (P:Q), SUBC1, SUBC2, SUBC3, FOR SUMIF; các cột đơn (SUPP1..7, RATE ROW, Code1_Sys, Code2_Mat, Code3_SELECT) không merge. Bố cục thực tế: N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R..X SUPP1..7 · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF (có RATE). **Không tạo sheet RATE: BỎ cột Code2_Mat** → AF Code1_Sys · AG Code3_SELECT · AH:AI FOR SUMIF (chốt 15.12.2026). Cột Code3_SELECT (Hệ số): số dạng `0.000`, chữ đen thường, **canh giữa**, kẻ ô như dòng hạng mục.
 - **Định dạng khung (chốt 18.11.2026, lỗi từng gặp ở dự án Harbor View – KHÔNG được lặp lại):**
   1. **MERGE đủ mọi cụm tiêu đề đôi** ở hàng tiêu đề chính: UNIT RATE SELECTED, FROM RATE SHEET, SUBC1, SUBC2, SUBC3, FOR SUMIF; kẻ viền cho CẢ HAI ô của cụm (ô phụ trong vùng merge cũng phải có viền).
   2. **Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc** từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ và ô trống – không được để chỗ kẻ chỗ chưa; 2 cột WEC trên form (KL WEC, Thành tiền WEC) cũng phải có viền như ô CĐT bên cạnh. (Mã: `border_all` trong build_pricing.py.)

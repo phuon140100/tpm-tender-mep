@@ -253,7 +253,7 @@ def style_like(dst, src, font=None, fill=None, fmt=None):
 class Lay:
     """Vị trí cột SAU khi chèn + vùng làm việc."""
 
-    def __init__(self, cols, m, last_used, start=None):
+    def __init__(self, cols, m, last_used, start=None, rate=True):
         g = {k: CI(v) for k, v in cols.items()}
         self.stt, self.desc, self.unit = L(m(g["stt"])), L(m(g["desc"])), L(m(g["unit"]))
         self.qty = L(m(g["qty"]))
@@ -266,6 +266,8 @@ class Lay:
         names = ["MAT_SEL", "LAB_SEL", "MAT_SRC", "LAB_SRC", "S1", "S2", "S3", "S4", "S5", "S6", "S7",
                  "SUBC1_MAT", "SUBC1_LAB", "SUBC2_MAT", "SUBC2_LAB", "SUBC3_MAT", "SUBC3_LAB",
                  "RATE_ROW", "CODE", "CODE2", "FACTOR", "SUM_MAT", "SUM_LAB"]
+        if not rate:                           # không có sheet RATE: bỏ cột Code2_Mat (khóa giá RATE – vô nghĩa), chốt 15.12.2026
+            names.remove("CODE2")
         self.w = {n: L(s + i) for i, n in enumerate(names)}
         self.supp = [self.w[f"S{i}"] for i in range(1, 8)]
         self.param = {"W": self.w["MAT_SEL"], "NTP": self.w["LAB_SEL"], "WEC": self.w["MAT_SRC"], "PRE": self.w["LAB_SRC"]}
@@ -364,7 +366,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
              W["SUBC1_MAT"]: ("SUBC1", "MAT rate"), W["SUBC1_LAB"]: ("", "LABOR"),
              W["SUBC2_MAT"]: ("SUBC2", "MAT rate"), W["SUBC2_LAB"]: ("", "LABOR"),
              W["SUBC3_MAT"]: ("SUBC3", "MAT rate"), W["SUBC3_LAB"]: ("", "LABOR"),
-             W["RATE_ROW"]: ("RATE ROW", "Dòng trong RATE"), W["CODE"]: ("Code1_Sys", "Mã"), W["CODE2"]: ("Code2_Mat", "Khóa giá RATE"), W["FACTOR"]: ("Code3_SELECT", "Hệ số"),
+             W["RATE_ROW"]: ("RATE ROW", "Dòng trong RATE"), W["CODE"]: ("Code1_Sys", "Mã"), **({W["CODE2"]: ("Code2_Mat", "Khóa giá RATE")} if "CODE2" in W else {}), W["FACTOR"]: ("Code3_SELECT", "Hệ số"),
              W["SUM_MAT"]: ("FOR SUMIF", "MAT"), W["SUM_LAB"]: ("FOR SUMIF", "LABOR")}
     names = cfg.get("suppliers", {}).get(system, [])
     for i, c in enumerate(lay.supp):
@@ -487,14 +489,16 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             ws[f"{c}{r}"].alignment = ALIGN_R
         rm = cfg.get("rate_sheet", True)
         ws[f"{W['CODE']}{r}"].font = FONT_IN          # Code1: chữ XANH DƯƠNG ở mọi chế độ
-        ws[f"{W['CODE2']}{r}"].font = FONT_N
+        if "CODE2" in W:
+            ws[f"{W['CODE2']}{r}"].font = FONT_N
         ws[f"{W['RATE_ROW']}{r}"].font = FONT_N
         ws[f"{W['FACTOR']}{r}"].number_format = "0.000"
+        ws[f"{W['FACTOR']}{r}"].font = FONT_N                       # Hệ số: chữ đen thường, 0.000, CANH GIỮA (chốt 15.12.2026)
         # kẻ ô ĐEN vùng làm việc CHỈ cho dòng có ĐVT (dòng hạng mục)
         for c in W.values():
             cell = ws[f"{c}{r}"]
             cell.border = BOX_BLACK
-            if c in (W["CODE"], W["CODE2"]):
+            if c in (W["CODE"], W.get("CODE2"), W["FACTOR"]):
                 cell.alignment = Alignment(horizontal="center", vertical="center")
 
     sp0, sp1 = lay.supp[0], lay.supp[-1]
@@ -1004,7 +1008,7 @@ def main(cfg_path):
         lay_cfg["first_data_row"], lay_cfg["header_row"] = s_first.get(s, glob_first), s_hdr.get(s, glob_hdr)
         stray = collect_stray(ws, cols_s, lay_cfg["first_data_row"])
         insert_columns(ws, m_s, {ins_s[0]: ins_s[0] - 1, m_s(ins_s[1]) - 1: CI(cols_s["amt"])})
-        lay = Lay(cols_s, m_s, None, start)
+        lay = Lay(cols_s, m_s, None, start, rate=cfg.get("rate_sheet", True))
         lays[s] = lay
         st = {"items": 0, "coded": 0, "nocode": 0, "noqty": 0, "codes": Counter()}
         build_detail_sheet(ws, sysc, cfg, st, lay)
