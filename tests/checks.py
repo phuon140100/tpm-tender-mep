@@ -309,3 +309,46 @@ def check_after_choose(path_v):
     exp = sum((ws[f"F{r}"].value or 0) * (ws[f"N{r}"].value or 0) for r in range(15, 18)) * 0.05
     assert abs(ws["P18"].value - exp) < 1e-6, (ws["P18"].value, exp)
     return "chọn giá + chuỗi hệ số OK"
+
+
+def check_scan_multi(scan):
+    """Sheet gộp nhiều hệ: nhận MEP/AUTO, tiêu đề 2 hàng song ngữ, KL nhà thầu có sẵn, cột Vận chuyển (chốt 15.12.2026)."""
+    S = {s["sheet"]: s for s in scan["sheets"]}
+    m = S["B5 MEP"]
+    assert m["kind"] == "MEP" and m["system"] == "AUTO" and m["frameable"], (m["kind"], m["system"], m["frameable"])
+    assert m["header_row"] == 9 and m["first_data_row"] == 11, (m["header_row"], m["first_data_row"])
+    want = {"stt": "B", "desc": "C", "desc2": "D", "unit": "E", "qty": "F", "qtyw": "G", "mat": "H", "lab": "I", "trans": "J", "tot": "K", "amt": "L", "note": "M"}
+    assert all(m["cols"].get(k) == v for k, v in want.items()), m["cols"]
+    assert S["Summary"]["kind"] == "TONG_HOP" and S["B2 Structure"]["kind"] != "MEP", (S["Summary"]["kind"], S["B2 Structure"]["kind"])
+    return "scan form nhiều hệ OK (MEP/AUTO, tiêu đề 2 hàng hàng 9–10, KL nhà thầu G, Vận chuyển J, mô tả C+D)"
+
+
+def check_frame_multi(path, report):
+    wb = openpyxl.load_workbook(path)
+    ws = wb["B5 MEP"]
+    assert ws["M9"].value.strip() == "Remark" and ws["G9"].value == "Contractor's Quantity", "không được chèn cột khi form có sẵn KL nhà thầu"
+    assert ws["O9"].value == "UNIT RATE SELECTED", ("vùng làm việc bắt đầu O (sau M + 1 cột đệm)", ws["O9"].value)
+    r = 14                                                     # Cu/XLPE/PVC 4C-16mm2
+    assert ws[f"G{r}"].value == f'=IF(F{r}="","",F{r})', "giữ nguyên KL nhà thầu của form"
+    assert ws[f"K{r}"].value == f"=H{r}+I{r}+J{r}", ws[f"K{r}"].value
+    assert ws[f"L{r}"].value == f"=N(G{r})*K{r}", ws[f"L{r}"].value
+    assert ws[f"H{r}"].value == f"=ROUND(O{r}*$O$2,0)", ws[f"H{r}"].value
+    H = {ws.cell(9, c).value: c for c in range(15, 45) if ws.cell(9, c).value}
+    code_c = H["Code1_Sys"]
+    assert ws.cell(16, code_c).value is None and ws[f"L16"].value is None, "dòng ĐVT 'Note' không phải hạng mục"
+    # hệ theo mục: RATE ghi hệ từng dòng – cáp dưới "Cable for ACMV system" vẫn là E; FCU -> MVAC; PPR -> P; bình CC -> F
+    rt = wb["RATE"]
+    sysd = {rt.cell(i, 2).value: rt.cell(i, 23).value for i in range(6, rt.max_row + 1) if rt.cell(i, 2).value}   # W = HỆ
+    assert sysd.get("Cu/XLPE/PVC 4C-16mm2") == "E", sysd
+    assert sysd.get("Fan coil unit FCU-01") == "MVAC" and sysd.get("PPR pipe PN10 DN25") == "P", sysd
+    assert sysd.get("Portable fire extinguisher 4kg") == "F", sysd
+    # mô tả chỉ có cỡ: RATE tách theo nhóm (ống uPVC DN100 ≠ van cổng DN100)
+    assert "uPVC pipe – DN100" in sysd and "Gate valve – DN100" in sysd and "DN100" not in sysd, list(sysd)
+    tot = max(rr for rr in range(11, ws.max_row + 1) if "SUBTOTAL(9,L11" in str(ws[f"L{rr}"].value))
+    pa = ws.print_area if isinstance(ws.print_area, str) else ws.print_area[0]
+    assert pa.split("!")[-1].replace("$", "") == f"A1:M{tot}", ("vùng in tới dòng tổng bill (không có chữ TOTAL)", pa, tot)
+    sm = wb["Summary"]
+    assert sm["F8"].value and "WEC" in sm["F8"].value and sm["F20"].value == f"='B5 MEP'!L{tot}", (sm["F8"].value, sm["F20"].value)
+    warns = (report.get("log") or {}).get("warn") or []
+    assert not any("THÀNH TIỀN" in w for w in warns), warns
+    return "khung form nhiều hệ OK (không chèn cột, L=N(G)*K, K gồm Vận chuyển, hệ theo mục, dòng tổng bill, Summary 'Amount')"

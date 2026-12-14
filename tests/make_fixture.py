@@ -217,5 +217,77 @@ def main_en(out):
     return out
 
 
+def main_multi(out):
+    """Form GỘP NHIỀU HỆ trong 1 sheet (giả lập kiểu "BILL NO.5 MEP WORKS"; số liệu bịa): tiêu đề 2 hàng song ngữ (hàng 9 EN,
+    hàng 10 VN), mô tả 2 cột (C EN, D VN), CÓ SẴN cột KL nhà thầu (G "Contractor's Quantity") và cột Vận chuyển (J),
+    STT là công thức, tiêu đề mục con có STT công thức (không được đổi hệ), dòng tổng bill KHÔNG có chữ TOTAL,
+    sheet Summary cột "Amount" trỏ dạng =+'B5 MEP'!L.. – chốt 15.12.2026."""
+    wb = openpyxl.Workbook()
+    sm = wb.active
+    sm.title = "Summary"
+    sm["B6"] = "SUMMARY OF TENDER/ BẢNG TỔNG HỢP"
+    sm["B8"], sm["C8"], sm["D8"], sm["E8"], sm["F8"] = "Bill No.", "Description", "Diễn giải", "Amount \nTổng cộng (VND)", "Remarks\nGhi chú"
+    st = wb.create_sheet("B2 Structure")
+    st["B7"] = "BILL NO. 2- STRUCTURAL WORKS"
+    for c, v in zip("BCDEFGHIJKLM", ("No", "Description", "Diễn giải", "Unit", "Quantity", "Contractor's Quantity", "Unit Rate", None, None, None, "Amount", "Remark")):
+        if v: st[f"{c}9"] = v
+    st["E11"], st["C11"], st["F11"] = "m3", "Concrete C30", 10
+    ws = wb.create_sheet("B5 MEP")
+    ws["B7"], ws["D7"] = "BILL NO. 5- MEP WORKS", "BẢNG SỐ 5 - CÔNG TÁC CƠ ĐIỆN"
+    h1 = {"B": "No", "C": "Description", "D": "Diễn giải", "E": "Unit", "F": "Quantity", "G": "Contractor's Quantity",
+          "H": "Unit Rate/ Đơn giá (VND)", "L": "Amount", "M": "Remark "}
+    h2 = {"B": "Stt", "E": "Đơn vị", "F": "Khối lượng", "G": "Khối lượng \nNhà thầu", "H": "Material\nVật tư", "I": "Labor\nNhân công",
+          "J": "Transportation\nVận chuyển", "K": "Total\nTổng cộng", "L": "Thành tiền (VND)", "M": "Ghi chú"}
+    for c, v in h1.items():
+        ws[f"{c}9"] = v
+        ws[f"{c}9"].fill = HFILL
+    for c, v in h2.items():
+        ws[f"{c}10"] = v
+    ws.merge_cells("H9:K9")
+    ws.freeze_panes = "A11"
+    rows = [  # (stt, EN, VN, unit, qty) – stt None = công thức đánh số; "SUB" = tiêu đề mục con (STT công thức)
+        ("B.1", "ELECTRICAL SYSTEM", "HỆ THỐNG ĐIỆN", None, None),
+        ("I", "LV DISTRIBUTION", "PHÂN PHỐI HẠ THẾ", None, None),
+        ("SUB", "Cable for ACMV system", "Cáp cho hệ thống ACMV", None, None),   # bẫy: KHÔNG được đổi sang hệ MVAC
+        (None, "Cu/XLPE/PVC 4C-16mm2", "Cáp điện Cu/XLPE/PVC 4C-16mm2", "m", 120),
+        (None, "Main distribution board MSB", "Tủ điện tổng MSB", "set", 1),
+        (None, "Note: see drawings", "Ghi chú: xem bản vẽ", "Note", None),       # bẫy: ĐVT "Note" không phải hạng mục
+        ("B.2", "AIR CONDITIONING AND MECHANICAL VENTILATION SYSTEM", "HỆ THỐNG ĐIỀU HÒA KHÔNG KHÍ VÀ THÔNG GIÓ", None, None),
+        (None, "Fan coil unit FCU-01", "Dàn lạnh FCU-01", "set", 8),
+        (None, "Volume control damper 300x300", "Van gió VCD 300x300", "pcs", 12),
+        ("B.3", "PLUMBING & DRAINAGE SYSTEM", "HỆ THỐNG CẤP THOÁT NƯỚC", None, None),
+        (None, "PPR pipe PN10 DN25", "Ống PPR PN10 DN25", "m", 60),
+        ("SUB", "uPVC pipe", "Ống uPVC", None, None),
+        (None, "DN100", "DN100", "m", 40),                                      # bẫy: mô tả chỉ có cỡ
+        ("SUB", "Gate valve", "Van cổng", None, None),
+        (None, "DN100", "DN100", "pcs", 4),                                     # cùng "DN100" nhưng là VAN -> dòng RATE riêng
+        ("B.4", "FIRE PROTECTION SYSTEM", "HỆ THỐNG PHÒNG CHÁY CHỮA CHÁY", None, None),
+        (None, "Portable fire extinguisher 4kg", "Bình chữa cháy xách tay 4kg", "pcs", 20),
+    ]
+    r, heads = 11, []
+    for stt, en, vi, unit, qty in rows:
+        if stt == "SUB" or stt is None:
+            ws[f"B{r}"] = f'=IF(OR(TRIM($E{r})="",ISNUMBER(SEARCH("note",$E{r}))),"",MAX($B$11:B{r - 1})+1)'
+        else:
+            ws[f"B{r}"] = stt
+        ws[f"C{r}"], ws[f"D{r}"] = en, vi
+        if unit:
+            ws[f"E{r}"] = unit
+        if qty is not None:
+            ws[f"F{r}"] = qty
+            ws[f"G{r}"] = f'=IF(F{r}="","",F{r})'
+            ws[f"K{r}"] = f"=SUM(H{r}:J{r})"
+            ws[f"L{r}"] = f"=IF(ISNUMBER(G{r}),K{r}*G{r},0)"
+        elif stt and stt != "SUB":
+            heads.append(r)
+        r += 1
+    tot = r + 1
+    ws[f"C{tot}"], ws[f"D{tot}"] = "BILL NO. 5- MEP WORKS", "BẢNG SỐ 5 - CÔNG TÁC CƠ ĐIỆN"
+    ws[f"L{tot}"] = f"=SUBTOTAL(9,L11:L{tot - 1})"
+    sm["B20"], sm["C20"], sm["D20"], sm["E20"] = "V", "BILL NO.5 - MEPF WORKS", "BẢNG SỐ 5", f"=+'B5 MEP'!L{tot}"
+    sm["C29"], sm["E29"] = "TOTAL FOR BASE TENDER", "=SUBTOTAL(9,E10:E28)"
+    wb.save(out)
+
+
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "fixture_boq.xlsx")

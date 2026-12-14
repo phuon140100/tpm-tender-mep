@@ -2,7 +2,7 @@
 // Dùng chung cho giao diện add-in và bộ kiểm thử.
 
 export const SYSTEMS = [
-  ["E", "Điện"], ["ELV", "Điện nhẹ"], ["P", "Cấp thoát nước"], ["F", "PCCC"], ["MVAC", "Điều hòa - thông gió"], ["EQ", "Phần thiết bị"],
+  ["E", "Điện"], ["ELV", "Điện nhẹ"], ["P", "Cấp thoát nước"], ["F", "PCCC"], ["MVAC", "Điều hòa - thông gió"], ["EQ", "Phần thiết bị"], ["AUTO", "Nhiều hệ – tự nhận theo mục"],
 ];
 export const FACTOR_LABELS = {
   W_RATE: "W Rate|hệ số chung", W_PRELIM: "W-PRELIM|chi phí chung", NTP: "NTP|thầu phụ mua", WEC: "WEC|WEC mua", PRE: "PRE|Subc_prelim, NC",

@@ -25,12 +25,15 @@ def norm(s):
 SYS_KW = [  # (regex trên tiêu đề sheet không dấu, mã hệ)
     (r"thong tin lien lac|dien nhe|elv|\bict\b|an ninh|camera|telecom|vien thong|extra low voltage", "ELV"),
     (r"phong chay|chua chay|pccc|fire|bao chay", "F"),
-    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b|\bp ?& ?d\b|drainage|water supply", "P"),
+    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b|\bp ?& ?d\b|drainage|water supply|sewage|xu ly nuoc thai|\blpg\b|khi gas", "P"),
     (r"dieu hoa|thong gio|hvac|acmv|hut khoi|air.?condition|ventilation", "MVAC"),
     (r"phan thiet bi|thang may|lift|elevator", "EQ"),
     (r"he thong dien|\bdien\b|electrical|chieu sang|trung the|ha the", "E"),
 ]
-NON_MEP = r"ket cau|be tong|cot thep|kien truc|hoan thien|canh quan|cay xanh|giao thong|chuan bi|bien phap|ghi chu chung|phi ql|quan ly|nhom kinh|so hong|tam tinh|du phong|phan than|ham\b(?! .*dien)"
+NON_MEP = r"preliminar|chi phi chung|ket cau|be tong|cot thep|kien truc|hoan thien|canh quan|cay xanh|giao thong|chuan bi|bien phap|ghi chu chung|phi ql|quan ly|nhom kinh|so hong|tam tinh|du phong|phan than|ham\b(?! .*dien)"
+# Sheet GỘP nhiều hệ MEP (VD "B5 MEP" – BILL NO.5 MEP WORKS: Điện, ĐHKK, CTN, PCCC… trong 1 sheet): mã hệ "AUTO" =
+# tự nhận hệ theo từng MỤC (tiêu đề nhóm A.1/B.1/I/II…) khi dựng khung – chốt 15.12.2026 (BOQ GO! Pleiku)
+MULTI_MEP = r"\bmep\b|\bmepf\b|\bm ?& ?e\b|\bm&e\b|co dien|co - dien"
 MEP_INSIDE = r"chieu sang|he thong dien|thiet bi dien|\bden\b|cap nuoc|thoat nuoc|\bbom\b|pccc|chua chay|dieu hoa|thong gio|\bquat\b|thiet bi ve sinh|dau noi dien|trung the"
 
 
@@ -90,6 +93,8 @@ def detect_layout_strict(ws):
                     cols["lab"] = L(c)
                 elif v.startswith("tong") or "total" in v:
                     cols["tot"] = L(c)
+                elif "transport" in v or v.startswith("van chuyen"):
+                    cols["trans"] = L(c)
             first = r + 2
             if any(re.fullmatch(r"\[?\d\]?|\(\d\)", norm(c.value)) for c in ws[r + 2] if c.value is not None):
                 first = r + 3
@@ -98,6 +103,10 @@ def detect_layout_strict(ws):
 
 
 _KW = [
+    # KL NHÀ THẦU có sẵn trong form (VD "Contractor's Quantity / Khối lượng Nhà thầu") = cột KL WEC, không chèn thêm
+    ("qtyw", ("contractor's quantity", "contractors quantity", "contractor quantity", "khoi luong nha thau", "kl nha thau",
+              "tenderer's quantity", "tenderer quantity", "bidder's quantity")),
+    ("trans", ("transportation", "van chuyen", "transport")),
     ("stt", ("stt", "no", "item no", "so tt", "tt")),
     ("desc", ("noi dung", "dien giai", "description", "hang muc", "mo ta", "cong viec", "ten vat tu", "ten thiet bi", "ten cong", "danh muc", "particular", "work item", "item description")),
     ("unit", ("dvt", "don vi", "unit", "uom", "dv tinh")),
@@ -121,6 +130,20 @@ def _field_of(v):
     return None
 
 
+def _row_fields(ws, r):
+    cols, hit, qtys = {}, 0, []
+    for c in ws[r]:
+        if c.value is None or not isinstance(c.value, str) or c.value.startswith("="): continue
+        f = _field_of(norm(c.value))
+        if f == "qty": qtys.append(c.column)
+        if f == "desc" and "desc" in cols and "desc2" not in cols:
+            cols["desc2"] = L(c.column)
+            continue
+        if f and f not in cols:
+            cols[f] = L(c.column); hit += 1
+    return cols, hit, qtys
+
+
 def detect_layout_loose(ws):
     """Chấp nhận mọi bố cục: chấm điểm từng hàng tiêu đề (VN/EN, 1–2 hàng), thiếu cột Mô tả/ĐVT thì suy từ nội dung."""
     best = None
@@ -130,6 +153,9 @@ def detect_layout_loose(ws):
             if c.value is None: continue
             f = _field_of(norm(c.value))
             if f == "qty": qtys.append(c.column)
+            if f == "desc" and "desc" in cols and "desc2" not in cols:
+                cols["desc2"] = L(c.column)          # mô tả 2 thứ tiếng: Description (EN) + Diễn giải (VN)
+                continue
             if f and f not in cols:
                 cols[f] = L(c.column); hit += 1
         if len(qtys) > 1:
@@ -141,6 +167,17 @@ def detect_layout_loose(ws):
         if hit >= 2 and ("unit" in cols or "desc" in cols or "qty" in cols):
             if best is None or hit > best[0]: best = (hit, r, cols)
     r0, cols = (best[1], best[2]) if best else (0, {})
+    # TIÊU ĐỀ 2 HÀNG song ngữ (VD hàng 9 "No|Description|Diễn giải|Unit|Quantity|…", hàng 10 "Stt|Đơn vị|Khối lượng|Material|Labor…"):
+    # hàng trên cũng là tiêu đề (≥3 trường) -> lấy hàng trên làm tiêu đề chính, hàng đang chọn là hàng phụ – chốt 15.12.2026
+    if best and r0 > 1:
+        pc, ph, _ = _row_fields(ws, r0 - 1)
+        if ph >= 3 and ("desc" in pc or "desc" not in cols):
+            merged = dict(pc)
+            for k, v in cols.items():
+                if k not in merged and v not in merged.values():
+                    merged[k] = v
+            cols, r0 = merged, r0 - 1
+            if "_qty_parts" in best[2]: cols["_qty_parts"] = best[2]["_qty_parts"]
     # hàng phụ ngay dưới (VT/NC/Tổng)
     sub = False
     if best:
@@ -149,13 +186,15 @@ def detect_layout_loose(ws):
             if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
             elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column); sub = True
             elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
+            elif "transport" in v or v.startswith("van chuyen"): cols["trans"] = L(c.column); sub = True
+            elif v and _field_of(v) == "qtyw": cols.setdefault("qtyw", L(c.column))
     # suy từ nội dung nếu thiếu
     start = r0 + (2 if sub else 1)          # hàng tiêu đề phụ (MATERIAL/LABOUR/TOTAL) không phải dòng dữ liệu
     if "unit" not in cols or "desc" not in cols:
         cnt, ln = {}, {}
         for row in ws.iter_rows(min_row=start, max_row=min(ws.max_row, start + 600)):
             for c in row:
-                if isinstance(c.value, str) and c.value.strip():
+                if isinstance(c.value, str) and c.value.strip() and not c.value.startswith("="):
                     t = norm(c.value).strip()
                     if t in _UNITS: cnt[c.column] = cnt.get(c.column, 0) + 1
                     ln.setdefault(c.column, []).append(len(c.value))
@@ -216,6 +255,9 @@ def main(path, out=None):
                         if re.search(rx, ht):
                             sysc = code
                             break
+            if not sysc and re.search(MULTI_MEP, norm(ws.title) + " | " + nt + " | " + heading_text(ws, (hdr or 12) - 1)):
+                sysc = "AUTO"                         # 1 sheet nhiều hệ: tự nhận hệ theo từng mục khi dựng khung
+                reason = "sheet gộp nhiều hệ MEP – tự nhận hệ theo từng mục"
             if re.search(NON_MEP, nt) and not sysc:
                 kind = "KHONG_MEP"
                 # có mục MEP lẫn bên trong?

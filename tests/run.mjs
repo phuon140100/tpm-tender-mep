@@ -136,6 +136,32 @@ async function main() {
     }
   } catch (e) { bad("form tiếng Anh", e); }
 
+  console.log("\n[5] Form gộp nhiều hệ MEP trong 1 sheet (KL nhà thầu có sẵn, Vận chuyển, song ngữ)");
+  try {
+    await call(`make_fixture.main_multi("/work/fixture_multi.xlsx")`);
+    const fx = py.FS.readFile("/work/fixture_multi.xlsx");
+    await writeFile(path.join(OUT, "fixture_multi.xlsx"), fx);
+    const scanM = await scanWorkbook(py, fx);
+    py.globals.set("SCAN_M", JSON.stringify(scanM));
+    ok(await call(`import json; checks.check_scan_multi(json.loads(SCAN_M))`));
+    const { cfg, errors } = makeCfg(scanM, { project_name: "THỬ MULTI", revision_label: "R1", rate_sheet: true, roles: defaultRoles(scanM), factors: {} });
+    if (!cfg) throw new Error("makeCfg: " + errors.join("; "));
+    py.FS.writeFile("/work/input.xlsx", fx);
+    const built = await buildFrame(py, cfg);
+    const f = path.join(OUT, "khung_MULTI.xlsx");
+    await writeFile(f, built.bytes);
+    await toPy(f, "/work/k_M.xlsx");
+    py.globals.set("REP_M", JSON.stringify(built.report));
+    ok(await call(`import json; checks.check_frame_multi("/work/k_M.xlsx", json.loads(REP_M))`));
+    if (SOFFICE) {
+      const rc = recalc(f);
+      await toPy(rc, "/work/k_M_v.xlsx");
+      const errs = JSON.parse(await call(`import json; json.dumps(checks.errors_in("/work/k_M_v.xlsx"))`));
+      if (errs.length) throw new Error("Lỗi công thức: " + errs.slice(0, 10).join(", "));
+      ok("form nhiều hệ: tính lại không lỗi công thức");
+    }
+  } catch (e) { bad("form nhiều hệ", e); }
+
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
   process.exit(failed ? 1 : 0);
 }
