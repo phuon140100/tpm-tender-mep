@@ -7,12 +7,18 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const S = { scan: null, bytes: null, fileName: "", roles: {}, result: null, plan: null, undo: null, inExcel: false };
 
 // ---------------------------------------------------------------- trạng thái / worker
+// Thông báo NỔI ở đáy pane (không che tiêu đề/tab – lỗi 15.12.2026): đang chạy -> giữ tới khi xong;
+// xong/thông tin -> tự ẩn sau vài giây; lỗi -> giữ tới khi bấm vào để tắt.
+let statusTimer = null;
 function status(msg, kind = "") {
   const el = $("status");
+  clearTimeout(statusTimer);
   if (!msg) return el.classList.add("hidden");
   el.className = "status " + kind;
-  el.innerHTML = (kind === "busy" ? '<span class="spin"></span>' : "") + esc(msg);
+  el.innerHTML = (kind === "busy" ? '<span class="spin"></span>' : "") + esc(msg) + (kind === "bad" ? ' <span class="x">✕</span>' : "");
+  if (kind !== "busy" && kind !== "bad") statusTimer = setTimeout(() => el.classList.add("hidden"), Math.min(9000, 4000 + msg.length * 30));
 }
+document.getElementById("status").onclick = () => { if (!document.getElementById("status").className.includes("busy")) status(""); };
 const worker = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
 let seq = 0;
 const waiting = new Map();
