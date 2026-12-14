@@ -1,16 +1,16 @@
-:root { --y: #FFC20E; --g: #1f7a4d; --g2: #e8f4ee; --b: #0b5cad; --r: #b42318; --o: #b54708; --line: #d9dee3; --mut: #5f6b76; --bg: #f6f7f9; }
+:root { --y: #F4E06E; --k: #26241F; --g: #1f7a4d; --g2: #e8f4ee; --b: #0b5cad; --r: #b42318; --o: #b54708; --line: #d9dee3; --mut: #5f6b76; --bg: #f6f7f9; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 13px/1.45 "Segoe UI", Arial, sans-serif; color: #1d2329; background: var(--bg); }
 header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); padding: 8px 10px 0; }
-.brand { font-weight: 700; color: #111; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.brand { font-weight: 700; color: var(--k); font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .brand img { border-radius: 4px; }
 nav { display: flex; gap: 2px; margin-top: 6px; }
 .tab { border: 0; background: none; padding: 7px 10px; cursor: pointer; border-bottom: 3px solid transparent; font: inherit; color: var(--mut); }
-.tab.active { color: #111; border-bottom-color: var(--y); font-weight: 600; }
+.tab.active { color: var(--k); border-bottom-color: var(--y); font-weight: 600; }
 .pane { padding: 8px; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 h2 { font-size: 13.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 6px; }
-.n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #111; color: var(--y); font-size: 11px; }
+.n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--k); color: var(--y); font-size: 11px; }
 .sub { font-weight: 600; margin: 10px 0 4px; }
 .req .badge { background: #fde8e7; color: var(--r); border-radius: 10px; padding: 0 7px; font-size: 11px; font-weight: 600; }
 .muted { color: var(--mut); }
@@ -26,8 +26,8 @@ input:not([type=radio]):not([type=checkbox]), select, textarea { width: 100%; ma
 input:focus, select:focus, textarea:focus { outline: 2px solid #b8dcc8; border-color: var(--g); }
 .btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; color: #1d2329; }
 .btn:hover { background: #f1f3f5; }
-.btn.primary { background: var(--y); border-color: #e0a800; color: #111; font-weight: 600; }
-.btn.primary:hover { background: #f2b600; }
+.btn.primary { background: var(--y); border-color: #d9c24f; color: var(--k); font-weight: 600; }
+.btn.primary:hover { background: #ecd44f; }
 .btn.big { padding: 8px 20px; font-weight: 600; }
 .btn:disabled { opacity: .5; cursor: default; }
 .hidden { display: none !important; }

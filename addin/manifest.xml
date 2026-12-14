@@ -5,13 +5,13 @@
   xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
   xsi:type="TaskPaneApp">
   <Id>b8e47848-fb92-4ee0-b99b-f85ec1728078</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.3.0</Version>
   <ProviderName>TPM</ProviderName>
   <DefaultLocale>vi-VN</DefaultLocale>
   <DisplayName DefaultValue="TPM Tender MEP"/>
   <Description DefaultValue="Tạo khung làm giá MEP và chọn giá – chạy cùng mã nguồn với skill khung-boq và điền-giá."/>
-  <IconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png"/>
-  <HighResolutionIconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-64.png"/>
+  <IconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png?v=2"/>
+  <HighResolutionIconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-64.png?v=2"/>
   <SupportUrl DefaultValue="https://github.com/phuon140100/tpm-tender-mep"/>
   <AppDomains><AppDomain>https://phuon140100.github.io</AppDomain></AppDomains>
   <Hosts><Host Name="Workbook"/></Hosts>
@@ -44,9 +44,9 @@
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="Icon16" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-16.png"/>
-        <bt:Image id="Icon32" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png"/>
-        <bt:Image id="Icon80" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-80.png"/>
+        <bt:Image id="Icon16" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-16.png?v=2"/>
+        <bt:Image id="Icon32" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png?v=2"/>
+        <bt:Image id="Icon80" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-80.png?v=2"/>
       </bt:Images>
       <bt:Urls>
         <bt:Url id="Repo" DefaultValue="https://github.com/phuon140100/tpm-tender-mep"/>
