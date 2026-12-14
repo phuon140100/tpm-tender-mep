@@ -266,7 +266,8 @@ class Lay:
         names = ["MAT_SEL", "LAB_SEL", "MAT_SRC", "LAB_SRC", "S1", "S2", "S3", "S4", "S5", "S6", "S7",
                  "SUBC1_MAT", "SUBC1_LAB", "SUBC2_MAT", "SUBC2_LAB", "SUBC3_MAT", "SUBC3_LAB",
                  "RATE_ROW", "CODE", "CODE2", "FACTOR", "SUM_MAT", "SUM_LAB"]
-        if not rate:                           # không có sheet RATE: bỏ cột Code2_Mat (khóa giá RATE – vô nghĩa), chốt 15.12.2026
+        if not rate:                           # không có sheet RATE: bỏ RATE ROW + Code2_Mat (chỉ dùng để tra RATE), chốt 15.12.2026
+            names.remove("RATE_ROW")
             names.remove("CODE2")
         self.w = {n: L(s + i) for i, n in enumerate(names)}
         self.supp = [self.w[f"S{i}"] for i in range(1, 8)]
@@ -366,7 +367,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
              W["SUBC1_MAT"]: ("SUBC1", "MAT rate"), W["SUBC1_LAB"]: ("", "LABOR"),
              W["SUBC2_MAT"]: ("SUBC2", "MAT rate"), W["SUBC2_LAB"]: ("", "LABOR"),
              W["SUBC3_MAT"]: ("SUBC3", "MAT rate"), W["SUBC3_LAB"]: ("", "LABOR"),
-             W["RATE_ROW"]: ("RATE ROW", "Dòng trong RATE"), W["CODE"]: ("Code1_Sys", "Mã"), **({W["CODE2"]: ("Code2_Mat", "Khóa giá RATE")} if "CODE2" in W else {}), W["FACTOR"]: ("Code3_SELECT", "Hệ số"),
+             **({W["RATE_ROW"]: ("RATE ROW", "Dòng trong RATE")} if "RATE_ROW" in W else {}), W["CODE"]: ("Code1_Sys", "Mã"), **({W["CODE2"]: ("Code2_Mat", "Khóa giá RATE")} if "CODE2" in W else {}), W["FACTOR"]: ("Code3_SELECT", "Hệ số"),
              W["SUM_MAT"]: ("FOR SUMIF", "MAT"), W["SUM_LAB"]: ("FOR SUMIF", "LABOR")}
     names = cfg.get("suppliers", {}).get(system, [])
     for i, c in enumerate(lay.supp):
@@ -491,7 +492,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         ws[f"{W['CODE']}{r}"].font = FONT_IN          # Code1: chữ XANH DƯƠNG ở mọi chế độ
         if "CODE2" in W:
             ws[f"{W['CODE2']}{r}"].font = FONT_N
-        ws[f"{W['RATE_ROW']}{r}"].font = FONT_N
+        if "RATE_ROW" in W:
+            ws[f"{W['RATE_ROW']}{r}"].font = FONT_N
         ws[f"{W['FACTOR']}{r}"].number_format = "0.000"
         ws[f"{W['FACTOR']}{r}"].font = FONT_N                       # Hệ số: chữ đen thường, 0.000, CANH GIỮA (chốt 15.12.2026)
         # kẻ ô ĐEN vùng làm việc CHỈ cho dòng có ĐVT (dòng hạng mục)

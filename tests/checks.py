@@ -40,13 +40,15 @@ def check_frame(path, rate):
     ws = wb["BILL 4.3"]
     H = _hdr(ws, 7)
     # không RATE: bỏ cột Code2_Mat (chốt 15.12.2026) -> Hệ số/FOR SUMIF lùi 1 cột
-    FAC, SM, SL, END, NOTE = ("AH", "AI", "AJ", "AJ", "AL") if rate else ("AG", "AH", "AI", "AI", "AK")
+    # không RATE: bỏ RATE ROW + Code2_Mat -> Code1 AE, Hệ số AF, FOR SUMIF AG:AH
+    CODE, FAC, SM, SL, END, NOTE = ("AF", "AH", "AI", "AJ", "AJ", "AL") if rate else ("AE", "AF", "AG", "AH", "AH", "AJ")
     assert H["E"].startswith("KHỐI LƯỢNG") and H["F"] == "KHỐI LƯỢNG WEC", H
     assert H["J"].startswith("THÀNH TIỀN") and H["K"] == "THÀNH TIỀN WEC" and H["L"].startswith("GHI CHÚ"), H
     assert H["N"] == "UNIT RATE SELECTED" and H["P"] == "FROM RATE SHEET", H
     assert H["Y"] == "SUBC1" and H["AA"] == "SUBC2" and H["AC"] == "SUBC3", H
-    assert H["AE"] == "RATE ROW" and H["AF"] == "Code1_Sys" and H[FAC] == "Code3_SELECT", H
-    assert (H.get("AG") == "Code2_Mat") == rate and "Code2_Mat" not in [v for k, v in H.items() if not rate], ("Code2_Mat chỉ có khi có RATE", H)
+    assert H[CODE] == "Code1_Sys" and H[FAC] == "Code3_SELECT", H
+    assert ((H.get("AE") == "RATE ROW") and (H.get("AG") == "Code2_Mat")) == rate, H
+    assert rate or not ({"RATE ROW", "Code2_Mat"} & set(H.values())), ("không RATE: không có RATE ROW / Code2_Mat", H)
     assert H[SM] == "FOR SUMIF" and not H.get(L(CI(END) + 1)), ("vùng làm việc phải kết thúc ở cột " + END, H)
     assert ws["X7"].value == "SUPP7", ws["X7"].value          # bỏ "GIÁ TK" (15.12.2026)
     merged = {str(m) for m in ws.merged_cells.ranges}
@@ -67,7 +69,7 @@ def check_frame(path, rate):
     # trùng vùng làm việc (cột N:AJ từ hàng tiêu đề trở xuống) -> dời ra sau vùng làm việc, cùng dòng (AL)
     assert ws["N4"].value == "Nhà thầu xin vui lòng lưu ý:" and ws["N4"].font.color.rgb.endswith("0000FF"), (ws["N4"].value, ws["L4"].value)
     assert ws[f"{NOTE}12"].value == "Bổ sung" and ws[f"{NOTE}15"].value == "TCQ-04", (ws[f"{NOTE}12"].value, ws[f"{NOTE}15"].value)
-    assert all(ws.cell(r, c).value not in ("Bổ sung", "TCQ-04") for r in range(1, 40) for c in range(14, 37)), "không được nằm trong vùng làm việc"
+    assert all(ws.cell(r, c).value not in ("Bổ sung", "TCQ-04") for r in range(1, 40) for c in range(14, CI(END) + 1)), "không được nằm trong vùng làm việc"
     # logo (hình) giữ nguyên, dời theo cột chèn: H -> I (chèn KL WEC sau E)
     assert len(ws._images) == 1, ("mất hình ảnh/logo của CĐT", len(ws._images))
     assert ws._images[0].anchor._from.col == 8, ("logo phải dời từ H sang I", ws._images[0].anchor._from.col)
@@ -86,18 +88,18 @@ def check_frame(path, rate):
     assert ws[f"H{r}"].value == f"=ROUND(O{r}*$N$2,0)", ws[f"H{r}"].value
     assert ws[f"I{r}"].value == f"=G{r}+H{r}" and ws[f"J{r}"].value == f"=E{r}*I{r}" and ws[f"K{r}"].value == f"=F{r}*I{r}"
     assert ws[f"F{r}"].value is None, "KL WEC là ô nhập tay – để trống"
-    assert ws[f"{FAC}{r}"].value == f"=VLOOKUP(AF{r},INDEX!$C$5:$M$400,10,0)", ws[f"{FAC}{r}"].value
+    assert ws[f"{FAC}{r}"].value == f"=VLOOKUP({CODE}{r},INDEX!$C$5:$M$400,10,0)", ws[f"{FAC}{r}"].value
     # Hệ số: 0.000, canh giữa (chốt 15.12.2026)
     assert ws[f"{FAC}{r}"].number_format == "0.000" and ws[f"{FAC}{r}"].alignment.horizontal == "center", ws[f"{FAC}{r}"].alignment.horizontal
     assert ws[f"{SM}{r}"].value == f"=F{r}*G{r}" and ws[f"{SL}{r}"].value == f"=F{r}*H{r}"
-    assert ws[f"P{r}"].font.color.rgb.endswith("0000FF") and ws[f"AF{r}"].font.color.rgb.endswith("0000FF")
+    assert ws[f"P{r}"].font.color.rgb.endswith("0000FF") and ws[f"{CODE}{r}"].font.color.rgb.endswith("0000FF")
     # viền đen vùng làm việc (chốt 15.12.2026 – thay quy tắc 18.11): CHỈ hàng tiêu đề (7–8) + dòng hạng mục (có ĐVT,
     # không phải SUBTOTAL); dòng nhóm/mô tả/trống/tổng phụ KHÔNG kẻ
     n_item = n_plain = 0
     for rr in range(7, 24):
         is_item = rr >= 10 and ws[f"D{rr}"].value not in (None, "") and not ("SUBTOTAL" in str(ws[f"J{rr}"].value).upper())
         want = rr in (7, 8) or is_item
-        for c in ("N", "O", "X", "Z", "AF", END):
+        for c in ("N", "O", "X", "Z", CODE, END):
             cell = ws[f"{c}{rr}"]
             b = cell.border
             inner = type(cell).__name__ == "MergedCell"      # ô phụ của vùng merge: cạnh trái nằm bên trong vùng, không hiển thị
@@ -121,8 +123,8 @@ def check_frame(path, rate):
         assert list(codes).count("Ống PPR PN10 DN25") == 1, "mô tả trùng phải gộp 1 dòng RATE"
     else:
         assert ws[f"P{r}"].value is None and ws[f"Q{r}"].value is None, "chế độ không RATE: FROM RATE SHEET để trống"
-        assert ws["AF15"].value == "CABB", ws["AF15"].value     # Cu/XLPE/PVC/FR 3C-25mm2
-        assert wb["BILL 4.5"]["AF14"].value == "MH", wb["BILL 4.5"]["AF14"].value
+        assert ws["AE15"].value == "CABB", ws["AE15"].value     # Cu/XLPE/PVC/FR 3C-25mm2
+        assert wb["BILL 4.5"]["AE14"].value == "MH", wb["BILL 4.5"]["AE14"].value
     # bảng tổng hợp: cột WEC ngay sau THÀNH TIỀN, trước GHI CHÚ; trỏ đúng dòng TỔNG CỘNG kể cả khi CĐT trỏ lệch cột
     th = wb["BANG TONG HOP"]
     assert str(th["E6"].value).startswith("THÀNH TIỀN WEC") and th["F6"].value == "GHI CHÚ", (th["E6"].value, th["F6"].value)
