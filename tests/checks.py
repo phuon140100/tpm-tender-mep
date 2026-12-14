@@ -51,6 +51,12 @@ def check_frame(path, rate):
     assert ws["R1"].value == "Hệ số giá TK" and ws["R2"].value == "=HS_TK", (ws["R1"].value, ws["R2"].value)
     assert [ws[f"{c}1"].value for c in "NOPQ"] == ["W Rate", "Sub buy", "WEC buy", "Subc_prelim,NC"]
     assert ws.freeze_panes == "A10", ws.freeze_panes
+    # giữ nền tiêu đề gốc (form giả lập: vàng FFFF99), vùng in sát form A:L, xem Page Break Preview (chốt 15.12.2026)
+    assert ws["C7"].fill.fgColor.rgb.endswith("FFFF99") and ws["E7"].fill.fgColor.rgb.endswith("FFFF99"), ws["C7"].fill.fgColor.rgb
+    assert ws["F7"].fill.fgColor.rgb.endswith("FFFF99"), ("cột KL WEC lấy nền cột bên cạnh", ws["F7"].fill.fgColor.rgb)
+    pa = ws.print_area if isinstance(ws.print_area, str) else ws.print_area[0]
+    assert pa.split("!")[-1].replace("$", "") == "A1:L24", pa
+    assert ws.sheet_view.view == "pageBreakPreview", ws.sheet_view.view
     assert ws.page_setup.fitToWidth == 1 and ws.page_setup.fitToHeight == 0 and ws.sheet_properties.pageSetUpPr.fitToPage
     assert ws["M9"].value in (None, ""), "dấu … ở hàng số cột phải bị bỏ"
     # ghi chú CĐT ngoài form: gỡ khỏi vị trí cũ, không đè vùng làm việc
@@ -253,6 +259,10 @@ def check_frame_en(path, warns):
     assert any("BỎ SÓT 1 dòng" in w and "03. Telecom" in w for w in warns), ("phải cảnh báo tổng CĐT bỏ sót dòng 15", warns)
     assert not any("04. P&D" in w and "BỎ SÓT" in w for w in warns), warns
     assert not any("không tìm thấy dòng TỔNG CỘNG" in w for w in warns), ("phải nhận 'TOTAL OF … (EXCL. VAT)'", warns)
+    # form KHÔNG có vùng in (xuất từ Google Sheets): vùng in = A1 → cột GHI CHÚ (R sau chèn), tới dòng TỔNG; workspace ngoài vùng in
+    pa = ws.print_area if isinstance(ws.print_area, str) else (ws.print_area or [""])[0]
+    assert (pa or "").split("!")[-1].replace("$", "") == "A1:R21", pa
+    assert ws.sheet_view.view == "pageBreakPreview", ws.sheet_view.view
     for w_ in wb.worksheets:
         panes = [s.pane for s in w_.sheet_view.selection]
         assert len(panes) == len(set(panes)), (w_.title, panes)

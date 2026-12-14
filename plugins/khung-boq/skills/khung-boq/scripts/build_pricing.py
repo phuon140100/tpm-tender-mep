@@ -319,10 +319,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             ws.merge_cells(f"{col}{hdr}:{col}{sub}")
         except Exception:
             pass
-    # tô nền xanh lá nhạt cho tiêu đề bảng (hàng tiêu đề + hàng phụ) trong vùng form
-    for ci in range(CI(lay.stt), CI(lay.note) + 1):
-        for r in (hdr, sub):
-            ws.cell(r, ci).fill = FILL_NEW
+    # GIỮ NGUYÊN màu nền tiêu đề của form CĐT (chốt 15.12.2026 – trước đây tô đè xanh lá E2EFDA làm mất màu gốc,
+    # chữ trắng của CĐT không đọc được). 2 cột WEC mới lấy định dạng (kể cả nền) của cột bên cạnh ở trên.
 
     labels = {"W": ("W Rate", "=W_rate"), "NTP": ("Sub buy", "=NTP"), "WEC": ("WEC buy", "=WEC"), "PRE": ("Subc_prelim,NC", "=PRE")}
     for k, col in P.items():
@@ -513,6 +511,27 @@ def fit_page_width(ws):
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.page_setup.scale = None
+
+
+def set_print_view(ws, lay, tot):
+    """Vùng in SÁT khung giá chính: từ cột đầu của form tới cột GHI CHÚ; vùng làm việc (từ cột N/T…) nằm NGOÀI vùng in.
+    Giữ hàng của vùng in CĐT (đã dời cột) nếu có; không có thì hàng 1 → dòng TỔNG CỘNG (hoặc dòng cuối có dữ liệu form).
+    Chế độ xem mặc định: Page Break Preview (chốt 15.12.2026)."""
+    r1, r2, c1 = 1, None, "A"
+    if ws.print_area:
+        pa = ws.print_area if isinstance(ws.print_area, str) else ws.print_area[0]
+        mo = re.match(r"\$?([A-Z]+)\$?(\d+):\$?[A-Z]+\$?(\d+)", pa.split("!")[-1].split(",")[0])
+        if mo:
+            c1, r1, r2 = mo.group(1), int(mo.group(2)), int(mo.group(3))
+    if not r2:
+        nc = CI(lay.note)
+        r2 = tot or max((r for (r, c), cell in ws._cells.items() if c <= nc and cell.value not in (None, "")), default=ws.max_row)
+    if CI(c1) > CI(lay.note):
+        c1 = "A"
+    ws.print_area = f"{c1}{r1}:{lay.note}{r2}"
+    v = ws.sheet_view
+    v.view = "pageBreakPreview"
+    v.zoomScaleSheetLayoutView = v.zoomScaleSheetLayoutView or (v.zoomScale if v.zoomScale and v.zoomScale != 100 else 85)
 
 
 def find_total_row(ws, lay):
@@ -973,6 +992,7 @@ def main(cfg_path):
         set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay)
         fix_total_wec(ws, lay, lay_cfg["first_data_row"], totrow[s])
+        set_print_view(ws, lay, totrow[s])
         border_all(ws, lay, cfg, totrow[s])
         if not totrow[s]:
             LOG["warn"].append(f"{s}: không tìm thấy dòng TỔNG CỘNG")
