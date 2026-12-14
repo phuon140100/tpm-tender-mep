@@ -1,0 +1,44 @@
+// Web Worker: chạy Python (Pyodide) tách khỏi giao diện để Excel không bị treo khi dựng khung file lớn.
+import { boot, scanWorkbook, buildFrame, planPrices, codeList, PYODIDE_CDN } from "./pyrt.mjs";
+
+const ROOT = new URL("../../", import.meta.url);           // gốc repo trên GitHub Pages
+let ready = null;
+
+function log(msg) { self.postMessage({ type: "log", msg }); }
+
+async function readFile(p) {
+  // no-cache: luôn hỏi lại máy chủ -> nhận ngay bản mã mới nhất sau khi cập nhật skill trên GitHub
+  const r = await fetch(new URL(p, ROOT), { cache: "no-cache" });
+  if (!r.ok) throw new Error(`Không tải được ${p} (HTTP ${r.status})`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+function start() {
+  if (!ready) ready = (async () => {
+    const { loadPyodide } = await import(PYODIDE_CDN + "pyodide.mjs");
+    return boot(loadPyodide, readFile, { indexURL: PYODIDE_CDN, log });
+  })();
+  ready.catch(() => { ready = null; });          // lỗi mạng lúc khởi động: lần sau thử lại
+  return ready;
+}
+
+self.onmessage = async (ev) => {
+  const { id, cmd, args } = ev.data || {};
+  try {
+    const { py, info } = await start();
+    let result, transfer = [];
+    if (cmd === "init") result = info;
+    else if (cmd === "scan") result = await scanWorkbook(py, args.bytes);
+    else if (cmd === "build") {
+      py.FS.writeFile("/work/input.xlsx", args.bytes);
+      const r = await buildFrame(py, args.cfg);
+      result = { report: r.report, bytes: r.bytes };
+      transfer = [r.bytes.buffer];
+    } else if (cmd === "plan") result = await planPrices(py, args);
+    else if (cmd === "codes") result = await codeList(py);
+    else throw new Error("Lệnh không hợp lệ: " + cmd);
+    self.postMessage({ type: "done", id, ok: true, result }, transfer);
+  } catch (e) {
+    self.postMessage({ type: "done", id, ok: false, error: String(e && e.message || e) });
+  }
+};

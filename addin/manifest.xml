@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+  <Id>b8e47848-fb92-4ee0-b99b-f85ec1728078</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>TPM</ProviderName>
+  <DefaultLocale>vi-VN</DefaultLocale>
+  <DisplayName DefaultValue="TPM Tender MEP"/>
+  <Description DefaultValue="Tạo khung làm giá MEP và chọn giá – chạy cùng mã nguồn với skill khung-boq và điền-giá."/>
+  <IconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-64.png"/>
+  <SupportUrl DefaultValue="https://github.com/phuon140100/tpm-tender-mep"/>
+  <AppDomains><AppDomain>https://phuon140100.github.io</AppDomain></AppDomains>
+  <Hosts><Host Name="Workbook"/></Hosts>
+  <Requirements><Sets DefaultMinVersion="1.1"><Set Name="ExcelApi" MinVersion="1.8"/></Sets></Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/taskpane.html"/></DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="Title"/><Description resid="Desc"/><LearnMoreUrl resid="Repo"/>
+          </GetStarted>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="WecTenderGroup">
+                <Label resid="GroupLabel"/>
+                <Icon><bt:Image size="16" resid="Icon16"/><bt:Image size="32" resid="Icon32"/><bt:Image size="80" resid="Icon80"/></Icon>
+                <Control xsi:type="Button" id="WecTenderOpen">
+                  <Label resid="BtnLabel"/>
+                  <Supertip><Title resid="BtnLabel"/><Description resid="BtnTip"/></Supertip>
+                  <Icon><bt:Image size="16" resid="Icon16"/><bt:Image size="32" resid="Icon32"/><bt:Image size="80" resid="Icon80"/></Icon>
+                  <Action xsi:type="ShowTaskpane"><TaskpaneId>WecTenderPane</TaskpaneId><SourceLocation resid="PaneUrl"/></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon16" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-16.png"/>
+        <bt:Image id="Icon32" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-32.png"/>
+        <bt:Image id="Icon80" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/assets/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Repo" DefaultValue="https://github.com/phuon140100/tpm-tender-mep"/>
+        <bt:Url id="PaneUrl" DefaultValue="https://phuon140100.github.io/tpm-tender-mep/addin/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Title" DefaultValue="TPM Tender MEP"/>
+        <bt:String id="GroupLabel" DefaultValue="TPM Tender"/>
+        <bt:String id="BtnLabel" DefaultValue="Khung &amp; Giá"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Desc" DefaultValue="Tạo khung làm giá MEP và chọn giá."/>
+        <bt:String id="BtnTip" DefaultValue="Mở bảng Tạo khung / Điền giá MEP"/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

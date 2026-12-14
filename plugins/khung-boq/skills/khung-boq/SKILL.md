@@ -1,0 +1,222 @@
+---
+name: "khung-boq"
+description: "Dựng khung LÀM GIÁ MEP theo chuẩn WEC (mẫu MIS-MC-BOQ / PROJECT-BOQ-DATA VER1) trên file BOQ form Chủ đầu tư - hỏi thông tin dự án và hệ số, phân loại sheet MEP, xin xác nhận trước khi xóa sheet không thuộc MEP, chèn cột KL WEC và Thành tiền WEC, vùng báo giá NCC, sheet RATE (chỉ tạo khi người dùng chọn có), hệ số giá TK, gán mã vật tư theo INDEX, sheet INDEX tổng hợp giá vốn và lợi nhuận."
+---
+
+# Làm giá MEP theo chuẩn WEC (mẫu MIS / PROJECT-BOQ-DATA)
+
+Dùng khi Học (hoặc team Tender MEP – WEC) đưa một file BOQ mời thầu (form CĐT) và muốn dựng file làm giá giống file mẫu **MIS-MC-BOQ – DATA – HS 1.0** và mẫu mới **PROJECT – BOQ – DATA – DDMMYY – VER1** (có sheet INDEX chuẩn mã mới + sheet RATE): chỉ làm cho hạng mục MEP, công thức minh bạch, trình ban lãnh đạo được.
+
+**Tự động hoàn toàn:** Bước 0 tự chép mã nguồn đi kèm trong thư mục `scripts/` của chính skill này (không phụ thuộc skill nào khác, không hỏi người dùng), rồi chạy tiếp Bước 1 trở đi.
+
+> **DÙNG CHUNG MÃ VỚI ADD-IN EXCEL "TPM Tender MEP"** (repo GitHub `phuon140100/tpm-tender-mep`). Add-in chạy CHÍNH các file trong `scripts/` này (qua Pyodide), nên: (1) mọi quy tắc tạo khung phải nằm trong `scripts/*.py`, không chỉ viết trong SKILL.md; (2) khi sửa quy tắc: sửa `scripts/`, cập nhật SKILL.md này cho khớp, thêm phép thử vào `tests/checks.py`, chạy `cd tests && npm test` (phải 0 lỗi) rồi đẩy lên GitHub – add-in tự dùng bản mới khi mở lại. Xem `CLAUDE.md` ở gốc repo.
+
+## 1. Phương pháp làm giá của file mẫu (bắt buộc giữ nguyên logic)
+
+Mỗi dòng hạng mục MEP có 4 tầng:
+
+| Tầng | Cột | Ý nghĩa |
+|---|---|---|
+| Nộp CĐT (vùng in) | STT · Mô tả · ĐVT · **KL CĐT** · **KL WEC** · Đơn giá VT · Đơn giá NC · Tổng · **Thành tiền (KL CĐT)** · **Thành tiền WEC** · Ghi chú | Form CĐT + 2 cột WEC chèn thêm |
+| Giá chọn | MAT_SEL, LAB_SEL | giá đã nhân hệ số mua |
+| Nguồn giá | MAT/LAB **FROM RATE SHEET** (lấy từ sheet RATE), SUPP1..7 (SUPP7 = giá TK), SUBC1, SUBC2, SUBC3 | giá chọn ở RATE + báo giá NCC / thầu phụ theo dòng |
+| Mã | RATE ROW · Code1_Sys · Code2_Mat (khóa giá) · Code3 (hệ số) · FOR SUMIF (VT, NC) | để tra RATE và tổng hợp theo mã trong INDEX |
+
+Chuỗi công thức (đúng như file MIS / VER1):
+
+- Đơn giá VT nộp = Giá NCC chọn × Hệ số mua(mã) × W_rate
+- Đơn giá NC nộp = Giá NC thầu phụ chọn × PRE × W_rate
+- W_rate = W Rate × W-PRELIM (mặc định 1,17 × 1,03 = 1,2051). *(File mẫu VER1 chỉ có W Rate = 1; NTP 1,15 · WEC 1,04 · PRE 1,06 – đó là số setup của file mẫu, KHÔNG phải mặc định của skill; chỉ dùng khi người dùng yêu cầu.)*
+- Hệ số mua theo mã (cột SELECT trong INDEX): **WEC** (WEC mua trực tiếp: tủ điện hạ thế, đồng hồ điện, đèn, máy phát, bơm cấp thoát nước, bồn nước, AHU/PAU/FCU/Chiller/Tower/quạt, hạng mục xây dựng ECIV/PCIV/MCIV/FCIV/MVCIV, hố ga…); **PRE×NTP** (thầu phụ mua vật tư); **PRE** (chi phí, T&C, xin phép, hệ thống KHÁC như TBVS, thang máy, hồ bơi, tưới cây, bảo hành…); **1** = không nhân (dòng PRELIM). Danh sách mã + hệ số chuẩn nằm trong `codelib.py` (lấy từ INDEX của VER1) – KHÔNG tự nghĩ hệ số cho mã.
+- Thành tiền = KL × Tổng đơn giá; Thành tiền WEC = KL WEC × Tổng đơn giá.
+- INDEX: SUMIF theo mã trên mọi sheet MEP → tổng VT/NC/Tổng theo mã, so với lần nộp trước (chênh lệch), đơn giá đồng/m², rồi khối phân tích: Prelim = Tổng × (W-PRELIM − 1); Giá gốc = Tổng / W Rate; Lợi nhuận gộp, % LN gộp, % Head Office (2,5%), % LN thuần. Thêm dòng đối soát "Tổng theo mã − Tổng Bill" phải ≈ 0.
+- Bảng tổng hợp: giữ nguyên form CĐT, chèn cột "THÀNH TIỀN WEC (MEP)" NGAY SAU cột THÀNH TIỀN và TRƯỚC cột GHI CHÚ (chèn cột thật: GHI CHÚ dịch sang phải, công thức/merge/vùng in remap theo); toàn bộ cột này (tiêu đề, dữ liệu, dòng tổng) CHỮ XANH DƯƠNG, còn fill/viền/căn lề COPY y hệt ô cột THÀNH TIỀN (không tô màu riêng). **Mỗi dòng trỏ tới một sheet MEP: ô WEC tự gán công thức `='SHEET'!{cột Thành tiền WEC}{dòng TỔNG CỘNG của sheet đó}`** (như cách ô THÀNH TIỀN bên cạnh trỏ giá tổng), không để trống; kể cả khi ô THÀNH TIỀN của CĐT trỏ lệch cột hoặc lệch dòng (do CĐT chèn/xóa dòng sau khi lập) thì cột WEC vẫn trỏ đúng dòng TỔNG CỘNG, ô CĐT giữ nguyên và chỉ ghi cảnh báo vào log. Sheet tổng hợp cấp trên (VD BANG TONG HOP) trỏ sang cột WEC của sheet tổng hợp cấp dưới.
+
+### 1a. Bố cục workbook (chuẩn chốt 31.10.2026 theo file HS 1.0 người dùng đã chỉnh tay)
+- **Vùng làm việc CÁCH FORM CĐT ĐÚNG 1 CỘT: form A:L (sau khi chèn 2 cột WEC) → đệm M → vùng làm việc bắt đầu cột N**, luôn cố định, không phụ thuộc dữ liệu rải rác bên phải. Ô dấu "…"/"..." ở hàng số cột (K9/L9) bị bỏ. **Ghi chú/ô lạ của CĐT nằm ngoài form** (VD "Bổ sung", "TCQ-04", "Điều chỉnh tên cáp" ở cột L/M/X) được gỡ khỏi vị trí cũ để không đè vùng làm việc, **KHÔNG tạo cột ghi chú mới** (cột "GHI CHÚ CỦA CĐT" từng được tạo ra là cột thừa, người dùng yêu cầu bỏ; vùng làm việc kết thúc ở cột AJ, không có cột nào sau đó); nội dung lưu nguyên vào log (`cdt_notes`: sheet, dòng, cột gốc, nội dung) để tra lại, file CĐT gốc vẫn giữ nguyên. (Từng sai: lấy cột xa nhất của ghi chú làm mốc nên vùng làm việc bị đẩy tới cột AB.)
+- **INDEX rồi RATE nằm ở CUỐI workbook** (cfg `"index_position": "end"` – mặc định; `"front"` = đặt sau BANG TONG HOP như bản cũ).
+- **Freeze panes mọi sheet BILL = `A{first_data_row}` (A10)** để khóa các hàng tiêu đề 1–9; bỏ freeze lệch của form CĐT (K10, A430, K441…).
+- Cột vùng làm việc theo thứ tự: MAT_SEL, LAB_SEL, MAT_SRC, LAB_SRC, S1..S7, SUBC1 (2 cột), SUBC2 (2 cột), SUBC3 (2 cột), RATE_ROW, CODE, CODE2, FACTOR, SUM_MAT, SUM_LAB (36 cột tính từ cột A đến AN khi form có vùng in A:M). **Không còn cột "Lần nộp trước" trong BILL** (phần so sánh lần nộp nằm ở INDEX); đơn giá cũ có sẵn trong form CĐT, nếu có, bị thay bằng công thức và được ghi vào log cảnh báo.
+- **Tiêu đề hàng 7 phải MERGE 2 ô (MAT rate + LABOR) cho mọi cụm đôi**: UNIT RATE SELECTED (N:O), FROM RATE SHEET (P:Q), SUBC1, SUBC2, SUBC3, FOR SUMIF; các cột đơn (SUPP1..7, RATE ROW, Code1_Sys, Code2_Mat, Code3_SELECT) không merge. Bố cục thực tế: N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R..X SUPP1..7 · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF.
+- **Định dạng khung (chốt 18.11.2026, lỗi từng gặp ở dự án Harbor View – KHÔNG được lặp lại):**
+  1. **MERGE đủ mọi cụm tiêu đề đôi** ở hàng tiêu đề chính: UNIT RATE SELECTED, FROM RATE SHEET, SUBC1, SUBC2, SUBC3, FOR SUMIF; kẻ viền cho CẢ HAI ô của cụm (ô phụ trong vùng merge cũng phải có viền).
+  2. **Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc** từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ và ô trống – không được để chỗ kẻ chỗ chưa; 2 cột WEC trên form (KL WEC, Thành tiền WEC) cũng phải có viền như ô CĐT bên cạnh. (Mã: `border_all` trong build_pricing.py.)
+  3. **Độ rộng cột theo chữ dài nhất trong tiêu đề** (+4 ký tự, tối thiểu 14; cột nhãn hệ số hàng 1–2 tối thiểu 16) để không mất chữ (từng bị mất chữ ở Code3_SELECT, FOR SUMIF); hàng tiêu đề phụ cao tối thiểu 30 để chữ xuống dòng không bị cắt.
+  4. **Không tạo cụm "LẦN NỘP TRƯỚC" trong BILL** (phần so sánh lần nộp nằm ở INDEX); thay vào đó có SUBC3 và ô **Hệ số giá TK** (hàng 1–2, ngay sau Subc_prelim,NC) trỏ `=HS_TK` về INDEX!P2.
+  5. Kiểm tra sau khi dựng: duyệt mọi ô vùng làm việc xem có ô thiếu viền, cụm tiêu đề nào chưa merge, cột nào hẹp hơn chữ.
+- **Sheet không thuộc MEP phải xóa qua `delete_sheets` của skill** (không xóa tay trong Excel): skill dọn sạch công thức INDEX/tổng hợp trỏ sang sheet đó, còn xóa tay để lại `#REF!` (từng gặp ở INDEX!C194/C196 sau khi xóa tay BILL 4.2). Ứng viên xóa mặc định người dùng đã xóa ở dự án 2664: "KIẾN TRÚC VÀ HOÀN THIỆN" (BILL x.2), "CÔNG TÁC ID" (BILL 5.9), "GIAO THÔNG" (BILL 8.3) – gợi ý trong câu hỏi xóa sheet, vẫn phải được người dùng chọn rõ ràng mới đưa vào `delete_sheets`.
+
+### 1b. Chuẩn mã INDEX (đúc kết từ VER1)
+- Nhóm cấp 1 = chữ cái **A–G** (A CHI PHÍ CHUNG · B HỆ THỐNG ĐIỆN [I Trung thế · II Thiết bị điện hạ thế · III Vật tư điện] · C ĐIỆN NHẸ [I Thiết bị · II Hạng mục phụ trợ] · D CẤP THOÁT NƯỚC · E HVAC · F PCCC · G HỆ THỐNG KHÁC); nhóm cấp 2 = số La Mã I/II/III (Phần thiết bị / Phần cơ). Mã không có nhóm cha ngoài thư viện rơi vào nhóm **H – MÃ MỚI**.
+- STT là công thức sống `=IF(C7<>0,COUNTA($C$5:$C7),"")`; các dòng nhóm dùng SUBTOTAL tự tính phạm vi (VER1 gõ tay nên sai phạm vi nhiều chỗ – ví dụ nhóm B/III bỏ sót 2 dòng).
+- **Mã phải DUY NHẤT** trong INDEX: SUMIF theo mã sẽ cộng đôi nếu mã xuất hiện hai dòng (VER1 trùng `TCE`, `TOWER`; thư viện đã giữ bản đầu). Không để dấu cách thừa trong mã (VER1 có `CCTV `). `build_pricing.py` cảnh báo khi phát hiện mã trùng.
+- Mã riêng theo hệ để không lẫn: ống luồn `ELVCONDPVC/PCONDPVC/MCONDPVC/FCONDPVC` (+HDPE), cáp `CABE/CABP/CABM/CABF` (E dùng `CABB/CABS`), sleeve `ESLEE/PSLEE/MSLEE/FSLEE/MVSLEE`, xây dựng `ECIV/ELVCIV/PCIV/MCIV/FCIV/MVCIV`, đào lấp `DDE/DDP/DDF/DDMV`, vật tư phụ `SUBE/SUBELV/SUBP/SUBM/SUBF/MVSUB`, T&C `TCE/TCELV/TCP/TCM/TCF`, phí đấu nối `MVFEE/EFEE/ELVFEE/PFEE/FFEE`.
+- Mã HVAC chia Chiller (`CHAIRC, TOWER, CHPUMP, CHTANK, CHEQUIP, CHVAL, CHWP, CHINSU`) / VRV-FCU (`AIRC, FCU`) / gió (`VCD` van gió, `MFD` van gió chống cháy, `SMFAN` quạt hút khói, `LOUVER`, `AIRPBOX`, `DUCT, DUCTEI, FDUCT, MINOX`). PCCC: `PFEX` bình cầm tay, `FHYDR` trụ, `FCABINET` tủ/cuộn vòi, `FM200`, `FGI`, `FHDPE`. Cấp thoát nước: `ACCUM, PDB, PSTK, PGANG, PINOX`. Khác: `WTS` (XLNT), `EVC`, `GAS`, `COM`, `WARRE/WARRP/WARRM/WARRF` (bảo hành).
+- Hệ số đổi so với thư viện MIS cũ (đã áp dụng trong `codelib.py`): MVPANEL WEC→PRE×NTP; MVCIV/ECIV/PCIV/MCIV/FCIV PRE×NTP→WEC; EM, TANK, FAN PRE×NTP→WEC; MH PRE→WEC; SANT WEC→PRE; LIFT 1→PRE; ISEPTIC, IRRIGATION, SWIMMING, FEATURE PRE×NTP→PRE.
+- Cột phụ của INDEX (VER1): `ĐƠN GIÁ ĐỒNG/m²` (= Tổng / GFA, nhập GFA ở ô Q2), bảng theo dõi tiến độ theo mã `SCOPE OF WORK · TCQ 01 · TCQ 02 · WORK COMPLETION CHECK LIST (DESIGN, SEPARATE THE FILE, SEND FILES, QTY, DATA, ENTER PRICE) · ANALYSIS · NOTE` (cột R–AB; MẶC ĐỊNH TẮT – người dùng không dùng, chỉ bật khi yêu cầu bằng `"index_tracker": true`).
+
+### 1c. Sheet RATE – bảng giá dùng chung (nhập nhanh, không nhập lại) – CHỈ TẠO KHI NGƯỜI DÙNG CHỌN CÓ ở Bước 2 (`rate_sheet: true`); chọn Không thì KHÔNG tạo sheet RATE (`rate_sheet: false`)
+Mục đích: cùng một vật tư xuất hiện ở nhiều Bill/tòa (VD ống DN100 ở Hầm, Tháp A, D, C) chỉ nhập giá **một lần** ở RATE; mọi dòng BILL có cùng mô tả (hoặc cùng khóa giá) tự lấy giá. Cấu trúc đúc kết từ VER1 (cột cố định để mọi công thức trỏ đúng):
+
+| Cột RATE | Nội dung |
+|---|---|
+| A No · B Description · C UNIT · D Số dòng dùng · E Remark | mỗi **mô tả duy nhất** (theo từng hệ) một dòng |
+| F **CODE 1** | mã INDEX (autocode điền sẵn, chữ xanh – sửa tại đây thì mọi dòng BILL cùng mô tả đổi theo) |
+| G **CODE 2** · H **CODE 3** | khóa vật liệu/quy cách. Mặc định G = `M00001…` (mỗi dòng một khóa riêng). **Muốn hai mô tả khác nhau dùng chung giá → gõ cùng G (và H)** |
+| I **CODE VLOOKUP** `=F&G&H` | khóa giá; giá lấy theo khóa này, **dòng đầu tiên của khóa là dòng "chủ"** (các dòng sau cùng khóa tô xám ở J:K) |
+| J,K **ĐƠN GIÁ CHỌN** (VT, NC) | người làm giá TỰ gõ số hoặc trỏ ô (VD `=L10`, `=Q10`); skill KHÔNG đặt công thức tự chọn (MIN/ưu tiên…) |
+| L–P NCC1–5 (VT) · Q–V NTP1–3 (VT, NC) | báo giá nhà cung cấp / thầu phụ theo từng mô tả |
+| W Hệ · X KEY (ẩn) | `X = LEFT(TRIM(B),200)&"|"&W` – khóa tra cứu |
+
+Chuỗi liên kết ở mỗi dòng BILL (chế độ `rate_sheet: true`, mặc định):
+1. `RATE ROW` = `MATCH(<mô tả đã thoát * ? ~, LEFT 200>&"|HỆ", RATE!X:X, 0)`
+2. `Code1_Sys` = `INDEX(RATE!F:F, RATE ROW)` → hệ số `Code3` = `VLOOKUP(Code1, INDEX!$C$5:$M$400, 10, 0)`
+3. `Code2_Mat` = `INDEX(RATE!I:I, RATE ROW)` (khóa giá)
+4. `FROM RATE SHEET (MAT/LAB)` = `INDEX(RATE!J:J / K:K, MATCH(Code2_Mat, RATE!I:I, 0))` (là công thức nhưng 2 cột giá MAT rate / LABOR rate luôn hiển thị CHỮ XANH DƯƠNG; ô tiêu đề FROM RATE SHEET MERGE 2 ô ngang qua 2 cột này)
+5. `MAT_SEL = FROM RATE SHEET × Code3`, `LAB_SEL = FROM RATE SHEET × PRE` … phần còn lại như mục 1.
+Cột SUPP1..7/SUBC vẫn giữ trong BILL để báo giá riêng theo dòng; chọn giá thật vẫn ở RATE!J:K.
+
+**Quy tắc / bẫy đã gặp khi đối chiếu VER1 (không được lặp lại):**
+- VER1 viết `AG = VLOOKUP(B, RATE!C:J, 8, 0)` (tra theo cột ĐVT, trả về cột Đơn giá chọn) và `AH = VLOOKUP(AF, INDEX!$C$5:$L$179, 11, 0)` (cột 11 vượt vùng C:L → #REF!; BILL 2/5 còn dùng vùng tương đối `INDEX!C11:L180`). Công thức đúng: tra theo mô tả, trả cột I của RATE; hệ số = `VLOOKUP(mã, INDEX!$C$5:$M$400, 10, 0)`.
+- **VLOOKUP/MATCH không tra được chuỗi > 255 ký tự (#VALUE!)** – mô tả hạng mục "Chi phí hoàn thiện toàn bộ hệ thống XLNT…" dài hơn 255 → dùng khóa rút gọn LEFT 200.
+- MATCH với văn bản hiểu `* ? ~` là ký tự đại diện → công thức đã `SUBSTITUTE` thoát chúng; mô tả có xuống dòng giữ nguyên (TRIM của Excel chỉ gộp dấu cách).
+- Cùng mô tả nhưng khác hệ (VD ống luồn PVC ở sheet điện và điện nhẹ) cần mã khác nhau → khóa có thêm `|HỆ`, mỗi hệ một dòng RATE.
+- Mô tả CĐT sửa chữ / dòng mới thêm vào BILL mà RATE chưa có → `#N/A` (có chủ đích để buộc bổ sung): thêm dòng vào cuối RATE (copy dòng cuối, đổi B, W, F) rồi kéo công thức cột X; ô F không có trong INDEX tô hồng.
+- Mô tả trùng ĐVT khác nhau / mã khác nhau trong cùng hệ được ghi cảnh báo ở cột Remark và log.
+- Nhập nhanh: lọc theo F (mã) hoặc B, dán báo giá NCC vào L:P, rồi ở J:K trỏ `=L…`; ô J tô hồng = đã có báo giá mà chưa chọn giá. Muốn nhiều mô tả cùng giá: gõ trùng G/H.
+
+### 1d. Hệ số giá TK (HS_TK) – dành cho skill `điền-giá-promax` (dien-gia-promax)
+- INDEX có ô **P1 "Hệ số giá TK" / P2 = giá trị** (mặc định 1,000, chỉnh theo `factors.HS_TK`), tên xác định `HS_TK` → `INDEX!$P$2`. Đây là nơi duy nhất để kiểm soát và đổi hệ số.
+- Mỗi sheet BILL có ô **"Hệ số giá TK"** (hàng 1) và `=HS_TK` (hàng 2) đặt **SÁT NGAY SAU ô "Subc_prelim,NC"** trong dãy hệ số hàng 1–2 (W Rate · Sub buy · WEC buy · Subc_prelim,NC · Hệ số giá TK → cột N,O,P,Q,R), link về INDEX; không để xa. Tiêu đề cột SUPP7 là "SUPP7 - GIÁ TK" (trừ khi `suppliers` đặt tên).
+- Quy ước cho skill điền giá: giá tham khảo / nội suy ghi vào SUPP7, tự nhân `*HS_TK` trong ô. Khung không tự điền giá vào SUPP7.
+
+## 2. Quy trình
+
+### Bước 0 – Chuẩn bị công cụ (TỰ ĐỘNG, không hỏi người dùng)
+Nếu thư mục `mep_pricing/` trong thư mục làm việc chưa có đủ 4 file `autocode.py`, `codelib.py`, `build_pricing.py`, `inventory.py`:
+1. Skill này đã đóng gói sẵn đủ 4 file trong thư mục `scripts/` (cùng cấp với SKILL.md): `autocode.py`, `codelib.py`, `inventory.py`, `build_pricing.py`. Tạo `mep_pricing/` trong thư mục làm việc rồi chép nguyên 4 file đó vào (thư mục gốc skill = nơi chứa file SKILL.md này), ví dụ: `mkdir -p mep_pricing && cp "<thư mục skill>/scripts/"*.py mep_pricing/`.
+2. KHÔNG gọi skill `wec-mep-pricing-code-1` / `wec-mep-pricing-code-2` (không cần). Không viết lại mã từ trí nhớ; nếu không tìm thấy `scripts/` thì báo người dùng đính kèm 4 file.
+3. Kiểm tra: `python -c "import sys; sys.path.insert(0,'mep_pricing'); import autocode, codelib, build_pricing, inventory; print('OK', len(codelib.LIB))"` phải in `OK` (không lỗi cú pháp). Nếu thiếu `openpyxl` thì `pip install openpyxl --break-system-packages`.
+Sau đó sang Bước 1 ngay. Kiểm tra công thức bằng LibreOffice (`soffice --headless --convert-to xlsx`). Lưu ý: file lớn (hàng nghìn dòng + hàng chục nghìn defined name rác) mất vài phút để dựng/tính lại. Thư mục `mep_pricing/` trong phiên chỉ là bản làm việc tạm; không chép nó vào thư mục dự án/thư mục chia sẻ NCC.
+
+### Bước 1 – Quét file
+```
+python mep_pricing/inventory.py "<file CĐT>.xlsx" cfg.json
+```
+Kết quả: mỗi sheet được xếp loại **MEP** (kèm mã hệ E/ELV/P/F/MVAC/EQ), **TONG_HOP**, **KHONG_MEP**, **LAN_MEP** (sheet không MEP nhưng có mục MEP bên trong, kèm lý do), **KHAC** (sheet có ĐVT nhưng không nhận ra hệ – VD XLNT, Hồ bơi); kiểm tra bố cục cột có đồng nhất không (sheet khác bố cục, VD Bill "Công tác chuẩn bị" chỉ có Đơn giá/Thành tiền, KHÔNG dựng được khung – giữ nguyên và báo). Đọc kỹ, tự sửa những chỗ phân loại sai rõ ràng trước khi hỏi.
+
+### Bước 2 – Hỏi người dùng (AskUserQuestion, tối đa 4 câu/lượt, có thể 2 lượt)
+Lượt 1:
+1. **Thông tin dự án**: tên dự án hiển thị trên INDEX; nhãn lần nộp (R1/R2…, ngày); nhãn lần nộp trước.
+2. **Hệ số**: dùng mặc định (W Rate 1,17 · W-PRELIM 1,03 · NTP 1,12 · WEC 1,02 · PRE 1,05 · HO 2,5% · HS_TK 1,00 = hệ số giá tham khảo/nội suy ở SUPP7) hay nhập khác. Người dùng nói "để nguyên như setup ban đầu" = mặc định này.
+3. **Xác nhận danh sách sheet MEP + mã hệ** (trình bảng ngắn; sheet PCCC thường gồm cả báo cháy, hút khói, chống sét → mã F; sheet "Phần thiết bị" → EQ; sheet KHAC như XLNT/Hồ bơi: thêm vào MEP với `force_code` hay bỏ).
+4. **Sheet lẫn MEP** (LAN_MEP): giữ nguyên / xử lý như sheet MEP / xóa. **Cảnh báo trước khi người dùng chọn "xử lý như MEP"**: các sheet kiến trúc/cảnh quan không tự gán mã đúng được (thử nghiệm gán cây xanh → mã van, cửa ngăn cháy → ống gió) nên dùng `no_autocode_sheets` (để mã trống, người làm giá tự gán) và các dòng chưa mã làm `#N/A` lan lên INDEX/BANG TONG HOP cho tới khi gán xong – nói rõ hậu quả này.
+
+Lượt 2:
+5. **XÓA sheet không thuộc MEP** – liệt kê theo nhóm (Kết cấu, Kiến trúc-hoàn thiện, Bill chung, Cảnh quan-giao thông, Phí QL…), multiSelect, luôn có lựa chọn "Chưa xóa, để tôi kiểm tra lại". Gợi ý sẵn (ghi "người dùng đã xóa ở dự án 2664"): KIẾN TRÚC VÀ HOÀN THIỆN (x.2), CÔNG TÁC ID, GIAO THÔNG. **Chỉ đưa vào `delete_sheets` những nhóm người dùng chọn rõ ràng.** Báo trước: dòng tổng hợp trỏ tới sheet bị xóa sẽ giữ tiêu đề, để trống số tiền (giống file MIS).
+6. **Dọn defined name rác**: `broken` (khuyến nghị – xóa name #REF/link ngoài/sheet không tồn tại) · `all_junk` · `none`.
+7. **Dự án này có cần sheet RATE không? (BẮT BUỘC HỎI, 1 câu riêng)** – Có (bảng giá dùng chung, nhập giá một lần) / Không. Chọn Có → `rate_sheet: true`, tạo sheet RATE. Chọn Không → `rate_sheet: false`: KHÔNG tạo sheet RATE, ô FROM RATE SHEET để trống cho người làm giá tự trỏ, mã gán thẳng vào Code1_Sys trên BILL. Chưa được trả lời thì không tự tạo RATE.
+8. Tùy chọn: diện tích sàn (m²) để tính suất đầu tư MEP/m² (INDEX Q2 và khối tổng hợp); tên NCC cho cột SUPP1..7 theo hệ; vị trí INDEX/RATE (mặc định cuối workbook; RATE chỉ có khi đã chọn Có ở câu 7).
+
+Nếu không có ai trả lời (chạy tự động): dùng mặc định, KHÔNG xóa sheet nào, KHÔNG tạo sheet RATE (`rate_sheet: false`, vì chỉ tạo khi người dùng chọn Có), ghi rõ giả định.
+
+### Bước 3 – Dựng file
+Hoàn thiện `cfg.json` (mẫu ở mục 4) rồi chạy:
+```
+python mep_pricing/build_pricing.py cfg.json
+```
+Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chiếu từ sheet tổng hợp) → xóa sheet đã xác nhận → chèn cột KL WEC & Thành tiền WEC trên từng sheet MEP (giữ merge, độ rộng, vùng in, filter, CF) → điền công thức + vùng làm việc (từ cột N) → gán mã tự động (vào sheet RATE khi `rate_sheet: true`) → khóa freeze A10 → tạo sheet RATE → tạo INDEX → thêm cột WEC vào sheet tổng hợp → đặt INDEX, RATE ở cuối → ghi `<output>_log.json`.
+
+### Bước 4 – Kiểm tra (bắt buộc trước khi bàn giao)
+1. Tính lại bằng LibreOffice; **không được phát sinh lỗi mới** (#REF!, #NAME?, #DIV/0!…). Lỗi có sẵn trong file CĐT thì báo riêng, không tự sửa. `#N/A` chỉ được phép ở dòng chưa gán mã (có chủ đích) – liệt kê số dòng và hậu quả (lan lên tổng).
+2. Thử nhanh trên **bản sao** (đã bỏ các sheet còn dòng chưa mã): điền giá giả vào RATE!J:K (chế độ RATE) hoặc SUPP1 & SUBC1 LABOR (chế độ cũ) + KL WEC → INDEX dòng "Chênh lệch (Tổng theo mã − Tổng Bill)" = 0, tổng cột WEC ở sheet tổng hợp = tổng các Bill MEP. Xóa bản sao sau khi thử.
+3. **Thử liên kết RATE** (bản sao): đổi giá 1 dòng RATE có "Số dòng" lớn → đúng ngần ấy dòng BILL đổi theo; gõ trùng CODE 2 cho 2 dòng RATE → cả hai dòng lấy cùng giá; không phát sinh `#N/A` / `#VALUE!` (kể cả mô tả > 255 ký tự, có `* ? ~`, có xuống dòng).
+4. Xem log: số dòng hạng mục, số dòng chưa gán mã (tô hồng), dòng có ĐVT mà thiếu KL, công thức đã bổ sung, mã mới chưa có trong thư viện, cảnh báo mã INDEX trùng, mô tả trùng khác mã/ĐVT trong RATE.
+5. Soát mã: in bảng (hệ, mã → vài mô tả mẫu); sửa luật trong `autocode.py` nếu thấy gán sai hàng loạt rồi chạy lại. Mã tạm (VD `SUBP` cho bích chặn, tê thông hơi) phải liệt kê cho người dùng xác nhận.
+6. **Kiểm tra vị trí cột WEC ở MỌI sheet tổng hợp** (mọi dòng trỏ tới sheet MEP phải có công thức WEC trỏ dòng TỔNG CỘNG, không trống; kiểm tra căn trang in vừa 1 trang ngang): đọc lại ô tiêu đề, cột THÀNH TIỀN WEC phải đứng liền sau THÀNH TIỀN và trước GHI CHÚ, chữ xanh dương, fill giống ô THÀNH TIỀN (lỗi từng gặp: cột WEC bị đặt sau GHI CHÚ, fill xanh lá khác màu).
+7. **Đối chiếu sheet tổng hợp của CĐT**: so tổng cột WEC từng sheet tổng hợp với tổng các Bill; nếu lệch là do công thức CĐT trỏ sai cột (VD `='BILL 4.3'!$H$163` thay vì cột Thành tiền) → chỉ báo, không tự sửa.
+8. Kiểm tra bố cục: vùng làm việc bắt đầu cột N, ô tiêu đề FROM RATE SHEET merge 2 ô và 2 cột giá dưới nó chữ xanh dương, freeze A10 ở mọi BILL, INDEX/RATE ở cuối, không có `#REF!` mới.
+9. Render 1 trang sheet MEP + INDEX + RATE ra ảnh để xem trình bày nếu có công cụ.
+
+### Bước 5 – Bàn giao
+**Khi chạy trong Add-in Excel:** add-in mở kết quả thành workbook MỚI chưa lưu (`Excel.createWorkbook`) hoặc tải file về; KHÔNG tự chọn nơi lưu – người dùng bấm Lưu và tự chọn thư mục. Khi chạy bằng script độc lập: lưu file kết quả vào một thư mục MỚI riêng (VD `03 - KHUNG GIA MEP R2 (NOI BO)` cạnh thư mục hồ sơ), không ghi vào thư mục dự án dùng chung với NCC.** Gửi kèm tóm tắt ngắn: số sheet MEP, số dòng, % đã gán mã, số dòng RATE, cảnh báo cần xử lý, sheet đã xóa/giữ/không dựng được, và hướng dẫn nhập giá (mục 5). Đề xuất bước tiếp: điền giá vật tư phổ thông từ thư viện giá (`mep-price-library`) vào RATE (cột NCC/giá chọn), rồi điền báo giá NCC riêng của dự án bằng skill `boq-price-match-fill-v50`/`v60`.
+
+### Bước 6 – (Khi được yêu cầu) Điền KL CĐT cập nhật vào BOQ đã tách / BOQ làm giá
+Áp dụng khi CĐT phát hành form mới có KL (VD form rev02 liên kết bảng tính). Quy tắc rút từ dự án 2664 (31.10.2026):
+- KL của form là công thức liên kết sheet nội bộ (Điện nhẹ căn hộ, FF, TAHK, HVAC Hầm/Tháp…): đọc **giá trị cache** (`data_only`), không dùng công thức.
+- Ghép dòng giữa các phiên bản BOQ bằng `difflib.SequenceMatcher` trên (mô tả chuẩn hóa, ĐVT), **chỉ nhận khớp chính xác**; không cấu trúc lại BOQ, không gán KL cho dòng không khớp – liệt kê riêng (HS1.0_CHUA KHOP, NTP_CHUA KHOP) để người dùng xử lý. Bill thay đổi mô tả/thêm dòng (VD PCCC báo cháy) sẽ không khớp hết.
+- Gói NCC (sheet BILL xx + "Chi tiết nguồn" dùng SUMIFS): chỉ cập nhật cột K (KL) và L (NGUỒN) ở "Chi tiết nguồn" khi mô tả REV03 trùng mô tả Chi tiết; ghi nguồn dạng "KL CĐT rev02 (bảng tính 31.10) – {Bill} dòng {n}". Gói NTP giữ bill gốc: KL cột E, mô tả cột C, ĐVT cột D, dữ liệu từ dòng 10. KL WEC (cột F của khung làm giá) để trống.
+- Sửa file xlsx bằng XML trực tiếp (zipfile + lxml) để không mất conditional-formatting mở rộng và ~6700 defined name; đặt `calcPr fullCalcOnLoad="1"`; kiểm tra lại bằng LibreOffice, không phát sinh lỗi mới.
+- Kết quả lưu vào thư mục MỚI (VD `06 - CAP NHAT KL 31.10 (NOI BO)`) kèm báo cáo Excel (TOM TAT, DA DIEN, CHUA KHOP); file gốc giữ nguyên; thêm hậu tố "(KL cap nhat dd.mm)" vào tên file.
+- Phần khối lượng điện khu công cộng (Congcong) liệt kê theo mạch, không ánh xạ tự động được sang dòng BOQ (cáp tách theo nhóm sử dụng và lõi đất Cu/PVC) – cần quy tắc nhóm hoặc bảng ánh xạ của người dùng, không tự gán.
+
+## 3. Quy tắc bắt buộc
+- Không xóa sheet, không xóa dòng khi chưa được xác nhận. Không sửa mô tả, ĐVT, KL của CĐT.
+- KL WEC là Ô NHẬP TAY (để trống, chữ xanh) – người làm giá nhập khối lượng WEC đo bóc; KHÔNG đặt công thức = KL CĐT.
+- Cột hệ số (Code3_SELECT) dùng VLOOKUP thường như MIS: `=VLOOKUP(mã,INDEX!$C$5:$M$400,10,0)` – KHÔNG bọc IFERROR; thiếu mã thì báo #N/A để buộc gán mã, không âm thầm lấy hệ số 1. (Vùng tra luôn tuyệt đối và đủ rộng C:M; cột trả về là 10 = cột SELECT/L.)
+- Công thức trên dòng hạng mục viết ĐƠN GIẢN, không IF / ROUND / N(): Vật tư `=P*$P$2`, Nhân công `=Q*$P$2`, Tổng `=G+H`, Thành tiền `=E*I`, Thành tiền WEC `=F*I`, FOR SUMIF `=F*G`, `=F*H` (thay cả công thức IF/ROUND có sẵn trong form CĐT).
+- Tiêu đề bảng (hàng 7–8, toàn bộ cột form) tô nền xanh lá nhạt E2EFDA; cột KL WEC và Thành tiền WEC chữ xanh dương (tiêu đề, hàng mã cột, dữ liệu, dòng subtotal).
+- Không bịa đơn giá. Đơn giá cũ có sẵn trong form (nếu có) bị thay bằng công thức và ghi vào log cảnh báo (BILL không còn cột "Lần nộp trước"). **Skill không tự điền hay tự chọn giá** (không MIN/ưu tiên NCC) – ô ĐƠN GIÁ CHỌN ở RATE (hoặc FROM RATE SHEET ở chế độ cũ) để trống.
+- Màu chữ vùng làm việc: hệ số hàng 2 chữ đỏ đậm; tiêu đề FROM RATE SHEET chữ xanh dương đậm và MERGE 2 ô (cột MAT rate + cột LABOR rate) ở hàng tiêu đề trên, các tiêu đề khác chữ đen đậm, không tô nền.
+- Ô nhập tay = chữ xanh (KL WEC, RATE F:H, RATE J:K); cột **Code1_Sys trên mọi sheet BILL luôn chữ XANH DƯƠNG** (kể cả khi là công thức INDEX ở chế độ RATE); ô công thức = chữ đen (NGOẠI LỆ: 2 cột giá FROM RATE SHEET – MAT rate và LABOR rate – luôn CHỮ XANH DƯƠNG ở mọi chế độ, kể cả khi là công thức INDEX từ RATE); cột mới trong vùng in tô xanh lá nhạt; vùng làm việc nằm ngoài vùng in.
+- **QUY CÁCH ĐIỀN GIÁ THỐNG NHẤT** (giống hệt `boq-price-match-fill-v50` và `mep-price-library`):
+  - **Giá** (SUPP1..7, SUBC1/SUBC2/SUBC3, MAT/LAB SEL, FOR SUMIF, các cột giá ở RATE và đơn giá VT/NC/Tổng/Thành tiền KL CĐT trên form): Arial, cỡ 10, **chữ đen**, **không in đậm**, **căn phải**; giữ định dạng số (`#,##0`). Ngoại lệ giữ nguyên: cột KL WEC & Thành tiền WEC chữ xanh dương; ô chọn giá RATE!J:K chữ xanh vì là ô người làm giá tự trỏ; 2 cột giá FROM RATE SHEET trên BILL (MAT rate, LABOR rate) cũng chữ xanh dương.
+  - **Nhãn thương hiệu** (tên hãng ghi ở ô dòng tiêu đề nhóm, ngay trên dòng size/DN đầu tiên, cùng cột giá – do v50 hoặc thư viện giá điền vào cột SUPP): Arial, cỡ 10, **chữ xanh dương (0000FF)**, **in đậm**, **căn phải**. Chỉ ghi khi ô đó trống; ô đã có nhãn hãng khác thì hỏi trước. Nhãn chỉ nằm trong vùng làm việc, không ghi vào cột Ghi chú của vùng in.
+- Vùng làm việc đặt CÙNG vị trí cột cho mọi sheet MEP (để copy/dán báo giá dễ), bắt đầu từ cột N.
+- **CĂN TRANG IN (bắt buộc, làm tự động sau khi dựng khung)**: mọi sheet BILL MEP và mọi sheet tổng hợp được chèn cột WEC phải đặt Page Setup = **Fit to 1 page wide, chiều dọc tự do (fitToWidth=1, fitToHeight=0)**, bỏ scale cố định của form CĐT (VD 99), giữ hướng giấy; vùng in gồm cả 2 cột WEC. Không để cột Thành tiền WEC / Ghi chú bị tách sang trang in khác (Page Break Preview phải thấy cả form nằm trên 1 trang ngang). Vùng làm việc nằm ngoài vùng in.
+- Kẻ ô VIỀN ĐEN (thin, màu đen) cho TOÀN BỘ vùng làm việc từ hàng tiêu đề đến dòng TỔNG CỘNG (chốt 18.11 – thay quy tắc cũ "chỉ dòng có ĐVT"). Ô hệ số hàng 1–2 (W Rate, Sub buy, WEC buy, Subc_prelim, Hệ số giá TK) cũng kẻ ô đầy đủ.
+- **RATE**: mỗi (mô tả, hệ) một dòng, khóa tra cứu có `|HỆ`; luôn thoát `* ? ~` và cắt LEFT 200; F:H chữ xanh, I và X là công thức; J:K chữ xanh, định dạng `#,##0`; CF: F trống/không có trong INDEX = hồng, J:K cùng khóa với dòng trên = xám, có báo giá mà chưa chọn = hồng; freeze `C6`, filter hàng 5.
+- INDEX: tô màu đầu mục – nhóm cấp 1 (A–G: CHI PHÍ CHUNG, HỆ THỐNG ĐIỆN, ĐIỆN NHẸ…) xanh lá, nhóm cấp 2 (I, II, III: TRUNG THẾ, THIẾT BỊ…) xám, dòng TỔNG CỘNG vàng; STT là công thức đếm theo mã; nhóm có SUBTOTAL bao đúng phạm vi con; số 0 hiện "-"; mã duy nhất.
+- Mọi số tổng hợp là công thức sống (SUBTOTAL/SUMIF), không dán giá trị.
+- Lưu file mới, không ghi đè file CĐT gốc, và không đặt vào thư mục dự án chia sẻ NCC.
+
+## 4. Mẫu cfg.json
+```json
+{
+ "input": "BOQ_CDT.xlsx", "output": "BOQ_CDT_LAMGIA_MEP_R1.xlsx",
+ "project_name": "TÊN DỰ ÁN", "revision_label": "R1 (dd/mm/yyyy)", "prev_label": "LẦN NỘP TRƯỚC",
+ "factors": {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05, "HS_TK": 1.0},
+ "head_office": 0.025, "gfa_m2": null, "autocode": true, "clean_names": "broken", "show_prev": false,
+ "rate_sheet": true, "index_tracker": false, "index_position": "end",
+ "suppliers": {"E": ["LS", "Schneider"], "MVAC": ["Daikin"]},
+ "layout": {"header_row": 7, "first_data_row": 10,
+            "cols": {"stt": "B", "desc": "C", "unit": "D", "qty": "E", "mat": "F", "lab": "G", "tot": "H", "amt": "I", "note": "J"}},
+ "mep_sheets": {"BILL 4.3": "E", "BILL 4.4": "ELV", "BILL 4.5": "P", "BILL 4.6": "F", "BILL 4.7": "MVAC", "BILL 5.8": "EQ",
+                "BILL 8.4": "P", "BILL 4.2": "MIX"},
+ "force_code": {"BILL 8.4": "WTS"},
+ "no_autocode_sheets": ["BILL 4.2"],
+ "summary_sheets": ["BANG TONG HOP", "Bill 4-Ham"],
+ "delete_sheets": []
+}
+```
+`layout.cols` lấy từ kết quả inventory (cột theo form GỐC, trước khi chèn). Tên sheet phải đúng tuyệt đối (kể cả dấu cách cuối, VD `"BILL 5.3 "`). `rate_sheet: false` = chế độ cũ (không có RATE, ô FROM RATE SHEET để trống cho người làm giá tự trỏ). `index_position`: `"end"` (mặc định, INDEX rồi RATE ở cuối) hoặc `"front"`. `force_code` gán một mã cho mọi dòng của sheet (VD XLNT → `WTS`, Hồ bơi → `SWIMMING`; mã chưa có trong thư viện sẽ vào nhóm H – MÃ MỚI, nhớ báo hệ số cho người dùng). Hệ `MIX` (sheet lẫn MEP) luôn đi kèm `no_autocode_sheets`.
+
+## 5. Hướng dẫn người làm giá (gửi kèm khi bàn giao)
+1. Sheet INDEX, hàng 2: chỉnh hệ số nếu cần; cột BRAND/SELECT chỉnh hãng & kiểu mua theo mã. Nhập diện tích sàn ở Q2 để có đơn giá đồng/m².
+2. **Sheet RATE (nhập giá một lần):** mỗi dòng là một mô tả duy nhất. Dán báo giá NCC vào NCC1–5 (L:P), thầu phụ vào NTP1–3 (Q:V), rồi ở **ĐƠN GIÁ CHỌN (J: vật tư, K: nhân công)** gõ số hoặc trỏ ô (VD `=L12`, `=R12`). Mọi dòng BILL cùng mô tả tự lấy giá (cột FROM RATE SHEET trên BILL là công thức, đừng gõ đè). Muốn hai mô tả khác nhau dùng chung giá: gõ cùng CODE 2 (và CODE 3) cho các dòng đó – giá lấy từ dòng đầu tiên của khóa. Sai mã vật tư: sửa CODE 1 tại RATE, mọi dòng cùng mô tả đổi theo. Ô J tô hồng = đã có báo giá chưa chọn; ô F tô hồng = chưa có mã.
+3. Báo giá riêng theo dòng (khi một dòng cần giá khác): dán vào SUPP1..6 / SUBC1/SUBC2/SUBC3 trên BILL (SUPP7 dành cho giá TK nhân HS_TK) và trỏ thẳng ở RATE hoặc nhập đè có kiểm soát. Giá vật tư phổ thông có thể điền tự động từ thư viện giá bằng skill `mep-price-library`. Định dạng: giá chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm chữ xanh dương, Arial 10, đậm, căn phải.
+4. Nhập KL WEC (cột ngay sau KL CĐT, đang để trống) theo đo bóc của WEC. Chưa nhập thì Thành tiền WEC = 0.
+5. Dòng BILL hiện `#N/A`: (a) chưa có mã – chọn mã ở RATE cột F; (b) mô tả không còn khớp RATE – thêm dòng vào cuối RATE (đủ B, W, F, G) và kéo công thức cột X, I.
+6. Xem INDEX cuối bảng: Giá nộp, Giá gốc, % LN gộp/thuần, đối soát phải = 0, chênh lệch KL WEC so với KL CĐT.
+7. Cột LẦN NỘP TRƯỚC (F:H) và CHÊNH LỆCH (N) trên INDEX luôn được tạo sẵn nhưng THU GỌN khi chưa có số liệu (bấm dấu + trên đầu cột để mở). Khi nộp lại / điều chỉnh giá: copy cột I:J (Vật tư, Nhân công) của lần nộp trước → Paste VALUES vào F:G; cột CHÊNH LỆCH tự hiện tăng/giảm theo từng mã (để trống khi chưa có giá cũ). Không cần biết đang là lần nộp thứ mấy. Muốn hiện sẵn các cột này: `"show_prev": true`.
+8. Xóa sheet không dùng: nhờ skill xóa qua `delete_sheets` (không xóa tay trong Excel vì để lại `#REF!` ở INDEX/tổng hợp).
+
+## 6. Lưu ý đã gặp
+- File CĐT thường có hàng chục nghìn defined name rác (copy từ template cũ) → làm file nặng, chậm; nên dọn.
+- Sheet PCCC có thể gồm báo cháy (mã FA), chữa cháy khí (AEROSOL/FM200/CO2S), hút khói/tăng áp (SMFAN, DUCTEI, AIRG…), chống sét (EAR).
+- Sheet cảnh quan có thể chứa chiếu sáng cảnh quan; Bill tạm tính có thể chứa đấu nối trung thế – hỏi người dùng.
+- "cáp" và "cấp" giống nhau khi bỏ dấu – autocode đã tách riêng; khi thêm luật mới cần lưu ý.
+- Cáp tiết diện lớn ghi dạng `Cu/XLPE/PVC/FR 3C-25mm2` (không có chữ "cáp"): ĐÃ SỬA (14.12.2026) – luật CABB nhận cả dạng `3C-25mm2`, `4Cx16`; vẫn soát lại các dòng cáp trong log mã.
+- Luật gán mã chốt 14.12.2026: hố ga → `MH` (hệ số WEC); bệ máy hệ điện (`bệ máy/bệ đỡ`) → `ECIV`; ống luồn PVC vẫn TÁCH theo hệ (`ELVCONDPVC/PCONDPVC/MCONDPVC/FCONDPVC`).
+- Sheet có bố cục cột khác nhau: `inventory.py` ghi bố cục RIÊNG từng sheet vào `layout.sheet_cols / sheet_first / sheet_header`; build_pricing dựng mỗi sheet theo đúng cột của chính nó (vùng làm việc vẫn cùng một vị trí cho mọi sheet). Sheet thiếu cột Vật tư/Nhân công/Tổng thì bị bỏ qua và báo.
+- Hàm mới (MINIFS, XLOOKUP…) phải ghi tiền tố `_xlfn.` khi ghi bằng openpyxl, nếu không Excel báo #NAME?.
+- Sheet CĐT lẫn MEP/không MEP không có khớp mã đáng tin: tắt tự gán mã, để người làm giá gán tay.
+- Sheet tổng hợp của CĐT có thể trỏ sai cột/sai dòng (H "Tổng đơn giá" thay vì I "Thành tiền", hoặc dòng cũ sau khi CĐT chèn dòng): cột WEC luôn trỏ đúng dòng TỔNG CỘNG của sheet MEP, ô CĐT giữ nguyên và chỉ báo cảnh báo trong log; INDEX là số tin cậy. Báo người dùng, không tự sửa ô CĐT.
+- Sau khi gán mã chỉ còn một vài dòng chưa mã ở sheet MEP thật (VD bích chặn, tê thông hơi): có thể gán mã tạm `SUBP` nhưng phải liệt kê để xác nhận.
+- Ô dấu "…" ở hàng số cột (K9/L9) trong form CĐT không được tính là dữ liệu khi xác định vị trí vùng làm việc.
+
+## Phụ lục – mã nguồn đi kèm
+- `scripts/autocode.py`, `scripts/codelib.py`, `scripts/inventory.py`, `scripts/build_pricing.py` (bản 14.12.2026 – hợp nhất: HS_TK, SUBC3, merge cụm đôi, viền toàn vùng làm việc, độ rộng theo tiêu đề, ghi chú CĐT ngoài form → log `cdt_notes`, cột WEC tổng hợp luôn trỏ dòng TỔNG CỘNG, bố cục riêng từng sheet; `build_pricing.main()` nhận cfg dạng dict và trả báo cáo; `inventory.scan()` trả JSON cho add-in).
+- Kiểm thử: `tests/` ở gốc repo (`npm test`) dựng khung trên BOQ giả lập, tính lại bằng LibreOffice, đối soát INDEX = 0, kiểm chọn giá.
+- Chỉ cần thư viện `openpyxl` (và LibreOffice nếu muốn tính lại để kiểm tra). Không cần skill kho mã nào khác.
+- Muốn sửa luật/mã: sửa trực tiếp trong `scripts/` của skill này.

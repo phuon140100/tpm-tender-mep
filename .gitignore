@@ -1,0 +1,7 @@
+node_modules/
+tests/out/
+*.pyc
+__pycache__/
+~$*
+*.log
+dist/

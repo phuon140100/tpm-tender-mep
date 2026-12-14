@@ -1,0 +1,115 @@
+// Bộ kiểm thử hồi quy: chạy ĐÚNG runtime của add-in (Pyodide + file .py của skill) trên BOQ giả lập.
+//   cd tests && npm install && npm test
+// Cần LibreOffice (soffice) để tính lại công thức; không có thì bỏ qua các bước tính lại (báo SKIP).
+import { loadPyodide } from "pyodide";
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { boot, scanWorkbook, buildFrame } from "../addin/js/pyrt.mjs";
+import { makeCfg, defaultRoles } from "../addin/js/cfg.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..");
+const OUT = path.join(HERE, "out");
+let failed = 0, passed = 0;
+const ok = (m) => { passed++; console.log("  ✔ " + m); };
+const bad = (m, e) => { failed++; console.log("  ✘ " + m + "\n      " + String(e && e.message || e).split("\n").slice(-6).join("\n      ")); };
+
+function soffice() {
+  for (const c of ["C:/Program Files/LibreOffice/program/soffice.exe", "C:/Program Files (x86)/LibreOffice/program/soffice.exe", "/usr/bin/soffice", "/usr/bin/libreoffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"])
+    if (existsSync(c)) return c;
+  return null;
+}
+const SOFFICE = soffice();
+function recalc(file) {
+  const dir = path.join(OUT, "recalc");
+  execFileSync(SOFFICE, ["--headless", "--norestore", "--calc", "--convert-to", "xlsx", "--outdir", dir, file], { stdio: "ignore", timeout: 300000 });
+  return path.join(dir, path.basename(file));
+}
+
+async function main() {
+  await rm(OUT, { recursive: true, force: true });
+  await mkdir(OUT, { recursive: true });
+  const { py, info } = await boot(loadPyodide, async p => new Uint8Array(await readFile(path.join(ROOT, p))), { log: m => console.log("· " + m) });
+  console.log("Runtime:", JSON.stringify(info));
+  py.FS.writeFile("/work/make_fixture.py", await readFile(path.join(HERE, "make_fixture.py")));
+  py.FS.writeFile("/work/checks.py", await readFile(path.join(HERE, "checks.py")));
+  await py.runPythonAsync(`import sys; sys.path.insert(0, "/work"); import make_fixture, checks; make_fixture.main("/work/fixture.xlsx")`);
+  const fixture = py.FS.readFile("/work/fixture.xlsx");
+  await writeFile(path.join(OUT, "fixture.xlsx"), fixture);
+
+  // host <-> pyodide
+  const toPy = async (file, as) => py.FS.writeFile(as, new Uint8Array(await readFile(file)));
+  const toHost = async (as, file) => writeFile(file, py.FS.readFile(as));
+  const call = async (code) => py.runPythonAsync(code);
+
+  console.log("\n[1] Quét file (inventory.scan)");
+  const scan = await scanWorkbook(py, fixture);
+  try { py.globals.set("SCAN", JSON.stringify(scan)); ok(await call(`import json; checks.check_scan(json.loads(SCAN))`)); } catch (e) { bad("scan", e); }
+
+  const roles = defaultRoles(scan);
+  const answers = (rate) => ({ project_name: "DỰ ÁN THỬ", revision_label: "R1 (14/12/2026)", rate_sheet: rate, roles, factors: {} });
+  try {
+    const r = makeCfg(scan, { ...answers(undefined) });
+    if (r.cfg || !r.errors.some(e => e.includes("RATE"))) throw new Error("Phải chặn khi chưa trả lời câu RATE");
+    ok("cfg: chặn dựng khung khi chưa chọn Có/Không sheet RATE");
+    const r2 = makeCfg(scan, { ...answers(true), roles: { ...roles, "BILL 1": { role: "MEP", code: "E" } } });
+    if (r2.cfg || !r2.errors.some(e => e.includes("BILL 1"))) throw new Error("Phải chặn sheet bố cục khác chuẩn");
+    ok("cfg: chặn dựng khung sheet bố cục khác chuẩn (chỉ Đơn giá/Thành tiền)");
+  } catch (e) { bad("cfg", e); }
+
+  for (const rate of [true, false]) {
+    const tag = rate ? "RATE" : "NORATE";
+    console.log(`\n[2] Dựng khung – ${rate ? "CÓ" : "KHÔNG"} sheet RATE`);
+    const { cfg, errors } = makeCfg(scan, answers(rate));
+    if (!cfg) { bad("makeCfg", errors.join("; ")); continue; }
+    let built;
+    try {
+      py.FS.writeFile("/work/input.xlsx", fixture);
+      built = await buildFrame(py, cfg);
+      const f = path.join(OUT, `khung_${tag}.xlsx`);
+      await writeFile(f, built.bytes);
+      ok(`dựng xong: ${built.report.total.items} dòng, ${built.report.total.coded} có mã, vùng làm việc từ cột ${built.report.workspace_start}`);
+      if (built.report.workspace_start !== "N") throw new Error("Vùng làm việc phải bắt đầu ở cột N, đang là " + built.report.workspace_start);
+      if (!built.report.log.cdt_notes || built.report.log.cdt_notes.length < 2) throw new Error("Ghi chú CĐT ngoài form phải lưu vào log cdt_notes");
+      if (!built.report.log.warn.some(w => w.includes("lệch cột/dòng"))) throw new Error("Phải cảnh báo ô tổng hợp CĐT trỏ lệch cột");
+      ok("log: cdt_notes + cảnh báo trỏ lệch cột");
+      await toPy(f, `/work/k_${tag}.xlsx`);
+      ok(await call(`checks.check_frame("/work/k_${tag}.xlsx", ${rate ? "True" : "False"})`));
+    } catch (e) { bad("dựng khung " + tag, e); continue; }
+
+    if (!SOFFICE) { console.log("  - SKIP tính lại (không có LibreOffice)"); continue; }
+    try {
+      const rc = recalc(path.join(OUT, `khung_${tag}.xlsx`));
+      await toPy(rc, `/work/k_${tag}_v.xlsx`);
+      const errs = JSON.parse(await call(`import json; json.dumps(checks.errors_in("/work/k_${tag}_v.xlsx"))`));
+      if (errs.length) throw new Error("Lỗi công thức mới: " + errs.slice(0, 10).join(", "));
+      ok("tính lại bằng LibreOffice: không có #REF!/#NAME?/#VALUE!/#DIV/0!");
+      // điền giá giả -> đối soát INDEX = 0
+      await call(`checks.fill_prices("/work/k_${tag}.xlsx", "/work/p_${tag}.xlsx", ${rate ? "True" : "False"})`);
+      await toHost(`/work/p_${tag}.xlsx`, path.join(OUT, `gia_${tag}.xlsx`));
+      const rc2 = recalc(path.join(OUT, `gia_${tag}.xlsx`));
+      await toPy(rc2, `/work/p_${tag}_v.xlsx`);
+      if (rate) {
+        ok(await call(`checks.check_reconcile("/work/p_${tag}_v.xlsx")`));
+        ok(await call(`checks.check_plan_conflicts("/work/p_${tag}.xlsx", "/work/p_${tag}_v.xlsx")`));
+      } else {
+        console.log("\n[3] Điền giá – chọn giá (chon_gia.py)");
+        ok(await call(`checks.check_plan("/work/p_${tag}.xlsx", "/work/p_${tag}_v.xlsx")`));
+        await call(`checks.apply_plan("/work/p_${tag}.xlsx", "/work/p_${tag}_v.xlsx", "/work/c_${tag}.xlsx")`);
+        await toHost(`/work/c_${tag}.xlsx`, path.join(OUT, `chongia_${tag}.xlsx`));
+        const rc3 = recalc(path.join(OUT, `chongia_${tag}.xlsx`));
+        await toPy(rc3, `/work/c_${tag}_v.xlsx`);
+        const errs3 = JSON.parse(await call(`import json; json.dumps(checks.errors_in("/work/c_${tag}_v.xlsx"))`));
+        if (errs3.length) throw new Error("Lỗi sau khi chọn giá: " + errs3.slice(0, 10).join(", "));
+        ok(await call(`checks.check_after_choose("/work/c_${tag}_v.xlsx")`));
+        ok(await call(`checks.check_reconcile("/work/c_${tag}_v.xlsx")`));
+      }
+    } catch (e) { bad("tính lại / giá " + tag, e); }
+  }
+  console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
+  process.exit(failed ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(2); });

@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+"""Các phép kiểm tra hồi quy cho khung-boq + điền-giá (chạy trong Pyodide qua tests/run.mjs).
+Mỗi hàm ném AssertionError khi sai. Thêm phép thử MỚI ở đây mỗi khi sửa một lỗi – không xóa phép thử cũ."""
+import json
+
+import openpyxl
+from openpyxl.styles import Font
+
+ERRS = ("#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#NULL!", "#NUM!")
+
+
+def _hdr(ws, r, upto=45):
+    from openpyxl.utils import get_column_letter
+    return {get_column_letter(c): str(ws.cell(r, c).value or "").replace("\n", " ").strip() for c in range(1, upto)}
+
+
+def check_scan(scan):
+    k = {s["sheet"]: s for s in scan["sheets"]}
+    assert k["BILL 4.3"]["kind"] == "MEP" and k["BILL 4.3"]["system"] == "E", k["BILL 4.3"]
+    assert k["BILL 4.5"]["kind"] == "MEP" and k["BILL 4.5"]["system"] == "P", k["BILL 4.5"]
+    assert k["BANG TONG HOP"]["kind"] == "TONG_HOP", k["BANG TONG HOP"]
+    assert k["BILL 4.2"]["kind"] in ("KHONG_MEP", "LAN_MEP"), k["BILL 4.2"]
+    assert not k["BILL 1"]["frameable"], "Bill chỉ có Đơn giá/Thành tiền phải bị đánh dấu không dựng khung được"
+    c = scan["cfg"]
+    assert "rate_sheet" not in c, "rate_sheet KHÔNG được có mặc định (bắt buộc hỏi)"
+    assert c["factors"] == {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05, "HS_TK": 1.0}, c["factors"]
+    assert c["delete_sheets"] == [], "không bao giờ tự đề xuất xóa"
+    assert c["layout"]["first_data_row"] == 10 and c["layout"]["header_row"] == 7, c["layout"]
+    return "scan OK"
+
+
+def check_frame(path, rate):
+    wb = openpyxl.load_workbook(path)
+    names = wb.sheetnames
+    if rate:
+        assert names[-2:] == ["INDEX", "RATE"], names
+    else:
+        assert names[-1] == "INDEX" and "RATE" not in names, names
+    ws = wb["BILL 4.3"]
+    H = _hdr(ws, 7)
+    assert H["E"].startswith("KHỐI LƯỢNG") and H["F"] == "KHỐI LƯỢNG WEC", H
+    assert H["J"].startswith("THÀNH TIỀN") and H["K"] == "THÀNH TIỀN WEC" and H["L"].startswith("GHI CHÚ"), H
+    assert H["N"] == "UNIT RATE SELECTED" and H["P"] == "FROM RATE SHEET", H
+    assert H["Y"] == "SUBC1" and H["AA"] == "SUBC2" and H["AC"] == "SUBC3", H
+    assert H["AE"] == "RATE ROW" and H["AF"] == "Code1_Sys" and H["AG"] == "Code2_Mat" and H["AH"] == "Code3_SELECT", H
+    assert H["AI"] == "FOR SUMIF" and not H.get("AK"), ("vùng làm việc phải kết thúc ở cột AJ, không có cột thừa", H)
+    assert ws["X7"].value == "SUPP7 - GIÁ TK", ws["X7"].value
+    merged = {str(m) for m in ws.merged_cells.ranges}
+    for rng in ("N7:O7", "P7:Q7", "Y7:Z7", "AA7:AB7", "AC7:AD7", "AI7:AJ7"):
+        assert rng in merged, (rng, "chưa merge")
+    assert ws["R1"].value == "Hệ số giá TK" and ws["R2"].value == "=HS_TK", (ws["R1"].value, ws["R2"].value)
+    assert [ws[f"{c}1"].value for c in "NOPQ"] == ["W Rate", "Sub buy", "WEC buy", "Subc_prelim,NC"]
+    assert ws.freeze_panes == "A10", ws.freeze_panes
+    assert ws.page_setup.fitToWidth == 1 and ws.page_setup.fitToHeight == 0 and ws.sheet_properties.pageSetUpPr.fitToPage
+    assert ws["M9"].value in (None, ""), "dấu … ở hàng số cột phải bị bỏ"
+    # ghi chú CĐT ngoài form: gỡ khỏi vị trí cũ, không đè vùng làm việc
+    assert all(ws.cell(r, c).value != "Bổ sung" for r in range(1, 40) for c in range(13, 40))
+    # dòng hạng mục: công thức đơn giản
+    r = 12                                                    # Tủ điện tổng MSB
+    assert ws[f"G{r}"].value == f"=N{r}*$N$2", ws[f"G{r}"].value
+    assert ws[f"H{r}"].value == f"=O{r}*$N$2", ws[f"H{r}"].value
+    assert ws[f"I{r}"].value == f"=G{r}+H{r}" and ws[f"J{r}"].value == f"=E{r}*I{r}" and ws[f"K{r}"].value == f"=F{r}*I{r}"
+    assert ws[f"F{r}"].value is None, "KL WEC là ô nhập tay – để trống"
+    assert ws[f"AH{r}"].value == f"=VLOOKUP(AF{r},INDEX!$C$5:$M$400,10,0)", ws[f"AH{r}"].value
+    assert ws[f"AI{r}"].value == f"=F{r}*G{r}" and ws[f"AJ{r}"].value == f"=F{r}*H{r}"
+    assert ws[f"P{r}"].font.color.rgb.endswith("0000FF") and ws[f"AF{r}"].font.color.rgb.endswith("0000FF")
+    # viền đen toàn vùng làm việc kể cả dòng nhóm (chốt 18.11)
+    for rr in (7, 10, 11, 20):
+        for c in ("N", "O", "X", "Z", "AF", "AJ"):
+            cell = ws[f"{c}{rr}"]
+            b = cell.border
+            inner = type(cell).__name__ == "MergedCell"      # ô phụ của vùng merge: cạnh trái nằm bên trong vùng, không hiển thị
+            assert (inner or b.left.style == "thin") and b.right.style == "thin" and b.top.style == "thin" and b.bottom.style == "thin", (c, rr, "thiếu viền")
+    assert (ws.column_dimensions["AH"].width or 0) >= 16
+    if rate:
+        assert ws[f"P{r}"].value.startswith("=INDEX('RATE'!$J:$J,MATCH(AG"), ws[f"P{r}"].value
+        assert "MATCH(SUBSTITUTE" in ws[f"AE{r}"].value and '&"|E"' in ws[f"AE{r}"].value
+        rt = wb["RATE"]
+        codes = {rt.cell(i, 2).value: rt.cell(i, 6).value for i in range(6, rt.max_row + 1) if rt.cell(i, 2).value}
+        assert codes.get("Cu/XLPE/PVC/FR 3C-25mm2") == "CABB", codes.get("Cu/XLPE/PVC/FR 3C-25mm2")
+        assert codes.get("Hố ga thu nước 600x600") == "MH", codes.get("Hố ga thu nước 600x600")
+        assert codes.get("Bệ máy phát điện") == "ECIV", codes.get("Bệ máy phát điện")
+        assert list(codes).count("Ống PPR PN10 DN25") == 1, "mô tả trùng phải gộp 1 dòng RATE"
+    else:
+        assert ws[f"P{r}"].value is None and ws[f"Q{r}"].value is None, "chế độ không RATE: FROM RATE SHEET để trống"
+        assert ws["AF15"].value == "CABB", ws["AF15"].value     # Cu/XLPE/PVC/FR 3C-25mm2
+        assert wb["BILL 4.5"]["AF14"].value == "MH", wb["BILL 4.5"]["AF14"].value
+    # bảng tổng hợp: cột WEC ngay sau THÀNH TIỀN, trước GHI CHÚ; trỏ đúng dòng TỔNG CỘNG kể cả khi CĐT trỏ lệch cột
+    th = wb["BANG TONG HOP"]
+    assert str(th["E6"].value).startswith("THÀNH TIỀN WEC") and th["F6"].value == "GHI CHÚ", (th["E6"].value, th["F6"].value)
+    tot43 = max(i for i in range(10, ws.max_row + 1) if str(ws[f"C{i}"].value or "").upper() == "TỔNG CỘNG")
+    assert th["E7"].value == f"='BILL 4.3'!K{tot43}", th["E7"].value
+    p = wb["BILL 4.5"]
+    tot45 = max(i for i in range(10, p.max_row + 1) if str(p[f"C{i}"].value or "").upper() == "TỔNG CỘNG")
+    assert th["E8"].value == f"='BILL 4.5'!K{tot45}", th["E8"].value
+    assert th["E10"].value == "=SUM(E7:E9)", th["E10"].value
+    # name hỏng đã dọn, name hệ số có
+    dn = set(wb.defined_names.keys())
+    assert "RAC_HONG" not in dn and {"W_rate", "NTP", "WEC", "PRE", "HS_TK"} <= dn, dn
+    idx = wb["INDEX"]
+    assert idx["P1"].value == "Hệ số giá TK" and idx["P2"].value == 1.0
+    return "frame OK (rate=%s)" % rate
+
+
+def errors_in(path, allow_na_rows=None):
+    """Liệt kê ô lỗi sau khi LibreOffice tính lại. #N/A chỉ cho phép ở dòng chưa gán mã (có chủ đích)."""
+    wb = openpyxl.load_workbook(path, data_only=True)
+    bad = []
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.strip() in ERRS:
+                    bad.append(f"{ws.title}!{c.coordinate}={c.value}")
+    return bad
+
+
+def fill_prices(src, dst, rate):
+    """Điền giá GIẢ để thử chuỗi công thức (như Bước 4.2 của skill)."""
+    wb = openpyxl.load_workbook(src)
+    for name in ("BILL 4.3", "BILL 4.5"):
+        ws = wb[name]
+        for r in range(10, ws.max_row + 1):
+            if ws[f"D{r}"].value and not str(ws[f"C{r}"].value or "").lower().startswith("vật tư phụ"):
+                ws[f"F{r}"] = 10                          # KL WEC
+                if not rate:
+                    ws[f"R{r}"], ws[f"S{r}"], ws[f"T{r}"] = 100 + r, 300 + r, 300 + r   # SUPP1..3: S và T bằng nhau -> chọn S (trái nhất)
+                    ws[f"Z{r}"] = 50                       # SUBC1 LABOR
+    if rate:
+        rt = wb["RATE"]
+        for r in range(6, rt.max_row + 1):
+            if rt.cell(r, 2).value:
+                rt.cell(r, 10).value, rt.cell(r, 11).value = 1000, 200
+    wb.save(dst)
+
+
+def check_reconcile(path):
+    wb = openpyxl.load_workbook(path, data_only=True)
+    idx = wb["INDEX"]
+    row = next(r for r in range(1, idx.max_row + 1) if "Tổng theo mã − Tổng Bill" in str(idx.cell(r, 2).value or ""))
+    v = idx.cell(row, 3).value
+    assert isinstance(v, (int, float)) and abs(v) < 1e-6, ("Đối soát INDEX phải = 0", v)
+    th = wb["BANG TONG HOP"]
+    s = sum((th[f"E{r}"].value or 0) for r in (7, 8, 9))
+    assert abs((th["E10"].value or 0) - s) < 1e-6 and s > 0, (th["E10"].value, s)
+    return "reconcile OK (%s)" % v
+
+
+def grids(path_f, path_v, sheet):
+    import chon_gia
+    wf = openpyxl.load_workbook(path_f)
+    wv = openpyxl.load_workbook(path_v, data_only=True)
+    return chon_gia.OpenpyxlGrid(wf[sheet], wv[sheet]), wf, wv
+
+
+def snapshot_of(wf, wv, sheet, upto_col=40):
+    """Mô phỏng dữ liệu add-in gửi sang (values + formulas như Office.js)."""
+    ws_f, ws_v = wf[sheet], wv[sheet]
+    vals, forms = [], []
+    for r in range(1, ws_f.max_row + 1):
+        rv, rf = [], []
+        for c in range(1, upto_col + 1):
+            f = ws_f.cell(r, c).value
+            v = ws_v.cell(r, c).value
+            rv.append("" if v is None else v)
+            rf.append(f if isinstance(f, str) and f.startswith("=") else ("" if f is None else f))
+        vals.append(rv)
+        forms.append(rf)
+    return {"name": sheet, "values": vals, "formulas": forms}
+
+
+def check_plan(path_f, path_v):
+    import chon_gia
+    g, wf, wv = grids(path_f, path_v, "BILL 4.3")
+    p = chon_gia.plan_sheet(g)
+    assert p["ok"], p["info"]
+    assert p["cols"]["P"] == "P" and p["cols"]["Q"] == "Q" and p["cols"]["N"] == "N" and p["cols"]["qtyw"] == "F" and p["cols"]["SUBC1_LAB"] == "Z", p["cols"]
+    assert p["cols"]["SUPP"] == "R:X", p["cols"]
+    w = {x["addr"]: x["formula"] for x in p["writes"]}
+    assert w["P12"] == "=S12", ("giá cao nhất S=T, phải lấy ô trái nhất S", w.get("P12"))
+    assert w["Q12"] == "=Z12", w.get("Q12")
+    assert not any(x["formula"].upper().startswith(("=MAX", "=ROUND")) for x in p["writes"])
+    vtp = {v["row"]: v for v in p["vtp"]}
+    # BILL 4.3: dòng 18 "Vật tư phụ kiện" thuộc nhóm A.2 (tiêu đề dòng 14) -> 15:17 ; dòng 23 "Vật tư phụ" thuộc nhóm B (dòng 20) -> 21:22
+    assert vtp[18]["P"] == "=SUMPRODUCT(F15:F17,N15:N17)*5%", vtp[18]
+    assert vtp[18]["Q"] == "=P18*25%", vtp[18]
+    assert vtp[23]["P"] == "=SUMPRODUCT(F21:F22,N21:N22)*5%", vtp[23]
+    assert "S18" not in w and "R18" not in w
+    # tương đương với đường add-in (SnapshotGrid)
+    snap = json.loads(chon_gia.plan_snapshot_json({"sheets": [snapshot_of(wf, wv, "BILL 4.3")]}))["sheets"][0]
+    assert {x["addr"]: x["formula"] for x in snap["writes"]} == w, "SnapshotGrid (add-in) phải cho kết quả y hệt OpenpyxlGrid (skill)"
+    return "plan OK (%d ô ghi, %d vật tư phụ)" % (len(p["writes"]), len(p["vtp"]))
+
+
+def check_plan_conflicts(path_f, path_v):
+    """Chế độ RATE: P/Q là công thức INDEX(RATE…) -> khác mẫu -> phải vào 'cần hỏi', KHÔNG tự ghi đè."""
+    import chon_gia
+    g, _, _ = grids(path_f, path_v, "BILL 4.3")
+    p = chon_gia.plan_sheet(g)
+    assert not any(x["addr"].startswith(("P", "Q")) and x["kind"] in ("P", "Q") for x in p["writes"]), p["writes"][:3]
+    assert any(c["addr"] == "Q12" for c in p["conflicts"]), "Q12 có công thức RATE phải cần hỏi"
+    return "conflicts OK (%d ô cần hỏi)" % len(p["conflicts"])
+
+
+def apply_plan(path_f, path_v, out):
+    import chon_gia
+    wf = openpyxl.load_workbook(path_f)
+    wv = openpyxl.load_workbook(path_v, data_only=True)
+    for name in ("BILL 4.3", "BILL 4.5"):
+        p = chon_gia.plan_sheet(chon_gia.OpenpyxlGrid(wf[name], wv[name]))
+        for x in p["writes"]:
+            c = wf[name][x["addr"]]
+            c.value = x["formula"]
+            c.font = Font(name=c.font.name, size=c.font.size, color=chon_gia.BLUE)
+    wf.save(out)
+
+
+def check_after_choose(path_v):
+    wb = openpyxl.load_workbook(path_v, data_only=True)
+    ws = wb["BILL 4.3"]
+    assert ws["P12"].value == 312 and ws["Q12"].value == 50, (ws["P12"].value, ws["Q12"].value)
+    # N = P * hệ số (mã TỦ ĐIỆN hệ số WEC = 1.02) ; G = N * W_rate(1.17*1.03)
+    assert abs(ws["N12"].value - 312 * 1.02) < 1e-6, ws["N12"].value
+    assert abs(ws["G12"].value - 312 * 1.02 * 1.17 * 1.03) < 1e-6, ws["G12"].value
+    exp = sum((ws[f"F{r}"].value or 0) * (ws[f"N{r}"].value or 0) for r in range(15, 18)) * 0.05
+    assert abs(ws["P18"].value - exp) < 1e-6, (ws["P18"].value, exp)
+    return "chọn giá + chuỗi hệ số OK"

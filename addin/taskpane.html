@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TPM Tender MEP</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="assets/icon-32.png" alt="" width="20" height="20"> TPM Tender MEP <span id="ver" class="muted"></span></div>
+    <nav>
+      <button class="tab active" data-tab="khung">Tạo khung</button>
+      <button class="tab" data-tab="gia">Điền giá</button>
+      <button class="tab" data-tab="info">Hướng dẫn</button>
+    </nav>
+  </header>
+  <div id="status" class="status hidden"></div>
+
+  <!-- ===================== TẠO KHUNG (skill khung-boq) ===================== -->
+  <main id="tab-khung" class="pane">
+    <section class="card" id="k-step1">
+      <h2><span class="n">1</span> File BOQ của Chủ đầu tư</h2>
+      <p class="muted">Add-in đọc file, dựng khung làm giá MEP và mở kết quả thành <b>file mới</b> (file gốc giữ nguyên). Bạn tự chọn nơi lưu khi bấm Lưu.</p>
+      <div class="row">
+        <label class="btn primary">Chọn file BOQ…<input type="file" id="k-file" accept=".xlsx,.xlsm" hidden></label>
+        <button class="btn" id="k-useopen">Dùng file đang mở</button>
+      </div>
+      <p class="hint">"Dùng file đang mở" lấy bản đã <b>Lưu</b> gần nhất – nhớ Ctrl+S trước.</p>
+      <div id="k-fileinfo" class="muted"></div>
+    </section>
+
+    <section class="card hidden" id="k-step2">
+      <h2><span class="n">2</span> Thông tin dự án &amp; hệ số</h2>
+      <div class="grid2">
+        <label>Tên dự án (hiện trên INDEX)<input id="k-project" placeholder="VD: 2701 - TÊN DỰ ÁN"></label>
+        <label>Nhãn lần nộp<input id="k-rev" placeholder="R1 (dd/mm/yyyy)"></label>
+        <label>Nhãn lần nộp trước<input id="k-prev" value="LẦN NỘP TRƯỚC"></label>
+        <label>Diện tích sàn GFA (m², tùy chọn)<input id="k-gfa" type="number" min="0" step="any"></label>
+      </div>
+      <div class="sub">Hệ số</div>
+      <div class="row">
+        <label class="radio"><input type="radio" name="k-fac" value="default" checked> Mặc định (để nguyên như setup ban đầu)</label>
+        <label class="radio"><input type="radio" name="k-fac" value="custom"> Nhập khác</label>
+      </div>
+      <div id="k-factors" class="grid3"></div>
+    </section>
+
+    <section class="card hidden" id="k-step3">
+      <h2><span class="n">3</span> Xác nhận sheet</h2>
+      <p class="muted">Kiểm tra vai trò từng sheet. Sheet PCCC thường gồm báo cháy, hút khói, chống sét → mã F. Không bao giờ tự xóa: chỉ xóa sheet bạn chọn "XÓA".</p>
+      <div class="tablewrap"><table id="k-sheets"></table></div>
+      <div id="k-sheetwarn" class="warn hidden"></div>
+    </section>
+
+    <section class="card hidden" id="k-step4">
+      <h2><span class="n">4</span> Tùy chọn dựng khung</h2>
+      <div class="sub req">Dự án này có cần sheet RATE không? <span class="badge">bắt buộc</span></div>
+      <div class="row">
+        <label class="radio"><input type="radio" name="k-rate" value="yes"> Có – bảng giá dùng chung, nhập giá một lần</label>
+        <label class="radio"><input type="radio" name="k-rate" value="no"> Không – FROM RATE SHEET để trống, tự trỏ</label>
+      </div>
+      <div class="sub">Dọn defined name rác</div>
+      <div class="row">
+        <label class="radio"><input type="radio" name="k-names" value="broken" checked> Name hỏng (#REF, link ngoài) – khuyến nghị</label>
+        <label class="radio"><input type="radio" name="k-names" value="all_junk"> Mọi name rác</label>
+        <label class="radio"><input type="radio" name="k-names" value="none"> Không dọn</label>
+      </div>
+      <details>
+        <summary>Tùy chọn thêm</summary>
+        <label>Vị trí INDEX / RATE
+          <select id="k-pos"><option value="end">Cuối workbook (mặc định)</option><option value="front">Sau BẢNG TỔNG HỢP</option></select>
+        </label>
+        <label>Tên NCC cho cột SUPP1..7 theo hệ (mỗi dòng: <code>E: LS, Schneider</code>)
+          <textarea id="k-supp" rows="3" placeholder="E: LS, Schneider&#10;MVAC: Daikin"></textarea>
+        </label>
+      </details>
+      <div id="k-errors" class="err hidden"></div>
+      <div class="row end"><button class="btn primary big" id="k-build">Dựng khung</button></div>
+    </section>
+
+    <section class="card hidden" id="k-result">
+      <h2>Kết quả</h2>
+      <div id="k-summary"></div>
+      <div class="row">
+        <button class="btn primary" id="k-open">Mở file kết quả trong Excel</button>
+        <button class="btn" id="k-download">Tải file về</button>
+      </div>
+      <p class="hint">File mở ra là bản chưa lưu: bấm <b>Lưu</b> và chọn thư mục riêng (không đặt vào thư mục dự án dùng chung với NCC).</p>
+      <details><summary>Nhật ký chi tiết</summary><div id="k-log" class="log"></div></details>
+    </section>
+  </main>
+
+  <!-- ===================== ĐIỀN GIÁ (skill điền-giá) ===================== -->
+  <main id="tab-gia" class="pane hidden">
+    <section class="card">
+      <h2>Chọn giá vào FROM RATE SHEET</h2>
+      <ul class="rules">
+        <li>Dòng thường: <b>MAT rate</b> = tham chiếu thẳng tới ô SUPP có giá <b>cao nhất</b> (VD <code>=T25</code>, hòa giá lấy ô trái nhất); <b>LABOR rate</b> = <code>=SUBC1 LABOR</code>.</li>
+        <li>Dòng "Vật tư phụ": <code>=SUMPRODUCT(KL WEC, MAT_SEL)*5%</code> theo nhóm lớn, nhân công <code>=P*25%</code>.</li>
+        <li>Không MAX / ROUND / nội suy. Ô đã có công thức khác mẫu: <b>không ghi đè</b>, liệt kê để bạn duyệt.</li>
+      </ul>
+      <div class="row">
+        <label class="radio"><input type="radio" name="g-scope" value="active" checked> Sheet đang chọn</label>
+        <label class="radio"><input type="radio" name="g-scope" value="all"> Tất cả sheet BILL có khung</label>
+      </div>
+      <div class="row end"><button class="btn primary" id="g-plan">Xem trước</button></div>
+    </section>
+    <section class="card hidden" id="g-result">
+      <div id="g-summary"></div>
+      <div id="g-detail"></div>
+      <div class="row end">
+        <button class="btn" id="g-undo" disabled>Hoàn tác lần áp dụng</button>
+        <button class="btn primary" id="g-apply">Áp dụng vào Excel</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== HƯỚNG DẪN ===================== -->
+  <main id="tab-info" class="pane hidden">
+    <section class="card guide">
+      <h2>Hướng dẫn người làm giá (sau khi dựng khung)</h2>
+      <ol>
+        <li><b>INDEX</b> hàng 2: chỉnh hệ số nếu cần; cột BRAND/SELECT chỉnh hãng &amp; kiểu mua theo mã. Nhập GFA ở Q2 để có đơn giá đồng/m².</li>
+        <li><b>RATE</b> (nhập giá một lần): dán báo giá NCC vào NCC1–5 (L:P), thầu phụ vào NTP1–3 (Q:V), rồi ở <b>ĐƠN GIÁ CHỌN</b> (J vật tư, K nhân công) gõ số hoặc trỏ ô (VD <code>=L12</code>). Mọi dòng BILL cùng mô tả tự lấy giá. Muốn hai mô tả dùng chung giá: gõ cùng CODE 2 (và CODE 3). Sai mã: sửa CODE 1 tại RATE. Ô J hồng = có báo giá chưa chọn; ô F hồng = chưa có mã.</li>
+        <li>Báo giá riêng theo dòng: dán vào SUPP1..6 / SUBC1–3 trên BILL (SUPP7 dành cho giá TK nhân HS_TK). Giá: chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm: xanh dương, đậm, căn phải.</li>
+        <li>Nhập <b>KL WEC</b> (cột ngay sau KL CĐT). Chưa nhập thì Thành tiền WEC = 0.</li>
+        <li>Dòng BILL hiện <code>#N/A</code>: (a) chưa có mã – chọn mã ở RATE cột F; (b) mô tả không còn khớp RATE – thêm dòng cuối RATE (đủ B, W, F, G) và kéo công thức cột X, I.</li>
+        <li>Xem INDEX cuối bảng: Giá nộp, Giá gốc, % LN gộp/thuần; dòng đối soát phải = 0.</li>
+        <li>Nộp lại: copy cột I:J của lần trước → Paste VALUES vào F:G của INDEX; cột CHÊNH LỆCH tự hiện.</li>
+        <li>Xóa sheet không dùng: dựng lại khung và chọn "XÓA" (không xóa tay trong Excel vì để lại <code>#REF!</code>).</li>
+      </ol>
+      <h2>Về add-in</h2>
+      <p class="muted" id="about"></p>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden"><div class="box"><div id="modal-msg"></div>
+    <div class="row end"><button class="btn" id="modal-no">Hủy</button><button class="btn primary" id="modal-yes">Đồng ý</button></div></div></div>
+  <script type="module" src="js/app.mjs"></script>
+</body>
+</html>

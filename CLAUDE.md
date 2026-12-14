@@ -1,0 +1,36 @@
+# CLAUDE.md – quy tắc làm việc với repo `tpm-tender-mep`
+
+Repo này chứa **2 skill** của team Tender MEP – WEC và **add-in Excel** chạy CHÍNH mã của 2 skill đó.
+Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Code, claude.ai…) làm việc trên repo đều phải theo file này.
+
+## Cấu trúc
+| Đường dẫn | Vai trò |
+|---|---|
+| `plugins/khung-boq/skills/khung-boq/SKILL.md` + `scripts/*.py` | Skill **khung-boq** (dựng khung làm giá). `scripts/` là NGUỒN DUY NHẤT của quy tắc tạo khung. |
+| `plugins/dien-gia/skills/dien-gia/SKILL.md` + `scripts/chon_gia.py` | Skill **điền-giá** (chọn giá P/Q, vật tư phụ, rà MAX/ROUND). `chon_gia.py` là NGUỒN DUY NHẤT. |
+| `addin/` | Add-in Excel (web tĩnh trên GitHub Pages). `js/worker.mjs` tải các file `.py` ở trên và chạy bằng Pyodide. `js/app.mjs` CHỈ hỏi – hiển thị – đọc/ghi Excel, KHÔNG chứa quy tắc nghiệp vụ. `js/cfg.mjs` ghép câu trả lời (Bước 2 của skill) thành cfg. |
+| `tests/` | Bộ kiểm thử hồi quy chạy đúng runtime của add-in (Pyodide) + LibreOffice. |
+| `install/` | Script cài add-in cho Windows (đăng ký manifest vào Excel). |
+| `.claude-plugin/marketplace.json` | Cho phép cài 2 skill bằng Claude Code: `/plugin marketplace add phuon140100/tpm-tender-mep`. |
+| `VERSION` | Phiên bản chung (hiện trên add-in). |
+
+## Nguyên tắc bắt buộc
+1. **Một nguồn mã.** Sửa quy tắc tạo khung/chọn giá thì sửa trong `scripts/*.py` của skill; add-in tự dùng bản mới sau khi đẩy lên GitHub (Pages cập nhật ~1–2 phút, người dùng chỉ cần đóng/mở lại pane). Không viết lại quy tắc bằng JavaScript trong `addin/`.
+2. **SKILL.md và mã phải khớp.** Mỗi thay đổi hành vi: cập nhật mục tương ứng trong SKILL.md (ghi ngày chốt `dd.mm.yyyy`) cùng lúc với mã.
+3. **Không phá tính năng đã ổn định.** Mỗi lỗi sửa xong phải có phép thử mới trong `tests/checks.py` (hoặc `tests/run.mjs`). KHÔNG xóa/nới phép thử cũ trừ khi chủ repo yêu cầu đổi chính quy tắc đó. Trước khi commit: `cd tests && npm install && npm test` phải **0 lỗi** (CI GitHub Actions chạy lại trên mỗi lần push).
+4. **Không bịa, không tự quyết thay người dùng:** không tự điền/chọn giá ngoài quy tắc điền-giá, không tự xóa sheet, không có giá trị mặc định cho câu "có tạo sheet RATE không" (bắt buộc hỏi), không tự chọn nơi lưu file.
+5. **Repo có thể công khai:** KHÔNG commit file dự án thật (BOQ CĐT, báo giá NCC, hồ sơ thầu), thông tin cá nhân, mật khẩu/khóa. Dữ liệu thử dùng `tests/make_fixture.py` (BOQ giả lập) – thêm bẫy mới vào đó khi gặp lỗi ở file thật.
+6. Phiên bản Pyodide phải giống nhau ở `addin/js/pyrt.mjs` (`PYODIDE_VERSION`) và `tests/package.json`. openpyxl được đóng gói sẵn ở `addin/vendor/` (đổi bản thì đổi cả danh sách `WHEELS` trong `pyrt.mjs`).
+
+## Quy trình sửa (copy làm checklist)
+1. Đọc SKILL.md + file `.py` liên quan; tái hiện lỗi bằng một phép thử trong `tests/` (thêm bẫy vào `make_fixture.py` nếu cần).
+2. Sửa `scripts/*.py`. Cập nhật SKILL.md.
+3. `cd tests && npm test` → 0 lỗi. Xem thử giao diện nếu có đổi add-in: `node tests/serve.mjs` rồi mở `http://localhost:8080/addin/taskpane.html?debug`.
+4. Tăng `VERSION` (và `version` trong `.claude-plugin/marketplace.json`, `plugins/*/.claude-plugin/plugin.json`; `<Version>` trong `addin/manifest.xml` CHỈ khi đổi manifest – khi đó người dùng phải chạy lại script cài).
+5. Commit (tiếng Việt, nêu quy tắc nào đổi) và push lên `main`.
+6. Nếu người dùng dùng skill qua claude.ai: chạy `tools/dong-goi-skill.ps1` để tạo file zip trong `dist/` cho họ tải lên lại.
+
+## Bố cục khung chuẩn (để đối chiếu nhanh)
+Form CĐT A:L (sau khi chèn KL WEC, Thành tiền WEC) → đệm M → vùng làm việc N:AJ:
+N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R:X SUPP1–7 (X = SUPP7 – GIÁ TK) · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF. Hàng 1–2: N W Rate · O Sub buy · P WEC buy · Q Subc_prelim,NC · R Hệ số giá TK (`=HS_TK` → INDEX!P2). Freeze A10. INDEX rồi RATE ở cuối workbook.
+`chon_gia.py` nhận cột theo TIÊU ĐỀ (không cứng chữ cái), nên dùng được cả khung cũ (SUBC1 LABOR = AB) lẫn khung mới (SUBC1 LABOR = Z).

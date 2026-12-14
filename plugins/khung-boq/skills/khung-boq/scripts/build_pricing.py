@@ -1,0 +1,973 @@
+# -*- coding: utf-8 -*-
+"""Dựng khung LÀM GIÁ MEP (chuẩn WEC – mẫu MIS) lên file BOQ form Chủ đầu tư.
+    python build_pricing.py config.json
+Không xóa sheet nào ngoài danh sách "delete_sheets" (đã được người dùng xác nhận).
+"""
+import json
+import os
+import re
+import sys
+import copy
+from collections import Counter, defaultdict
+
+import openpyxl
+from openpyxl.formula.tokenizer import Tokenizer
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
+from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.cell_range import CellRange, MultiCellRange
+from openpyxl.formatting.rule import FormulaRule
+from openpyxl.formatting.formatting import ConditionalFormattingList
+from openpyxl.worksheet.properties import PageSetupProperties
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from autocode import suggest  # noqa: E402
+from codelib import LIB       # noqa: E402
+
+FILL_HDR = PatternFill("solid", fgColor="FFDDEBF7")
+FILL_WORK = PatternFill("solid", fgColor="FFFFF2CC")
+FILL_NOCODE = PatternFill("solid", fgColor="FFFFC7CE")
+FILL_NEW = PatternFill("solid", fgColor="FFE2EFDA")
+FILL_WHITE = PatternFill("solid", fgColor="FFFFFFFF")
+FILL_L1 = PatternFill("solid", fgColor="FFA9D08E")    # nhóm cấp 1: HỆ THỐNG ĐIỆN, ĐIỆN NHẸ… (xanh lá)
+FILL_L2 = PatternFill("solid", fgColor="FFD9D9D9")    # nhóm cấp 2: TRUNG THẾ, HẠ THẾ… (xám)
+FILL_TOT = PatternFill("solid", fgColor="FFFFE699")   # dòng tổng cộng (vàng)
+FONT_B = Font(name="Arial", size=10, bold=True)
+FONT_N = Font(name="Arial", size=10)
+FONT_IN = Font(name="Arial", size=10, color="FF0000FF")      # ô nhập tay = chữ xanh
+# QUY CÁCH ĐIỀN GIÁ THỐNG NHẤT (mep-tender-pricing · boq-price-match-fill · mep-price-library)
+FONT_PRICE = Font(name="Arial", size=10, bold=False, color="FF000000")   # GIÁ: đen, không đậm
+FONT_LABEL = Font(name="Arial", size=10, bold=True, color="FF0000FF")   # NHÃN HÃNG: xanh dương, đậm
+ALIGN_R = Alignment(horizontal="right", vertical="center")              # giá & nhãn hãng: căn phải
+FONT_RED = Font(name="Arial", size=10, bold=True, color="FFC00000")
+FONT_RED_B = Font(name="Arial", size=10, bold=True, color="FFFF0000")   # giá trị hệ số hàng 2
+FONT_BLUE_B = Font(name="Arial", size=10, bold=True, color="FF0000FF")  # tiêu đề FROM RATE SHEET
+THIN = Side(style="thin", color="FF999999")
+BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+BLK = Side(style="thin", color="FF000000")
+BOX_BLACK = Border(left=BLK, right=BLK, top=BLK, bottom=BLK)   # kẻ ô đen cho vùng làm việc
+NUM = "#,##0"
+NUM_DASH = '#,##0;(#,##0);"-"'      # số 0 hiển thị "-" cho gọn
+LOG = defaultdict(list)
+RATE_REG = {"rows": [], "idx": {}, "name": "RATE"}   # bảng RATE: mô tả duy nhất -> dòng
+
+
+def xl_trim(s):
+    """Giống TRIM của Excel: bỏ khoảng trắng đầu/cuối và gộp nhiều dấu cách (KHÔNG đụng xuống dòng)."""
+    return re.sub(" +", " ", str(s).strip(" "))
+
+
+def rate_register(sheet, row, desc, unit, code, system):
+    key = (xl_trim(desc).lower()[:200], system)
+    reg = RATE_REG
+    if key not in reg["idx"]:
+        reg["idx"][key] = len(reg["rows"])
+        reg["rows"].append({"desc": xl_trim(desc), "sys": system, "unit": unit, "code": code, "n": 1, "units": {str(unit)}, "codes": {code}})
+    else:
+        e = reg["rows"][reg["idx"][key]]
+        e["n"] += 1
+        e["units"].add(str(unit))
+        e["codes"].add(code)
+        if code and not e["code"]:
+            e["code"] = code
+    # (ký tự * ? ~ trong mô tả đã được thoát bằng SUBSTITUTE trong công thức MATCH nên không cần cảnh báo)
+DEFAULT_COLS = {"stt": "B", "desc": "C", "unit": "D", "qty": "E", "mat": "F",
+                "lab": "G", "tot": "H", "amt": "I", "note": "J"}
+
+
+# ============================================================ tham chiếu công thức
+CELLREF = re.compile(r"\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+")
+REF_RE = re.compile(r"(\$?)([A-Z]{1,3})(\$?)(\d+)|(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})(?![\d(])")
+
+
+def col_map_factory(ins_points):
+    pts = sorted(ins_points)
+    return lambda c: c + sum(1 for p in pts if c >= p)
+
+
+def remap_ref(ref, m):
+    if re.fullmatch(r"\$?\d+:\$?\d+", ref):
+        return ref
+
+    def sub(mo):
+        if mo.group(2):
+            return f"{mo.group(1)}{L(m(CI(mo.group(2))))}{mo.group(3)}{mo.group(4)}"
+        return f"{mo.group(5)}{L(m(CI(mo.group(6))))}:{mo.group(7)}{L(m(CI(mo.group(8))))}"
+    return REF_RE.sub(sub, ref)
+
+
+def split_sheet(tok):
+    if "!" in tok:
+        sh, ref = tok.rsplit("!", 1)
+        name = sh[1:-1].replace("''", "'") if sh.startswith("'") else sh
+        return sh, name, ref
+    return None, None, tok
+
+
+def remap_formula(f, cur_sheet, maps, deleted):
+    if not isinstance(f, str) or not f.startswith("="):
+        return f, False
+    try:
+        tok = Tokenizer(f)
+    except Exception:
+        return f, False
+    hit, out = False, []
+    for t in tok.items:
+        v = t.value
+        if t.type == "OPERAND" and t.subtype == "RANGE":
+            sh, name, ref = split_sheet(v)
+            target = name if sh else cur_sheet
+            if name and name in deleted:
+                hit = True
+            if target in maps and CELLREF.fullmatch(ref):
+                ref = remap_ref(ref, maps[target])
+                v = f"{sh}!{ref}" if sh else ref
+        out.append(v)
+    return "=" + "".join(out), hit
+
+
+def remap_range_str(rng, m):
+    try:
+        cr = CellRange(rng)
+    except Exception:
+        return rng
+    return f"{L(m(cr.min_col))}{cr.min_row}:{L(m(cr.max_col))}{cr.max_row}"
+
+
+# ============================================================ defined names
+def clean_names(wb, mode):
+    if mode == "none":
+        return
+    sheets = {ws.title for ws in wb.worksheets}
+
+    def junk(txt):
+        t = str(txt)
+        if "#REF" in t or re.search(r"\[\d+\]", t):
+            return True
+        mo = re.match(r"^'?(.+?)'?!", t)
+        if mo and mo.group(1) not in sheets:
+            return True
+        return mode == "all_junk" and not mo
+    cnt = 0
+    for k in [k for k, d in wb.defined_names.items() if junk(d.attr_text)]:
+        del wb.defined_names[k]
+        cnt += 1
+    for ws in wb.worksheets:
+        for k in [k for k, d in ws.defined_names.items() if junk(d.attr_text)]:
+            del ws.defined_names[k]
+            cnt += 1
+    LOG["info"].append(f"Đã xóa {cnt} defined name hỏng/rác (mode={mode})")
+
+
+# ============================================================ chèn cột vật lý
+def widths_of(ws, upto=80):
+    w = {}
+    for k, d in ws.column_dimensions.items():
+        lo, hi = (d.min or CI(k)), (d.max or CI(k))
+        for c in range(lo, min(hi, upto) + 1):
+            w[c] = (d.width, d.hidden)
+    return w
+
+
+def insert_columns(ws, m, new_cols):
+    newcells = {}
+    for (r, c), cell in list(ws._cells.items()):
+        cell.column = m(c)
+        newcells[(r, cell.column)] = cell
+    ws._cells = newcells
+    rngs = [str(x) for x in ws.merged_cells.ranges]
+    for x in list(ws.merged_cells.ranges):
+        ws.merged_cells.remove(x)
+    for x in rngs:
+        ws.merged_cells.add(remap_range_str(x, m))
+    old = widths_of(ws)
+    ws.column_dimensions.clear()
+    for c, (wd, hd) in old.items():
+        d = ws.column_dimensions[L(m(c))]
+        d.width, d.hidden = wd, hd
+    for nc, src in new_cols.items():
+        ws.column_dimensions[L(nc)].width = old.get(src, (12, False))[0] or 12
+    if ws.print_area:
+        pa = ws.print_area if isinstance(ws.print_area, str) else ws.print_area[0]
+        ws.print_area = remap_range_str(pa.split("!")[-1].replace("$", ""), m)
+    if ws.auto_filter.ref:
+        ws.auto_filter.ref = remap_range_str(ws.auto_filter.ref, m)
+    if ws.freeze_panes:
+        mo = re.match(r"([A-Z]+)(\d+)", ws.freeze_panes)
+        ws.freeze_panes = f"{L(m(CI(mo.group(1))))}{mo.group(2)}"
+    cf_old = ws.conditional_formatting
+    ws.conditional_formatting = ConditionalFormattingList()
+    for cf in cf_old:
+        sq = " ".join(remap_range_str(str(r), m) for r in cf.sqref.ranges)
+        for rule in cf.rules:
+            ws.conditional_formatting.add(sq, rule)
+    for dv in ws.data_validations.dataValidation:
+        dv.sqref = MultiCellRange(" ".join(remap_range_str(str(r), m) for r in dv.sqref.ranges))
+
+
+def to_blue(f):
+    """Giữ nguyên font, chỉ đổi màu chữ sang xanh dương."""
+    nf = copy.copy(f)
+    nf.color = "FF0000FF"
+    return nf
+
+
+def style_like(dst, src, font=None, fill=None, fmt=None):
+    if src is not None and getattr(src, "has_style", False):
+        dst._style = copy.copy(src._style)
+    if font:
+        dst.font = font
+    if fill:
+        dst.fill = fill
+    if fmt:
+        dst.number_format = fmt
+
+
+# ============================================================ sheet chi tiết
+class Lay:
+    """Vị trí cột SAU khi chèn + vùng làm việc."""
+
+    def __init__(self, cols, m, last_used, start=None):
+        g = {k: CI(v) for k, v in cols.items()}
+        self.stt, self.desc, self.unit = L(m(g["stt"])), L(m(g["desc"])), L(m(g["unit"]))
+        self.qty = L(m(g["qty"]))
+        self.qtyw = L(m(g["qty"]) + 1)
+        self.mat, self.lab, self.tot = L(m(g["mat"])), L(m(g["lab"])), L(m(g["tot"]))
+        self.amt = L(m(g["amt"]))
+        self.amtw = L(m(g["amt"]) + 1)
+        self.note = L(m(g["note"]))
+        s = start or (m(g["note"]) + 2)        # vùng làm việc bắt đầu SAU CỘT ĐỆM 1 cột (form A:L -> đệm M -> vùng làm việc từ N); mọi sheet MEP cùng 1 vị trí
+        names = ["MAT_SEL", "LAB_SEL", "MAT_SRC", "LAB_SRC", "S1", "S2", "S3", "S4", "S5", "S6", "S7",
+                 "SUBC1_MAT", "SUBC1_LAB", "SUBC2_MAT", "SUBC2_LAB", "SUBC3_MAT", "SUBC3_LAB",
+                 "RATE_ROW", "CODE", "CODE2", "FACTOR", "SUM_MAT", "SUM_LAB"]
+        self.w = {n: L(s + i) for i, n in enumerate(names)}
+        self.supp = [self.w[f"S{i}"] for i in range(1, 8)]
+        self.param = {"W": self.w["MAT_SEL"], "NTP": self.w["LAB_SEL"], "WEC": self.w["MAT_SRC"], "PRE": self.w["LAB_SRC"]}
+
+
+def collect_stray(ws, cols, first):
+    """Ghi chú/ô lạ của CĐT nằm NGOÀI form (cột sau GHI CHÚ). Gom lại để chuyển ra sau vùng làm việc,
+    nhờ đó vùng làm việc luôn bắt đầu ngay sau cột đệm M (cột N) và không đè lên ghi chú của CĐT."""
+    nc, out = CI(cols["note"]), []
+    for (r, c), cell in list(ws._cells.items()):
+        if c <= nc or cell.value in (None, ""):
+            continue
+        if isinstance(cell.value, str) and cell.value.strip() in ("…", "..."):
+            cell.value = None                 # dấu "…" ở hàng số cột: bỏ
+            continue
+        out.append((r, c, cell.value))
+        cell.value = None
+    return out
+
+
+def place_stray(ws, lay, stray, hdr):
+    """KHÔNG tạo cột ghi chú thừa. Ô lạ của CĐT ngoài form (VD "Bổ sung", "TCQ-04") đã bị gỡ khỏi vị trí cũ
+    (để không đè vùng làm việc); nội dung được lưu nguyên vào log (khóa cdt_notes: sheet, dòng, cột gốc, nội dung)
+    nên không mất thông tin; file CĐT gốc vẫn giữ nguyên."""
+    if not stray:
+        return
+    for r, c, v in sorted(stray, key=lambda x: (x[0], x[1])):
+        LOG["cdt_notes"].append(f"{ws.title}!dòng {r} (cột gốc {L(c)}): {v}")
+    LOG["info"].append(f"{ws.title}: gỡ {len(stray)} ô ghi chú ngoài form của CĐT (không tạo cột mới, đã ghi vào log cdt_notes)")
+
+
+def is_item_row(ws, r, first, lay):
+    if r < first:
+        return False
+    unit = ws[f"{lay.unit}{r}"].value
+    if unit is None or (isinstance(unit, str) and unit.strip() in ("", "…", "...")):
+        return False
+    amt = ws[f"{lay.amt}{r}"].value
+    return not (isinstance(amt, str) and "SUBTOTAL" in amt.upper())
+
+
+def build_detail_sheet(ws, system, cfg, st, lay):
+    first = cfg["layout"].get("first_data_row", 10)
+    hdr = cfg["layout"].get("header_row", 7)
+    sub, num = hdr + 1, hdr + 2
+    W, P = lay.w, lay.param
+    last = ws.max_row
+    Q, QW, MAT, LAB, TOT, AMT, AW, U, D = lay.qty, lay.qtyw, lay.mat, lay.lab, lay.tot, lay.amt, lay.amtw, lay.unit, lay.desc
+
+    for col, src, txt, code in ((QW, Q, "KHỐI LƯỢNG\nWEC", "[4']"), (AW, AMT, "THÀNH TIỀN\nWEC", "[8'] = [4'] * [7]")):
+        for r in (hdr, sub, num):
+            style_like(ws[f"{col}{r}"], ws[f"{src}{r}"])
+            ws[f"{col}{r}"].font = to_blue(ws[f"{col}{r}"].font)       # 2 cột WEC: chữ xanh
+        ws[f"{col}{hdr}"] = txt
+        if ws[f"{src}{num}"].value is not None:
+            ws[f"{col}{num}"] = code
+        try:
+            ws.merge_cells(f"{col}{hdr}:{col}{sub}")
+        except Exception:
+            pass
+    # tô nền xanh lá nhạt cho tiêu đề bảng (hàng tiêu đề + hàng phụ) trong vùng form
+    for ci in range(CI(lay.stt), CI(lay.note) + 1):
+        for r in (hdr, sub):
+            ws.cell(r, ci).fill = FILL_NEW
+
+    labels = {"W": ("W Rate", "=W_rate"), "NTP": ("Sub buy", "=NTP"), "WEC": ("WEC buy", "=WEC"), "PRE": ("Subc_prelim,NC", "=PRE")}
+    for k, col in P.items():
+        ws[f"{col}1"], ws[f"{col}2"] = labels[k]
+        for r in (1, 2):
+            ws[f"{col}{r}"].font, ws[f"{col}{r}"].border = (FONT_B if r == 1 else FONT_RED_B), BOX_BLACK
+            ws[f"{col}{r}"].fill = PatternFill(fill_type=None)
+            ws[f"{col}{r}"].alignment = Alignment(horizontal="center", vertical="center")
+        ws[f"{col}2"].number_format = "0.000"
+    hs = W["S1"]                                       # HỆ SỐ GIÁ TK: SÁT ngay sau ô Subc_prelim,NC (hàng 1-2), link về INDEX!P2 qua tên HS_TK
+    ws[f"{hs}1"], ws[f"{hs}2"] = "Hệ số giá TK", "=HS_TK"
+    for r in (1, 2):
+        ws[f"{hs}{r}"].font, ws[f"{hs}{r}"].border = (FONT_B if r == 1 else FONT_RED_B), BOX_BLACK
+        ws[f"{hs}{r}"].fill = PatternFill(fill_type=None)
+        ws[f"{hs}{r}"].alignment = Alignment(horizontal="center", vertical="center")
+    ws[f"{hs}2"].number_format = "0.000"
+    heads = {W["MAT_SEL"]: ("UNIT RATE SELECTED", "MAT rate"), W["LAB_SEL"]: ("", "LABOR rate"),
+             W["MAT_SRC"]: ("FROM RATE SHEET", "MAT rate"), W["LAB_SRC"]: ("", "LABOR rate"),
+             W["SUBC1_MAT"]: ("SUBC1", "MAT rate"), W["SUBC1_LAB"]: ("", "LABOR"),
+             W["SUBC2_MAT"]: ("SUBC2", "MAT rate"), W["SUBC2_LAB"]: ("", "LABOR"),
+             W["SUBC3_MAT"]: ("SUBC3", "MAT rate"), W["SUBC3_LAB"]: ("", "LABOR"),
+             W["RATE_ROW"]: ("RATE ROW", "Dòng trong RATE"), W["CODE"]: ("Code1_Sys", "Mã"), W["CODE2"]: ("Code2_Mat", "Khóa giá RATE"), W["FACTOR"]: ("Code3_SELECT", "Hệ số"),
+             W["SUM_MAT"]: ("FOR SUMIF", "MAT"), W["SUM_LAB"]: ("FOR SUMIF", "LABOR")}
+    names = cfg.get("suppliers", {}).get(system, [])
+    for i, c in enumerate(lay.supp):
+        heads[c] = (names[i] if i < len(names) else (f"SUPP{i+1} - GIÁ TK" if i == 6 else f"SUPP{i+1}"), "MAT rate")
+    for c, (a, b) in heads.items():
+        ws[f"{c}{hdr}"], ws[f"{c}{sub}"] = a, b
+        for r in (hdr, sub):
+            cell = ws[f"{c}{r}"]
+            blue = c in (W["MAT_SRC"], W["LAB_SRC"])          # FROM RATE SHEET: chữ xanh (ô người làm giá tự chọn)
+            cell.font, cell.border = (FONT_BLUE_B if blue else FONT_B), BOX_BLACK
+            cell.fill = PatternFill(fill_type=None)
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        # độ rộng theo chữ dài nhất trong tiêu đề (+4 ký tự, tối thiểu 14) để không mất chữ (chốt 18.11)
+        longest = max([len(w_) for t_ in (a, b) for w_ in str(t_ or "").replace("\n", " ").split()] + [8])
+        ws.column_dimensions[c].width = max(14, longest + 4)
+    for c in P.values():                               # cột có nhãn hệ số hàng 1-2: tối thiểu 16
+        ws.column_dimensions[c].width = max(ws.column_dimensions[c].width or 0, 16)
+    ws.column_dimensions[W["S1"]].width = max(ws.column_dimensions[W["S1"]].width or 0, 16)
+    ws.row_dimensions[sub].height = max(ws.row_dimensions[sub].height or 15, 30)   # hàng tiêu đề phụ cao tối thiểu 30
+    # MERGE 2 ô tiêu đề ở hàng trên cho mọi cụm đôi (MAT rate + LABOR): UNIT RATE SELECTED, FROM RATE SHEET, SUBC1/2/3, FOR SUMIF
+    for a_, b_ in (("MAT_SEL", "LAB_SEL"), ("MAT_SRC", "LAB_SRC"), ("SUBC1_MAT", "SUBC1_LAB"), ("SUBC2_MAT", "SUBC2_LAB"),
+                   ("SUBC3_MAT", "SUBC3_LAB"), ("SUM_MAT", "SUM_LAB")):
+        try:
+            ws.merge_cells(f"{W[a_]}{hdr}:{W[b_]}{hdr}")
+        except Exception:
+            pass
+    ws.column_dimensions[W["FACTOR"]].width = max(ws.column_dimensions[W["FACTOR"]].width or 0, 16)
+
+    heads_ctx = []
+    for r in range(first, last + 1):
+        av = ws[f"{AMT}{r}"].value
+        dv = ws[f"{D}{r}"].value
+        if isinstance(av, str) and "SUBTOTAL" in av.upper():
+            ws[f"{AW}{r}"] = re.sub(rf"(?<![A-Z$])(\$?){AMT}(\$?\d+)", rf"\g<1>{AW}\g<2>", av)
+            style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
+            ws[f"{AW}{r}"].font = to_blue(ws[f"{AW}{r}"].font)
+            style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
+            if dv and len(str(dv)) < 150:
+                heads_ctx = [str(dv)] + heads_ctx[:3]
+            continue
+        if not is_item_row(ws, r, first, lay):
+            if dv and not ws[f"{U}{r}"].value and len(str(dv)) < 150:
+                heads_ctx = [str(dv)] + heads_ctx[:3]
+            style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
+            style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
+            continue
+
+        st["items"] += 1
+        # KL WEC = Ô NHẬP TAY (khối lượng WEC đo bóc), để trống – KHÔNG lấy theo KL CĐT
+        style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
+        ws[f"{QW}{r}"].font = to_blue(ws[f"{QW}{r}"].font)
+        ws[f"{QW}{r}"] = None
+        if ws[f"{Q}{r}"].value in (None, ""):
+            st["noqty"] += 1
+            LOG["warn"].append(f"{ws.title}!{Q}{r}: có ĐVT nhưng chưa có khối lượng CĐT")
+        for src in (MAT, LAB):                          # BILL không còn cột "Lần nộp trước" (INDEX giữ phần so sánh lần nộp)
+            v = ws[f"{src}{r}"].value
+            if isinstance(v, (int, float)) and v:
+                LOG["warn"].append(f"{ws.title}!{src}{r}: đơn giá cũ trong form CĐT ({v:,.0f}) -> thay bằng công thức")
+        if isinstance(av, (int, float)) and av:
+            LOG["warn"].append(f"{ws.title}!{AMT}{r}: thành tiền nhập cứng {av:,.0f} -> thay bằng công thức")
+        # CÔNG THỨC ĐƠN GIẢN (không IF/ROUND)
+        ws[f"{MAT}{r}"] = f"={W['MAT_SEL']}{r}*${P['W']}$2"
+        ws[f"{LAB}{r}"] = f"={W['LAB_SEL']}{r}*${P['W']}$2"
+        ws[f"{TOT}{r}"] = f"={MAT}{r}+{LAB}{r}"
+        ws[f"{AMT}{r}"] = f"={Q}{r}*{TOT}{r}"
+        ws[f"{AW}{r}"] = f"={QW}{r}*{TOT}{r}"
+        style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
+        ws[f"{AW}{r}"].font = to_blue(ws[f"{AW}{r}"].font)
+
+        ws[f"{W['MAT_SEL']}{r}"] = f"={W['MAT_SRC']}{r}*{W['FACTOR']}{r}"
+        ws[f"{W['LAB_SEL']}{r}"] = f"={W['LAB_SRC']}{r}*${P['PRE']}$2"
+        fc = cfg.get("force_code", {}).get(ws.title)
+        code = fc if fc else (suggest(system, dv, heads_ctx) if (cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])) else None)
+        RN = RATE_REG["name"]
+        if cfg.get("rate_sheet", True):
+            # CHẾ ĐỘ RATE: dòng BILL -> (mô tả) -> dòng RATE -> mã Code1 + khóa giá (Code1&Code2&Code3) -> đơn giá chọn ở RATE
+            rate_register(ws.title, r, dv, ws[f"{U}{r}"].value, code, system)
+            RR = W["RATE_ROW"]
+            ws[f"{RR}{r}"] = (f"=MATCH(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(LEFT(TRIM({D}{r}),200),\"~\",\"~~\"),\"*\",\"~*\"),\"?\",\"~?\")"
+                              f"&\"|{system}\",'{RN}'!$X:$X,0)")
+            ws[f"{W['CODE']}{r}"] = f"=INDEX('{RN}'!$F:$F,{RR}{r})"
+            ws[f"{W['CODE2']}{r}"] = f"=INDEX('{RN}'!$I:$I,{RR}{r})"
+            ws[f"{W['MAT_SRC']}{r}"] = f"=INDEX('{RN}'!$J:$J,MATCH({W['CODE2']}{r},'{RN}'!$I:$I,0))"
+            ws[f"{W['LAB_SRC']}{r}"] = f"=INDEX('{RN}'!$K:$K,MATCH({W['CODE2']}{r},'{RN}'!$I:$I,0))"
+            if code:
+                st["coded"] += 1
+                st["codes"][code] += 1
+            else:
+                st["nocode"] += 1
+                LOG["nocode"].append(f"{ws.title}!{D}{r}: {str(dv)[:70]}")
+        else:
+            # CHẾ ĐỘ CŨ: GIÁ CHỌN do người làm giá tự nhập / tự trỏ (VD: =T15 để lấy SUPP1) – KHÔNG tự động chọn giá
+            ws[f"{W['MAT_SRC']}{r}"] = None
+            ws[f"{W['LAB_SRC']}{r}"] = None
+            if code:
+                ws[f"{W['CODE']}{r}"] = code
+                st["coded"] += 1
+                st["codes"][code] += 1
+            else:
+                st["nocode"] += 1
+                LOG["nocode"].append(f"{ws.title}!{D}{r}: {str(dv)[:70]}")
+        ws[f"{W['FACTOR']}{r}"] = f"=VLOOKUP({W['CODE']}{r},INDEX!$C$5:$M$400,10,0)"   # như MIS: thiếu mã -> #N/A để buộc gán mã
+        ws[f"{W['SUM_MAT']}{r}"] = f"={QW}{r}*{MAT}{r}"
+        ws[f"{W['SUM_LAB']}{r}"] = f"={QW}{r}*{LAB}{r}"
+        for c in (W["MAT_SEL"], W["LAB_SEL"], W["SUM_MAT"], W["SUM_LAB"]):
+            ws[f"{c}{r}"].number_format, ws[f"{c}{r}"].font = NUM, FONT_PRICE
+            ws[f"{c}{r}"].alignment = ALIGN_R
+        for c in (W["MAT_SRC"], W["LAB_SRC"]):           # FROM RATE SHEET: luôn CHỮ XANH DƯƠNG (cả chế độ RATE = công thức, cả chế độ cũ = ô tự trỏ)
+            ws[f"{c}{r}"].number_format = NUM
+            ws[f"{c}{r}"].font = FONT_IN
+            ws[f"{c}{r}"].alignment = ALIGN_R
+        # ô GIÁ NCC / thầu phụ / lần trước: định dạng giá thống nhất (đen, Arial 10, không đậm, căn phải)
+        for c in lay.supp + [W[k] for k in ("SUBC1_MAT", "SUBC1_LAB", "SUBC2_MAT", "SUBC2_LAB", "SUBC3_MAT", "SUBC3_LAB")]:
+            ws[f"{c}{r}"].number_format, ws[f"{c}{r}"].font = NUM, FONT_PRICE
+            ws[f"{c}{r}"].alignment = ALIGN_R
+        # đơn giá trên form (VT, NC, Tổng, Thành tiền KL CĐT): định dạng giá thống nhất, giữ format số của form
+        for c in (MAT, LAB, TOT, AMT):
+            ws[f"{c}{r}"].font = FONT_PRICE
+            ws[f"{c}{r}"].alignment = ALIGN_R
+        rm = cfg.get("rate_sheet", True)
+        ws[f"{W['CODE']}{r}"].font = FONT_IN          # Code1: chữ XANH DƯƠNG ở mọi chế độ
+        ws[f"{W['CODE2']}{r}"].font = FONT_N
+        ws[f"{W['RATE_ROW']}{r}"].font = FONT_N
+        ws[f"{W['FACTOR']}{r}"].number_format = "0.000"
+        # kẻ ô ĐEN vùng làm việc CHỈ cho dòng có ĐVT (dòng hạng mục)
+        for c in W.values():
+            cell = ws[f"{c}{r}"]
+            cell.border = BOX_BLACK
+            if c in (W["CODE"], W["CODE2"]):
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    sp0, sp1 = lay.supp[0], lay.supp[-1]
+    ws.conditional_formatting.add(
+        f"{W['MAT_SRC']}{first}:{W['MAT_SRC']}{last}",
+        FormulaRule(formula=[f'AND(${U}{first}<>"",${W["MAT_SRC"]}{first}="",'
+                             f'COUNTIF(${sp0}{first}:${sp1}{first},">0")+COUNTIF(${W["SUBC1_MAT"]}{first},">0")+COUNTIF(${W["SUBC2_MAT"]}{first},">0")+COUNTIF(${W["SUBC3_MAT"]}{first},">0")>0)'],
+                    fill=FILL_NOCODE))
+    ws.conditional_formatting.add(
+        f"{W['LAB_SRC']}{first}:{W['LAB_SRC']}{last}",
+        FormulaRule(formula=[f'AND(${U}{first}<>"",${W["LAB_SRC"]}{first}="",'
+                             f'COUNTIF(${W["SUBC1_LAB"]}{first},">0")+COUNTIF(${W["SUBC2_LAB"]}{first},">0")+COUNTIF(${W["SUBC3_LAB"]}{first},">0")>0)'],
+                    fill=FILL_NOCODE))
+    ws.conditional_formatting.add(
+        f"{W['CODE']}{first}:{W['CODE']}{last}",
+        FormulaRule(formula=[f'AND(${U}{first}<>"",OR(${W["CODE"]}{first}="",${W["CODE"]}{first}=0,ISNA(${W["CODE"]}{first})))'], fill=FILL_NOCODE))
+
+
+def border_all(ws, lay, cfg, end_row):
+    """Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ
+    và ô trống (chốt 18.11.2026 – lỗi Harbor View: chỗ kẻ chỗ chưa). Hai cột WEC trên form đã copy viền ô CĐT bên cạnh."""
+    hdr = cfg["layout"].get("header_row", 7)
+    end = end_row or ws.max_row
+    for r in range(hdr, end + 1):
+        for c in lay.w.values():
+            ws[f"{c}{r}"].border = BOX_BLACK
+
+
+def fit_page_width(ws):
+    """Căn trang in: vừa ĐÚNG 1 TRANG NGANG (2 cột WEC chèn thêm không được tràn sang trang khác), chiều dọc tự do.
+    Form CĐT gốc dùng scale cố định (VD 99) nên sau khi chèn cột sẽ bị tách trang ngang – luôn đổi sang Fit to 1 page wide."""
+    if ws.sheet_properties.pageSetUpPr is None:
+        ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    else:
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.page_setup.scale = None
+
+
+def find_total_row(ws, lay):
+    for r in range(ws.max_row, 9, -1):
+        v = ws[f"{lay.desc}{r}"].value
+        if isinstance(v, str) and "TỔNG CỘNG" in v.upper():
+            return r
+    return None
+
+
+# ============================================================ INDEX
+def build_index(wb, cfg, detail, lays, totrow, used):
+    if "INDEX" in wb.sheetnames:
+        del wb["INDEX"]
+    ws = wb.create_sheet("INDEX")
+    f = cfg["factors"]
+    for c, a, b in zip("JKLMNO", ("W Rate", "W-PRELIM", "W - HS", "NTP buy", "WEC buy", "Subc_prelim,NC"),
+                       (f["W_RATE"], f["W_PRELIM"], "=J2*K2", f["NTP"], f["WEC"], f["PRE"])):
+        ws[f"{c}1"], ws[f"{c}2"] = a, b
+        ws[f"{c}1"].font, ws[f"{c}1"].fill = FONT_B, FILL_WORK
+        ws[f"{c}2"].font, ws[f"{c}2"].number_format = FONT_IN, "0.000"
+    ws["P1"], ws["P2"] = "Hệ số giá TK", f.get("HS_TK", 1.0)      # dùng cho giá nội suy / tham khảo ở SUPP7 (skill điền giá)
+    ws["P1"].font, ws["P1"].fill = FONT_B, FILL_WORK
+    ws["P2"].font, ws["P2"].number_format = FONT_IN, "0.000"
+    for nm, ref in (("W_rate", "$L$2"), ("NTP", "$M$2"), ("WEC", "$N$2"), ("PRE", "$O$2"), ("HS_TK", "$P$2")):
+        if nm in wb.defined_names:
+            del wb.defined_names[nm]
+        wb.defined_names[nm] = DefinedName(nm, attr_text=f"INDEX!{ref}")
+    ws["A1"] = cfg.get("project_name", "")
+    ws["A1"].font = Font(name="Arial", size=12, bold=True)
+    ws["A2"] = "BẢNG MÃ VẬT TƯ – HỆ SỐ – TỔNG HỢP GIÁ VỐN / GIÁ BÁN MEP"
+    ws["A2"].font = FONT_B
+    prev, cur = cfg.get("prev_label", "LẦN NỘP TRƯỚC"), cfg.get("revision_label", "LẦN NỘP NÀY")
+    h3 = ["NO", "DESCRIPTION", "CODE", "SYSTEM", "BRAND", prev, "", "", cur, "", "", "SELECT", "MATERIAL SUPPLIER", "CHÊNH LỆCH", "ĐƠN GIÁ", "NOTE"]
+    h4 = ["", "", "", "", "", "TOTAL MATERIAL", "TOTAL LABOR", "TOTAL", "TOTAL MATERIAL", "TOTAL LABOR", "TOTAL", "FACTOR", "", "NAY - TRƯỚC", "ĐỒNG/m2", ""]
+    for i, (a, b) in enumerate(zip(h3, h4), start=1):
+        for r, v in ((3, a), (4, b)):
+            c = ws.cell(r, i, v)
+            c.font, c.fill, c.border = FONT_B, FILL_HDR, BOX
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.merge_cells("F3:H3")
+    ws.merge_cells("I3:K3")
+
+    def sumif(key, r):
+        parts = [f"SUMIF('{s}'!${lays[s].w['CODE']}:${lays[s].w['CODE']},$C{r},'{s}'!{lays[s].w[key]}:{lays[s].w[key]})"
+                 for s in detail]
+        return "=" + "+".join(parts) if parts else "=0"
+
+    def code_row(r, code, desc="", system="", brand="", fac="PRE*NTP", buy=""):
+        ws.cell(r, 2, desc)
+        ws.cell(r, 3, code)
+        ws.cell(r, 4, system)
+        ws.cell(r, 5, brand).font = FONT_IN
+        ws.cell(r, 6, 0).font = FONT_IN          # giá lần nộp trước: giai đoạn 1 = 0
+        ws.cell(r, 7, 0).font = FONT_IN
+        ws.cell(r, 8, f"=F{r}+G{r}")
+        ws.cell(r, 9, sumif("SUM_MAT", r))
+        ws.cell(r, 10, sumif("SUM_LAB", r))
+        ws.cell(r, 11, f"=I{r}+J{r}")
+        ws.cell(r, 12, 1 if str(fac) == "1" else f"={fac}").font = FONT_IN
+        ws.cell(r, 13, buy)
+        ws.cell(r, 14, f"=K{r}-H{r}")            # chênh lệch nay - trước
+        ws.cell(r, 15, f"=IF($Q$2>0,K{r}/$Q$2,0)")   # đơn giá đồng/m2 (cần nhập diện tích ở Q2)
+        if code not in used:
+            ws.cell(r, 16, "(chưa dùng)").font = Font(name="Arial", size=9, color="FF808080")
+
+    LEVEL1 = re.compile(r"^[A-H]$")      # file mẫu mới: A..G = nhóm cấp 1 (hệ thống), I/II/III = nhóm cấp 2
+    r, groups, known, seq = 5, [], set(), 0      # groups: (row, level) – level 1 = I, II…; level 2 = A, B…
+    for it in LIB:
+        if it[0] == "G":
+            lvl = 1 if LEVEL1.match(str(it[1])) else 2
+            ws.cell(r, 1, it[1])
+            ws.cell(r, 2, it[2])
+            groups.append((r, lvl))
+            seq = 0
+        else:
+            _, code, desc, system, brand, fac, buy = it
+            known.add(code)
+            code_row(r, code, desc, system, brand, fac, buy)
+            ws.cell(r, 1, f'=IF(C{r}<>0,COUNTA($C$5:$C{r}),"")')   # STT sống như file mẫu: đếm liên tục theo mã
+        r += 1
+    extra = sorted(set(used) - known)
+    if extra:
+        ws.cell(r, 1, "H")
+        ws.cell(r, 2, "MÃ MỚI (chưa có trong thư viện – kiểm tra hệ số)")
+        groups.append((r, 1))
+        r += 1
+        for i, code in enumerate(extra, start=1):
+            code_row(r, code)
+            ws.cell(r, 1, i)
+            r += 1
+    last_code = r - 1
+    # SUBTOTAL: nhóm cấp 1 (I, II…) lấy tới trước nhóm cấp 1 kế tiếp; nhóm cấp 2 (A, B…) tới trước nhóm bất kỳ kế tiếp
+    for i, (g, lvl) in enumerate(groups):
+        if lvl == 0:
+            continue
+        nxt = [gg for gg, ll in groups[i + 1:] if (ll in (0, 1) if lvl == 1 else True)]
+        end_r = (nxt[0] - 1) if nxt else last_code
+        if end_r > g:
+            for col in "FGHIJKNO":
+                ws[f"{col}{g}"] = f"=SUBTOTAL(9,{col}{g+1}:{col}{end_r})"
+    GROUP_STYLE = {0: FILL_L1, 1: FILL_L1, 2: FILL_L2}
+    for g, lvl in groups:
+        for col in range(1, 17):
+            c = ws.cell(g, col)
+            c.fill = GROUP_STYLE[lvl]
+            c.font = Font(name="Arial", size=10, bold=True, color=c.font.color if col in (5, 12) and lvl == 0 else None)
+    tot = r
+    ws.cell(tot, 2, "TỔNG CỘNG MEP (theo mã)").font = FONT_B
+    for col in "FGHIJKNO":
+        ws[f"{col}{tot}"] = f"=SUBTOTAL(9,{col}5:{col}{tot-1})"
+    for col in range(1, 17):
+        ws.cell(tot, col).font, ws.cell(tot, col).fill = FONT_B, FILL_TOT
+    for rr in range(5, tot + 1):
+        for col in "FGHIJKNO":
+            ws[f"{col}{rr}"].number_format = NUM_DASH
+    # kiểm tra mã trùng trong INDEX (mã trùng => SUMIF cộng đôi)
+    codes_seen = [ws.cell(rr, 3).value for rr in range(5, tot) if ws.cell(rr, 3).value]
+    dup = sorted({c for c in codes_seen if codes_seen.count(c) > 1})
+    if dup:
+        LOG["warn"].append(f"INDEX: mã trùng {dup} – SUMIF sẽ cộng đôi, cần loại bản trùng")
+
+    r = tot + 2
+    for c, v in ((1, "STT"), (2, "TỔNG HỢP GÓI THẦU MEP"), (3, "THÔNG SỐ"), (4, "TỶ LỆ")):
+        ws.cell(r, c, v).font = FONT_B
+        ws.cell(r, c).fill = FILL_HDR
+    sum_k = "+".join(f"'{s}'!{lays[s].amtw}{totrow[s]}" for s in detail if totrow.get(s)) or "0"
+    sum_j = "+".join(f"'{s}'!{lays[s].amt}{totrow[s]}" for s in detail if totrow.get(s)) or "0"
+    rows = [
+        ("1", "Hệ số Wealthcons (W Rate)", "=J2", None),
+        ("2", "Chi phí Prelim (VNĐ)", f"=K{tot}*(K2-1)", f"=IFERROR(C{r+2}/C{r+4},0)"),
+        ("3", "Giá gốc (= Giá nộp / W Rate)", f"=C{r+4}/J2", None),
+        ("4", "Giá nộp thầu MEP – theo KL WEC", f"=K{tot}", None),
+        ("5", "Lợi nhuận gộp (4 - 3)", f"=C{r+4}-C{r+3}", None),
+        ("6", "% Lợi nhuận gộp (5 / 4)", f"=IFERROR(C{r+5}/C{r+4},0)", None),
+        ("7", "% Head Office", cfg.get("head_office", 0.025), None),
+        ("8", "% Lợi nhuận thuần (6 - 7)", f"=C{r+6}-C{r+7}", None),
+        ("", "KIỂM TRA ĐỐI SOÁT", None, None),
+        ("9", "Tổng Thành tiền WEC các Bill MEP", "=" + sum_k, None),
+        ("10", "Chênh lệch (Tổng theo mã − Tổng Bill) – phải ≈ 0", f"=K{tot}-C{r+10}", None),
+        ("11", "Tổng Thành tiền theo KL CĐT", "=" + sum_j, None),
+        ("12", "Chênh lệch KL WEC so với KL CĐT", f"=C{r+10}-C{r+12}", f"=IFERROR(C{r+13}/C{r+12},0)"),
+    ]
+    if cfg.get("gfa_m2"):
+        rows += [("13", "Diện tích sàn xây dựng (m²)", cfg["gfa_m2"], None),
+                 ("14", "Suất đầu tư MEP / m² (KL WEC)", f"=IFERROR(C{r+10}/C{r+14},0)", None)]
+    for i, (a, b, c, d) in enumerate(rows, start=1):
+        ws.cell(r + i, 1, a)
+        ws.cell(r + i, 2, b)
+        if c is not None:
+            ws.cell(r + i, 3, c).number_format = "0.00%" if b.startswith("%") else NUM
+        if d is not None:
+            ws.cell(r + i, 4, d).number_format = "0.00%"
+        if not a:
+            ws.cell(r + i, 2).font = FONT_B
+    ws.cell(r + 1, 3).number_format = "0.000"
+    last_row = r + len(rows)
+    for row in ws.iter_rows(min_row=3, max_row=last_row, max_col=16):
+        for c in row:
+            if c.row >= 5 and c.row != r:
+                b = c.font.b
+                c.font = Font(name="Arial", size=10, bold=b, color=c.font.color)
+            if c.row <= tot or (r <= c.row <= last_row and c.column <= 4):
+                c.border = BOX
+    ws["Q1"], ws["Q2"] = "GFA (m2)", cfg.get("gfa_m2") or None
+    ws["Q1"].font, ws["Q1"].fill = FONT_B, FILL_WORK
+    ws["Q2"].font = FONT_IN
+    if cfg.get("index_tracker", False):          # bảng theo dõi tiến độ theo mã (như file mẫu): R..AB
+        trk = [("R", "SCOPE OF WORK", ""), ("S", "TCQ 01", "DD/MM/YY"), ("T", "TCQ 02", "DD/MM/YY"),
+               ("U", "WORK COMPLETION PROGRESS CHECK LIST", "DESIGN"), ("V", "", "SEPARATE THE FILE"),
+               ("W", "", "SEND FILES"), ("X", "", "QTY"), ("Y", "", "DATA"), ("Z", "", "ENTER PRICE"),
+               ("AA", "ANALYSIS", ""), ("AB", "NOTE", "")]
+        for col, a_, b_ in trk:
+            for rr, v in ((3, a_), (4, b_)):
+                c = ws[f"{col}{rr}"]
+                c.value = v or None
+                c.font, c.fill, c.border = FONT_B, FILL_HDR, BOX
+                c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            ws.column_dimensions[col].width = 14
+        ws.merge_cells("U3:Z3")
+        for rr in range(5, tot):
+            for col, _, _ in trk:
+                ws[f"{col}{rr}"].border = BOX
+    ws.print_area = f"A1:P{last_row}"
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = "3:4"
+    for col, wdt in zip("ABCDEFGHIJKLMNOP", (6, 46, 16, 9, 14, 16, 16, 16, 16, 16, 16, 9, 14, 16, 14, 18)):
+        ws.column_dimensions[col].width = wdt
+    ws.freeze_panes = "C5"
+
+    # ---- cột LẦN NỘP TRƯỚC (F:H) + CHÊNH LỆCH (N): luôn tạo sẵn để dùng cho các lần nộp sau.
+    from openpyxl.comments import Comment
+    note = ("CỘT LẦN NỘP TRƯỚC: dùng khi nộp lại / điều chỉnh giá (R2, R3...).\n"
+            "Cách dùng: copy cột I:J (Vật tư, Nhân công) của lần nộp trước -> Paste VALUES vào F:G.\n"
+            "Cột CHÊNH LỆCH (N) sẽ tự hiện số tăng/giảm theo từng mã cho ban lãnh đạo xem.\n"
+            "Nộp giai đoạn 1: để toàn bộ = 0. Nộp giai đoạn 2: dán giá của lần nộp này vào, giá mới cập nhật sau.")
+    ws["F3"].comment = Comment(note, "WEC")
+    ws["N3"].comment = Comment(note, "WEC")
+    if not cfg.get("show_prev", False):
+        ws.column_dimensions.group("F", "H", hidden=True, outline_level=1)
+        ws.column_dimensions.group("N", "N", hidden=True, outline_level=1)
+        LOG["info"].append("INDEX: cột LẦN NỘP TRƯỚC & CHÊNH LỆCH đã thu gọn (chưa có số liệu lần trước)")
+
+
+# ============================================================ sheet tổng hợp
+def find_summary_cols(ws):
+    """Tìm (cột THÀNH TIỀN, cột GHI CHÚ, dòng tiêu đề) của sheet tổng hợp CĐT."""
+    amt_col = note_col = hdr_row = None
+    for r in range(1, 12):
+        for c in range(1, 12):
+            v = ws.cell(r, c).value
+            if isinstance(v, str) and v.strip().upper().startswith("THÀNH TIỀN") and not amt_col:
+                amt_col, hdr_row = c, r
+            if isinstance(v, str) and v.strip().upper().startswith("GHI CHÚ"):
+                note_col = c
+        if amt_col:
+            break
+    return amt_col, note_col, hdr_row
+
+
+def add_wec_to_summaries(wb, detail, lays, summary_sheets, totrow):
+    """Cột 'THÀNH TIỀN WEC' nằm NGAY SAU cột THÀNH TIỀN, TRƯỚC cột GHI CHÚ (cột đã được chèn sẵn trong main)."""
+    ref_re = re.compile(r"^=\s*(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]+)\$?(\d+)\s*$")
+    wcols, pending = {}, []
+    for sname in summary_sheets:
+        ws = wb[sname]
+        amt_col, note_col, hdr_row = find_summary_cols(ws)
+        if not amt_col:
+            LOG["warn"].append(f"{sname}: không tìm thấy cột THÀNH TIỀN – bỏ qua")
+            continue
+        wcol = amt_col + 1
+        wcols[sname] = wcol
+        fit_page_width(ws)
+        h = ws.cell(hdr_row, wcol, "THÀNH TIỀN WEC\n(MEP)")
+        style_like(h, ws.cell(hdr_row, amt_col))        # cùng fill/viền/căn lề với ô tiêu đề THÀNH TIỀN
+        ws.column_dimensions[L(wcol)].width = 20
+        for r in range(hdr_row + 1, ws.max_row + 1):
+            style_like(ws.cell(r, wcol), ws.cell(r, amt_col), fmt=NUM)
+        for r in range(hdr_row + 1, ws.max_row + 1):
+            v = ws.cell(r, amt_col).value
+            if not isinstance(v, str) or not v.startswith("="):
+                continue
+            mo = ref_re.match(v)
+            sn = ((mo.group(1) or mo.group(2)).replace("''", "'")) if mo else None
+            if sn in detail:
+                # dòng trỏ tới sheet MEP: ô WEC LUÔN lấy dòng TỔNG CỘNG của sheet đó (cột Thành tiền WEC), kể cả khi ô THÀNH TIỀN của CĐT trỏ lệch cột/dòng
+                tr = totrow.get(sn) or int(mo.group(4))
+                ws.cell(r, wcol, f"='{sn}'!{lays[sn].amtw}{tr}")
+                if mo.group(3) != lays[sn].amt or int(mo.group(4)) != tr:
+                    LOG["warn"].append(f"{sname}!{L(amt_col)}{r}: CĐT trỏ {v} (lệch cột/dòng so với dòng TỔNG CỘNG của '{sn}') – cột WEC đã trỏ đúng, ô CĐT giữ nguyên")
+            elif v.upper().startswith(("=SUBTOTAL", "=SUM(")):
+                ws.cell(r, wcol, re.sub(rf"(?<![A-Z$])(\$?){L(amt_col)}(\$?\d+)", rf"\g<1>{L(wcol)}\g<2>", v))
+            elif sn in summary_sheets:
+                pending.append((ws, r, wcol, sn, mo.group(4)))
+                continue
+            else:
+                continue
+            style_like(ws.cell(r, wcol), ws.cell(r, amt_col), fmt=NUM)
+    for ws, r, wcol, sn, row in pending:
+        if sn in wcols:
+            ws.cell(r, wcol, f"='{sn}'!{L(wcols[sn])}{row}")
+            style_like(ws.cell(r, wcol), ws.cell(r, wcol - 1), fmt=NUM)
+    # toàn bộ cột THÀNH TIỀN WEC (tiêu đề + dữ liệu + dòng tổng) = CHỮ XANH DƯƠNG, giữ nguyên đậm/nghiêng
+    for sname, wcol in wcols.items():
+        ws = wb[sname]
+        _, _, hdr_row = find_summary_cols(ws)
+        for r in range(hdr_row, ws.max_row + 1):
+            c = ws.cell(r, wcol)
+            c.font = to_blue(c.font)
+
+
+
+# ============================================================ sheet RATE (bảng giá chung)
+def build_rate_sheet(wb, cfg):
+    """RATE = bảng giá dùng chung. Mỗi MÔ TẢ duy nhất 1 dòng; nhập giá 1 lần, mọi dòng BILL cùng mô tả (hoặc cùng khóa giá) tự lấy.
+    Cột: A No · B Mô tả · C ĐVT · D Số dòng · E Remark · F CODE 1 (mã INDEX) · G CODE 2 (khóa) · H CODE 3 ·
+    I =F&G&H (KHÓA GIÁ) · J,K ĐƠN GIÁ CHỌN (VT, NC) · L..P báo giá NCC1-5 (VT) · Q..V NTP1-3 (VT,NC) · W = hệ (E/ELV/P/MVAC/F/EQ) · X = LEFT(TRIM(B),200)&"|"&W (khóa tra cứu, ẩn)."""
+    name = RATE_REG["name"]
+    ws = wb.create_sheet(name)
+    ws["J1"], ws["K1"], ws["L1"] = "Sub buy", "WEC buy", "Subc_prelim"
+    ws["J2"], ws["K2"], ws["L2"] = "=NTP", "=WEC", "=PRE"
+    for c in ("J1", "K1", "L1", "J2", "K2", "L2"):
+        ws[c].font, ws[c].border = FONT_B, BOX_BLACK
+        ws[c].alignment = Alignment(horizontal="center")
+    heads = {"A": "No", "B": "Description", "C": "UNIT", "D": "Số dòng", "E": "Remark", "F": "CODE 1", "G": "CODE 2",
+             "H": "CODE 3", "I": "CODE VLOOKUP", "J": "ĐƠN GIÁ CHỌN", "L": "BÁO GIÁ NCC", "Q": "NTP1", "S": "NTP2", "U": "NTP3",
+             "W": "HỆ", "X": "KEY (tra cứu)"}
+    subs = {"J": "VẬT TƯ", "K": "NHÂN CÔNG", "L": "NCC1", "M": "NCC2", "N": "NCC3", "O": "NCC4", "P": "NCC5",
+            "Q": "VẬT TƯ", "R": "NHÂN CÔNG", "S": "VẬT TƯ", "T": "NHÂN CÔNG", "U": "VẬT TƯ", "V": "NHÂN CÔNG"}
+    for col in [L(i) for i in range(1, 25)]:
+        for r, v in ((4, heads.get(col)), (5, subs.get(col))):
+            c = ws[f"{col}{r}"]
+            c.value = v
+            c.font, c.fill, c.border = FONT_B, FILL_HDR, BOX
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    first = 6
+    rows = RATE_REG["rows"]
+    last = first + len(rows) - 1
+    for i, e in enumerate(rows):
+        r = first + i
+        ws[f"A{r}"] = i + 1
+        ws[f"B{r}"] = e["desc"]
+        ws[f"C{r}"] = e["unit"]
+        ws[f"D{r}"] = e["n"]
+        if len(e["codes"] - {None}) > 1:
+            ws[f"E{r}"] = "CẢNH BÁO: cùng mô tả nhưng khác mã/hệ – kiểm tra Code 1"
+            LOG["warn"].append(f"RATE!B{r}: mô tả trùng giữa các hệ với mã khác nhau {sorted(map(str, e['codes']))}")
+        if len(e["units"]) > 1:
+            ws[f"E{r}"] = (ws[f"E{r}"].value or "") + " | CẢNH BÁO: khác ĐVT " + "/".join(sorted(e["units"]))
+        ws[f"F{r}"] = e["code"]
+        ws[f"G{r}"] = f"M{i+1:05d}"                    # khóa mặc định: duy nhất cho từng dòng; muốn GỘP giá -> gõ cùng khóa
+        ws[f"I{r}"] = f"=F{r}&G{r}&H{r}"
+        ws[f"W{r}"] = e["sys"]
+        ws[f"X{r}"] = f'=LEFT(TRIM(B{r}),200)&"|"&W{r}'
+        for col in "FGH":
+            ws[f"{col}{r}"].font = FONT_IN
+        for col in "JK":
+            ws[f"{col}{r}"].font, ws[f"{col}{r}"].number_format = FONT_IN, NUM
+        for col in "LMNOPQRSTUV":
+            ws[f"{col}{r}"].font, ws[f"{col}{r}"].number_format = FONT_PRICE, NUM
+            ws[f"{col}{r}"].alignment = ALIGN_R
+        for col in "JK":
+            ws[f"{col}{r}"].alignment = ALIGN_R
+        ws[f"B{r}"].alignment = Alignment(wrap_text=False, vertical="top")
+        for col in "ABCDEFGHIJKLMNOPQRSTUVWX":
+            ws[f"{col}{r}"].border = BOX_BLACK
+    for col, w_ in zip("ABCDEFGHIJKLMNOPQRSTUVWX", (6, 60, 9, 8, 22, 11, 12, 12, 20, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 7, 14)):
+        ws.column_dimensions[col].width = w_
+    ws.column_dimensions["X"].hidden = True
+    ws.freeze_panes = "C6"
+    ws.auto_filter.ref = f"A5:V{last}"
+    # CF: F trống/không có trong INDEX = hồng; khóa trùng (giá lấy từ dòng đầu của khóa) = xám; có báo giá mà chưa chọn = hồng
+    ws.conditional_formatting.add(f"F{first}:F{last}", FormulaRule(
+        formula=[f'OR(F{first}="",ISNA(MATCH(F{first},INDEX!$C$5:$C$400,0)))'], fill=FILL_NOCODE))
+    ws.conditional_formatting.add(f"J{first}:K{last}", FormulaRule(
+        formula=[f'COUNTIF($I${first}:$I{first},$I{first})>1'], fill=PatternFill("solid", fgColor="FFD9D9D9")))
+    ws.conditional_formatting.add(f"J{first}:J{last}", FormulaRule(
+        formula=[f'AND(J{first}="",COUNTIF($L{first}:$Q{first},">0")+COUNTIF($S{first},">0")+COUNTIF($U{first},">0")>0)'], fill=FILL_NOCODE))
+    ws.conditional_formatting.add(f"K{first}:K{last}", FormulaRule(
+        formula=[f'AND(K{first}="",COUNTIF($R{first},">0")+COUNTIF($T{first},">0")+COUNTIF($V{first},">0")>0)'], fill=FILL_NOCODE))
+    ws.print_area = f"A1:V{last}"
+    LOG["info"].append(f"RATE: {len(rows)} dòng mô tả duy nhất (từ {sum(e['n'] for e in rows)} dòng BILL)")
+
+# ============================================================ main
+def main(cfg_path):
+    """cfg_path: đường dẫn cfg.json HOẶC dict cấu hình (Add-in gọi trực tiếp). Trả về báo cáo (dict) và ghi <output>_log.json."""
+    cfg = cfg_path if isinstance(cfg_path, dict) else json.load(open(cfg_path, encoding="utf-8"))
+    for k in list(LOG):
+        LOG[k].clear()
+    wb = openpyxl.load_workbook(cfg["input"])
+    names = wb.sheetnames
+    detail = {s: v for s, v in cfg["mep_sheets"].items() if s in names}
+    miss = [s for s in cfg["mep_sheets"] if s not in names]
+    if miss:
+        LOG["warn"].append(f"Không tìm thấy sheet: {miss}")
+    deleted = {s for s in cfg.get("delete_sheets", []) if s in names}
+    for s in deleted & set(detail):
+        del detail[s]
+    lay_cfg = cfg["layout"]
+    cols = {**DEFAULT_COLS, **lay_cfg.get("cols", {})}
+    glob_first, glob_hdr = lay_cfg.get("first_data_row", 10), lay_cfg.get("header_row", 7)
+    # BỐ CỤC CỘT THEO TỪNG SHEET (sheet_cols / sheet_first / sheet_header): mỗi sheet dùng đúng cột KL / THÀNH TIỀN của chính nó.
+    # Sheet thiếu cột Vật tư/Nhân công/Tổng (VD Bill chỉ có Đơn giá/Thành tiền) KHÔNG dựng được khung: giữ nguyên và báo.
+    s_cols, s_first, s_hdr = lay_cfg.get("sheet_cols") or {}, lay_cfg.get("sheet_first") or {}, lay_cfg.get("sheet_header") or {}
+    SC = {}
+    for s in list(detail):
+        c_ = {**cols, **(s_cols.get(s) or {})}
+        if s in s_cols and not all(k in s_cols[s] for k in ("qty", "mat", "lab", "tot", "amt")):
+            LOG["warn"].append(f"{s}: bố cục cột khác chuẩn (thiếu cột Vật tư/Nhân công/Tổng) -> KHÔNG dựng khung sheet này, giữ nguyên")
+            del detail[s]
+            continue
+        i_ = [CI(c_["qty"]) + 1, CI(c_["amt"]) + 1]
+        SC[s] = (c_, i_, col_map_factory(i_))
+
+    if cfg.get("rate_sheet", True):
+        RATE_REG["name"] = "RATE" if "RATE" not in wb.sheetnames else "RATE_WEC"
+        RATE_REG["rows"].clear()
+        RATE_REG["idx"].clear()
+    clean_names(wb, cfg.get("clean_names", "broken"))
+    maps = {s: SC[s][2] for s in detail}
+    sum_ins = {}
+    for sname in cfg.get("summary_sheets", []):
+        if sname in wb.sheetnames and sname not in deleted and sname not in detail:
+            ac, _, _ = find_summary_cols(wb[sname])
+            if ac:
+                sum_ins[sname] = ac + 1
+                maps[sname] = col_map_factory([ac + 1])
+    n = 0
+    for ws in wb.worksheets:
+        if ws.title in deleted:
+            continue
+        for row in ws.iter_rows():
+            for c in row:
+                if isinstance(c.value, str) and c.value.startswith("="):
+                    nf, hit = remap_formula(c.value, ws.title, maps, deleted)
+                    if hit:
+                        LOG["deleted_ref"].append(f"{ws.title}!{c.coordinate}: {c.value[:60]} -> để trống")
+                        c.value = None
+                    elif nf != c.value:
+                        c.value, n = nf, n + 1
+    LOG["info"].append(f"Cập nhật {n} công thức do chèn cột")
+    for s in deleted:
+        del wb[s]
+    if deleted:
+        LOG["info"].append(f"Đã xóa {len(deleted)} sheet: {sorted(deleted)}")
+
+    for sname, ic in sum_ins.items():       # chèn cột THÀNH TIỀN WEC ngay sau THÀNH TIỀN (trước GHI CHÚ)
+        insert_columns(wb[sname], maps[sname], {ic: ic - 1})
+    # vùng làm việc đặt CÙNG một vị trí cho mọi sheet MEP: CÁCH FORM ĐÚNG 1 CỘT (đệm) -> form A:L thì bắt đầu cột N.
+    # Ghi chú CĐT nằm ngoài form được gỡ khỏi vị trí cũ và lưu vào log (collect_stray / place_stray), không tạo cột mới.
+    start = max([SC[s][2](CI(SC[s][0]["note"])) + 2 for s in detail] or [14])
+    LOG["info"].append(f"Vùng làm việc bắt đầu từ cột {L(start)}")
+    lays, totrow, stats, used = {}, {}, {}, Counter()
+    for s, sysc in detail.items():
+        ws = wb[s]
+        cols_s, ins_s, m_s = SC[s]
+        lay_cfg["first_data_row"], lay_cfg["header_row"] = s_first.get(s, glob_first), s_hdr.get(s, glob_hdr)
+        stray = collect_stray(ws, cols_s, lay_cfg["first_data_row"])
+        insert_columns(ws, m_s, {ins_s[0]: ins_s[0] - 1, m_s(ins_s[1]) - 1: CI(cols_s["amt"])})
+        lay = Lay(cols_s, m_s, None, start)
+        lays[s] = lay
+        st = {"items": 0, "coded": 0, "nocode": 0, "noqty": 0, "codes": Counter()}
+        build_detail_sheet(ws, sysc, cfg, st, lay)
+        fit_page_width(ws)
+        place_stray(ws, lay, stray, lay_cfg["header_row"])
+        ws.freeze_panes = f"A{lay_cfg['first_data_row']}"   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
+        totrow[s] = find_total_row(ws, lay)
+        border_all(ws, lay, cfg, totrow[s])
+        if not totrow[s]:
+            LOG["warn"].append(f"{s}: không tìm thấy dòng TỔNG CỘNG")
+        used.update(st["codes"])
+        stats[s] = st
+    lay_cfg["first_data_row"], lay_cfg["header_row"] = glob_first, glob_hdr
+
+    if cfg.get("rate_sheet", True):
+        build_rate_sheet(wb, cfg)
+    build_index(wb, cfg, list(detail), lays, totrow, used)
+    add_wec_to_summaries(wb, set(detail), lays,
+                         [s for s in cfg.get("summary_sheets", []) if s in wb.sheetnames and s not in detail], totrow)
+    idx = wb["INDEX"]
+    wb._sheets.remove(idx)
+    if cfg.get("index_position", "end") == "front":      # mặc định "end": INDEX rồi RATE nằm CUỐI workbook (sau các BILL)
+        wb._sheets.insert(min(1, len(wb._sheets)), idx)
+    else:
+        wb._sheets.append(idx)
+    if cfg.get("rate_sheet", True):
+        rt = wb[RATE_REG["name"]]
+        wb._sheets.remove(rt)
+        if cfg.get("index_position", "end") == "front":
+            wb._sheets.insert(min(2, len(wb._sheets)), rt)
+        else:
+            wb._sheets.append(rt)
+    wb.active = 0
+    for w_ in wb.worksheets:
+        w_.sheet_view.tabSelected = w_ is wb.worksheets[0]
+    wb.calculation.fullCalcOnLoad = True
+    wb.save(cfg["output"])
+
+    tot = Counter()
+    for st in stats.values():
+        for k in ("items", "coded", "nocode", "noqty"):
+            tot[k] += st[k]
+    rep = {"sheets": {s: {k: (dict(v) if isinstance(v, Counter) else v) for k, v in st.items()} for s, st in stats.items()},
+           "total": dict(tot), "workspace_start": L(start), "total_rows": totrow,
+           "log": {k: list(v) for k, v in LOG.items()}}
+    with open(os.path.splitext(cfg["output"])[0] + "_log.json", "w", encoding="utf-8") as fh:
+        json.dump(rep, fh, ensure_ascii=False, indent=1)
+    print(json.dumps({"tong": dict(tot), "so_sheet_MEP": len(detail), "canh_bao": len(LOG["warn"]),
+                      "bo_sung_cong_thuc": len(LOG["fix"]), "tham_chieu_sheet_xoa": len(LOG["deleted_ref"]),
+                      "info": LOG["info"]}, ensure_ascii=False, indent=2))
+    return rep
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
