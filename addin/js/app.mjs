@@ -1,6 +1,8 @@
 // Giao diện add-in TPM Tender MEP. Logic nghiệp vụ KHÔNG nằm ở đây: mọi quy tắc nằm trong file .py của skill
 // (khung-boq: build_pricing.py…, điền-giá: chon_gia.py) chạy qua worker.mjs. File này chỉ hỏi – hiển thị – đọc/ghi Excel.
-import { SYSTEMS, FACTOR_LABELS, DELETE_HINT, fold, defaultRoles, makeCfg, outputName } from "./cfg.mjs";
+// ?v=<VERSION> truyền xuống mọi module con (cfg, worker, pyrt) để không dùng bản cũ trong bộ nhớ đệm
+const QV = new URL(import.meta.url).search;
+const { SYSTEMS, FACTOR_LABELS, DELETE_HINT, fold, defaultRoles, makeCfg, outputName } = await import("./cfg.mjs" + QV);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -19,7 +21,7 @@ function status(msg, kind = "") {
   if (kind !== "busy" && kind !== "bad") statusTimer = setTimeout(() => el.classList.add("hidden"), Math.min(9000, 4000 + msg.length * 30));
 }
 document.getElementById("status").onclick = () => { if (!document.getElementById("status").className.includes("busy")) status(""); };
-const worker = new Worker(new URL("./worker.mjs", import.meta.url), { type: "module" });
+const worker = new Worker(new URL("./worker.mjs" + QV, import.meta.url), { type: "module" });
 let seq = 0;
 const waiting = new Map();
 worker.onmessage = (ev) => {

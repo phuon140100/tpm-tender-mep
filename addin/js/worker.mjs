@@ -1,5 +1,5 @@
 // Web Worker: chạy Python (Pyodide) tách khỏi giao diện để Excel không bị treo khi dựng khung file lớn.
-import { boot, scanWorkbook, buildFrame, planPrices, codeList, PYODIDE_CDN } from "./pyrt.mjs";
+const { boot, scanWorkbook, buildFrame, planPrices, codeList, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
 
 const ROOT = new URL("../../", import.meta.url);           // gốc repo trên GitHub Pages
 let ready = null;
