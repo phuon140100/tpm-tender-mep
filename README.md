@@ -6,14 +6,18 @@ Add-in Excel dựng **khung làm giá MEP** và **chọn giá** – chạy đún
 - File gốc không bao giờ bị sửa: kết quả tạo khung mở thành file mới, bạn tự chọn nơi lưu.
 
 ## Cài đặt (Windows) – 1 lần
-Mở **PowerShell** (không cần quyền admin) và chạy:
+Mở **PowerShell** và chạy (giữa chừng hiện hộp UAC → bấm **Yes**):
 
 ```powershell
 irm https://phuon140100.github.io/tpm-tender-mep/install/cai-dat.ps1 | iex
 ```
 
-Hoặc tải [`install/cai-dat.cmd`](install/cai-dat.cmd) rồi bấm đúp. Sau đó mở lại Excel → tab **Home** → nút **Khung & Giá** (nhóm *TPM Tender*).
-Nếu chưa thấy nút: **Insert → My Add-ins → Developer Add-ins → TPM Tender MEP**.
+Hoặc tải [`install/cai-dat.cmd`](install/cai-dat.cmd) rồi bấm đúp. Sau đó **làm 1 lần duy nhất**:
+1. Đóng hết Excel rồi mở lại.
+2. **Home → Add-ins → More Add-ins → tab SHARED FOLDER → TPM Tender MEP → Add**.
+3. Từ đó nút **Khung & Giá** (nhóm *TPM Tender*) luôn nằm sẵn trên tab Home mỗi lần mở Excel.
+
+Script tạo thư mục chia sẻ `\\<tên máy>\TPMAddin` chỉ chứa `manifest.xml`, **chỉ tài khoản Windows của bạn đọc được** (cần quyền Administrator 1 lần để tạo). Nếu bấm No ở hộp UAC: vẫn cài được kiểu *Developer Add-ins* nhưng phải chọn lại add-in mỗi lần mở Excel (Insert → My Add-ins → Developer Add-ins).
 
 Gỡ bỏ: `irm https://phuon140100.github.io/tpm-tender-mep/install/go-bo.ps1 | iex`
 
