@@ -1010,7 +1010,11 @@ def main(cfg_path):
             tot[k] += st[k]
     rep = {"sheets": {s: {k: (dict(v) if isinstance(v, Counter) else v) for k, v in st.items()} for s, st in stats.items()},
            "total": dict(tot), "workspace_start": L(start), "total_rows": totrow,
-           "log": {k: list(v) for k, v in LOG.items()}}
+           "log": {k: list(v) for k, v in LOG.items()},
+           # defined name cấp workbook của file kết quả – add-in dùng khi "ghi khung vào file đang mở"
+           # (insertWorksheetsFromBase64 chỉ chép sheet, không chép name cấp workbook)
+           "names": [[n, d.attr_text] for n, d in wb.defined_names.items()
+                     if d.attr_text and "#REF" not in d.attr_text and "[" not in d.attr_text]}
     with open(os.path.splitext(cfg["output"])[0] + "_log.json", "w", encoding="utf-8") as fh:
         json.dump(rep, fh, ensure_ascii=False, indent=1)
     print(json.dumps({"tong": dict(tot), "so_sheet_MEP": len(detail), "canh_bao": len(LOG["warn"]),

@@ -23,7 +23,7 @@
   <main id="tab-khung" class="pane">
     <section class="card" id="k-step1">
       <h2><span class="n">1</span> File BOQ của Chủ đầu tư</h2>
-      <p class="muted">Add-in đọc file, dựng khung làm giá MEP và mở kết quả thành <b>file mới</b> (file gốc giữ nguyên). Bạn tự chọn nơi lưu khi bấm Lưu.</p>
+      <p class="muted">Add-in đọc file và dựng khung làm giá MEP. Kết quả: <b>ghi thẳng vào file đang mở</b> (khi dùng "Dùng file đang mở") hoặc mở thành <b>file mới</b>. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</p>
       <div class="row">
         <label class="btn primary">Chọn file BOQ…<input type="file" id="k-file" accept=".xlsx,.xlsm" hidden></label>
         <button class="btn" id="k-useopen">Dùng file đang mở</button>
@@ -73,7 +73,7 @@
         <label>Vị trí INDEX / RATE
           <select id="k-pos"><option value="end">Cuối workbook (mặc định)</option><option value="front">Sau BẢNG TỔNG HỢP</option></select>
         </label>
-        <label>Tên NCC cho cột SUPP1..7 theo hệ (mỗi dòng: <code>E: LS, Schneider</code>)
+        <label>(Không bắt buộc) Đặt tên NCC lên tiêu đề cột SUPP1…7 – mỗi dòng một hệ, VD <code>E: LS, Schneider</code>. Để trống = SUPP1…SUPP7
           <textarea id="k-supp" rows="3" placeholder="E: LS, Schneider&#10;MVAC: Daikin"></textarea>
         </label>
       </details>
@@ -85,10 +85,12 @@
       <h2>Kết quả</h2>
       <div id="k-summary"></div>
       <div class="row">
-        <button class="btn primary" id="k-open">Mở file kết quả trong Excel</button>
+        <button class="btn primary hidden" id="k-inplace">Ghi khung vào file đang mở</button>
+        <button class="btn primary" id="k-open">Mở thành file mới</button>
         <button class="btn" id="k-download">Tải file về</button>
       </div>
-      <p class="hint">File mở ra là bản chưa lưu: bấm <b>Lưu</b> và chọn thư mục riêng (không đặt vào thư mục dự án dùng chung với NCC).</p>
+      <p class="hint"><b>Ghi khung vào file đang mở</b>: thay các sheet của file đang mở (có khi dựng từ "Dùng file đang mở"); bấm Lưu mới ghi ra ổ đĩa.
+        <b>Mở thành file mới</b>: file gốc giữ nguyên, bấm Lưu và chọn thư mục riêng (không đặt vào thư mục dùng chung với NCC).</p>
       <details><summary>Nhật ký chi tiết</summary><div id="k-log" class="log"></div></details>
     </section>
   </main>

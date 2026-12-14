@@ -32,9 +32,12 @@ function py(cmd, args, transfer = []) {
   });
 }
 // Office add-in chặn alert/confirm -> hộp xác nhận tự vẽ
-function ask(msg) {
+function ask(msg, yes = "Đồng ý", no = "Hủy") {
   return new Promise((res) => {
     $("modal-msg").textContent = msg;
+    $("modal-yes").textContent = yes;
+    $("modal-no").textContent = no;
+    $("modal-no").classList.toggle("hidden", !no);
     $("modal").classList.remove("hidden");
     const done = (v) => { $("modal").classList.add("hidden"); $("modal-yes").onclick = $("modal-no").onclick = null; res(v); };
     $("modal-yes").onclick = () => done(true);
@@ -84,8 +87,8 @@ function openFileBytes() {
   });
 }
 
-async function loadBoq(bytes, name) {
-  S.bytes = bytes; S.fileName = name; S.result = null;
+async function loadBoq(bytes, name, fromOpen = false) {
+  S.bytes = bytes; S.fileName = name; S.result = null; S.fromOpen = fromOpen;   // fromOpen: được phép ghi khung thẳng vào file đang mở
   $("k-fileinfo").innerHTML = `Đang dùng: <b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)`;
   ["k-result"].forEach((id) => $(id).classList.add("hidden"));
   status("Đang quét file (phân loại sheet, nhận cột)…", "busy");
@@ -111,7 +114,7 @@ $("k-file").onchange = (e) => {
 $("k-useopen").onclick = () => guard("Đang đọc file đang mở…", async () => {
   if (!S.inExcel) throw new Error("Chức năng này chỉ có khi chạy trong Excel");
   const url = Office.context.document.url || "BOQ.xlsx";
-  await loadBoq(await openFileBytes(), url.split(/[\\/]/).pop());
+  await loadBoq(await openFileBytes(), url.split(/[\\/]/).pop(), true);
 });
 
 function renderFactors() {
@@ -210,13 +213,60 @@ function renderResult(sec) {
   $("k-log").textContent = (L.info || []).join("\n");
   $("k-result").classList.remove("hidden");
   $("k-result").scrollIntoView({ behavior: "smooth" });
-  status("Dựng khung xong. Bấm \"Mở file kết quả trong Excel\" rồi Lưu vào thư mục bạn chọn.", "ok");
+  const inplace = S.inExcel && S.fromOpen;
+  $("k-inplace").classList.toggle("hidden", !inplace);
+  status("✔ DỰNG KHUNG XONG – chọn cách lấy kết quả ở mục Kết quả bên dưới.", "ok");
+  // Hộp thông báo giữa pane: không thể bỏ sót việc đã chạy xong
+  const msg = `✔ DỰNG KHUNG XONG (${sec.toFixed(0)} giây)\n\n${Object.keys(rp.sheets || {}).length} sheet MEP · ${t.items || 0} dòng hạng mục · ${pct}% đã gán mã` +
+    (t.nocode ? `\n${t.nocode} dòng chưa gán mã (tô hồng).` : "") + "\n\nLấy kết quả bằng cách nào?";
+  setTimeout(async () => {
+    if (!S.inExcel) return;
+    const go = await ask(msg, inplace ? "Ghi vào file đang mở" : "Mở thành file mới", inplace ? "Mở thành file mới" : "Để sau");
+    if (go) return inplace ? $("k-inplace").click() : $("k-open").click();
+    if (inplace) $("k-open").click();
+  }, 50);
 }
 
 $("k-open").onclick = () => guard("Đang mở file kết quả…", async () => {
   if (!S.inExcel) throw new Error("Chỉ mở được khi chạy trong Excel – dùng \"Tải file về\"");
   await Excel.createWorkbook(b64(S.result.bytes));
   status(`Đã mở file kết quả (chưa lưu). Bấm Lưu và đặt tên: ${S.result.name}`, "ok");
+});
+
+// Ghi khung THẲNG vào file đang mở (như add-in cũ): thay toàn bộ sheet của workbook bằng sheet đã dựng khung.
+// Chỉ khi khung được dựng từ "Dùng file đang mở". File trên ổ đĩa chỉ đổi khi người dùng bấm Lưu.
+$("k-inplace").onclick = () => guard("Đang ghi khung vào file đang mở…", async () => {
+  if (!S.inExcel || !S.fromOpen) throw new Error("Chỉ ghi vào file đang mở khi khung được dựng từ \"Dùng file đang mở\"");
+  if (!Office.context.requirements.isSetSupported("ExcelApi", "1.13"))
+    throw new Error("Excel này chưa hỗ trợ ghi trực tiếp (cần ExcelApi 1.13) – dùng \"Mở file kết quả trong Excel\"");
+  if (!(await ask("GHI KHUNG VÀO FILE ĐANG MỞ\n\nToàn bộ sheet của file đang mở sẽ được thay bằng bản đã dựng khung (dựng từ bản đã LƯU gần nhất – thay đổi chưa lưu sẽ mất).\n\n" +
+      "File trên ổ đĩa CHƯA đổi cho tới khi bạn bấm Lưu. Không ưng: đóng file và chọn KHÔNG LƯU.", "Ghi vào file", "Hủy"))) return status("Đã hủy.", "");
+  const data = b64(S.result.bytes), names = (S.result.report && S.result.report.names) || [];
+  await Excel.run(async (ctx) => {
+    const wb = ctx.workbook, wss = wb.worksheets;
+    wss.load("items/name,items/visibility");
+    wb.names.load("items/name");
+    await ctx.sync();
+    const tmp = wss.add("__TPM_TAM__");
+    tmp.activate();
+    await ctx.sync();
+    wss.items.forEach((w) => { if (w.visibility !== "Visible") w.visibility = "Visible"; });
+    await ctx.sync();
+    wss.items.forEach((w) => w.delete());
+    wb.names.items.forEach((n) => n.delete());
+    await ctx.sync();
+    wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end });
+    await ctx.sync();
+    for (const [n, ref] of names) { try { wb.names.add(n, "=" + ref); await ctx.sync(); } catch (e) { console.warn("name", n, e); } }
+    tmp.delete();
+    const first = wss.getFirst();
+    first.activate();
+    await ctx.sync();
+    // name (HS_TK, W_rate…) thêm SAU khi chèn sheet -> tính lại toàn bộ để công thức nhận name, hết #NAME?
+    ctx.workbook.application.calculate(Excel.CalculationType.fullRebuild);
+    await ctx.sync();
+  });
+  status("✔ Đã ghi khung vào file đang mở. Kiểm tra rồi bấm Lưu (Ctrl+S). Không ưng: đóng file, chọn Không lưu.", "ok");
 });
 $("k-download").onclick = () => {
   const blob = new Blob([S.result.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
