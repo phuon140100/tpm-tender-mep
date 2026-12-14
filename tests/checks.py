@@ -85,13 +85,24 @@ def check_frame(path, rate):
     assert ws[f"AH{r}"].value == f"=VLOOKUP(AF{r},INDEX!$C$5:$M$400,10,0)", ws[f"AH{r}"].value
     assert ws[f"AI{r}"].value == f"=F{r}*G{r}" and ws[f"AJ{r}"].value == f"=F{r}*H{r}"
     assert ws[f"P{r}"].font.color.rgb.endswith("0000FF") and ws[f"AF{r}"].font.color.rgb.endswith("0000FF")
-    # viền đen toàn vùng làm việc kể cả dòng nhóm (chốt 18.11)
-    for rr in (7, 10, 11, 20):
+    # viền đen vùng làm việc (chốt 15.12.2026 – thay quy tắc 18.11): CHỈ hàng tiêu đề (7–8) + dòng hạng mục (có ĐVT,
+    # không phải SUBTOTAL); dòng nhóm/mô tả/trống/tổng phụ KHÔNG kẻ
+    n_item = n_plain = 0
+    for rr in range(7, 24):
+        is_item = rr >= 10 and ws[f"D{rr}"].value not in (None, "") and not ("SUBTOTAL" in str(ws[f"J{rr}"].value).upper())
+        want = rr in (7, 8) or is_item
         for c in ("N", "O", "X", "Z", "AF", "AJ"):
             cell = ws[f"{c}{rr}"]
             b = cell.border
             inner = type(cell).__name__ == "MergedCell"      # ô phụ của vùng merge: cạnh trái nằm bên trong vùng, không hiển thị
-            assert (inner or b.left.style == "thin") and b.right.style == "thin" and b.top.style == "thin" and b.bottom.style == "thin", (c, rr, "thiếu viền")
+            boxed = (inner or b.left.style == "thin") and b.right.style == "thin" and b.top.style == "thin" and b.bottom.style == "thin"
+            if want:
+                assert boxed, (c, rr, "thiếu viền dòng hạng mục/tiêu đề")
+            else:
+                assert not (b.left.style or b.right.style), (c, rr, "dòng không phải hạng mục không được kẻ ô")
+        if rr >= 10:
+            n_item, n_plain = n_item + is_item, n_plain + (not is_item)
+    assert n_item and n_plain, ("bẫy phải có cả dòng hạng mục và dòng nhóm", n_item, n_plain)
     assert (ws.column_dimensions["AH"].width or 0) >= 16
     if rate:
         assert ws[f"P{r}"].value.startswith("=INDEX('RATE'!$J:$J,MATCH(AG"), ws[f"P{r}"].value

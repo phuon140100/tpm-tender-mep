@@ -514,11 +514,11 @@ def build_detail_sheet(ws, system, cfg, st, lay):
 
 
 def border_all(ws, lay, cfg, end_row):
-    """Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ
-    và ô trống (chốt 18.11.2026 – lỗi Harbor View: chỗ kẻ chỗ chưa). Hai cột WEC trên form đã copy viền ô CĐT bên cạnh."""
+    """Vùng làm việc (ngoài vùng in) CHỈ kẻ ô ĐEN ở: 2 hàng tiêu đề + các DÒNG HẠNG MỤC (có ĐVT – dòng có công thức
+    giá, kẻ ngay trong build_detail_sheet). Dòng chỉ có tên nhóm/mô tả, dòng trống, tổng phụ: KHÔNG kẻ
+    (chốt 15.12.2026 – thay quy tắc 18.11 "kẻ toàn bộ vùng", người dùng thấy kẻ hết không chuyên nghiệp)."""
     hdr = cfg["layout"].get("header_row", 7)
-    end = end_row or ws.max_row
-    for r in range(hdr, end + 1):
+    for r in (hdr, hdr + 1):
         for c in lay.w.values():
             ws[f"{c}{r}"].border = BOX_BLACK
 
