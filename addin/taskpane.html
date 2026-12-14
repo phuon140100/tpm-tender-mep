@@ -6,12 +6,14 @@
   <title>TPM Tender MEP</title>
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css" id="css0">
   <!-- Nạp CSS/JS kèm ?v=<VERSION> (tải VERSION không lưu đệm) -> mỗi bản mới Excel bắt buộc tải lại giao diện, không dùng bản cũ trong bộ nhớ đệm (lỗi 15.12.2026) -->
   <script>
     window.TPM_V = fetch("../VERSION?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; })
       .catch(function () { return ""; }).then(function (v) { v = (v || "").trim() || String(Date.now()); return v; });
     window.TPM_V.then(function (v) {
       var l = document.createElement("link"); l.rel = "stylesheet"; l.href = "css/style.css?v=" + encodeURIComponent(v);
+      l.onload = function () { var o = document.getElementById("css0"); if (o) o.remove(); };
       document.head.appendChild(l);
       import("./js/app.mjs?v=" + encodeURIComponent(v)).catch(function (e) { document.body.insertAdjacentHTML("afterbegin", "<p style=\"color:#b00;padding:8px\">Lỗi tải add-in: " + e.message + "</p>"); });
     });

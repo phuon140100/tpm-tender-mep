@@ -47,7 +47,7 @@ Chuỗi công thức (đúng như file MIS / VER1):
 - **Định dạng khung (chốt 18.11.2026, lỗi từng gặp ở dự án Harbor View – KHÔNG được lặp lại):**
   1. **MERGE đủ mọi cụm tiêu đề đôi** ở hàng tiêu đề chính: UNIT RATE SELECTED, FROM RATE SHEET, SUBC1, SUBC2, SUBC3, FOR SUMIF; kẻ viền cho CẢ HAI ô của cụm (ô phụ trong vùng merge cũng phải có viền).
   2. **Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc** từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ và ô trống – không được để chỗ kẻ chỗ chưa; 2 cột WEC trên form (KL WEC, Thành tiền WEC) cũng phải có viền như ô CĐT bên cạnh. (Mã: `border_all` trong build_pricing.py.)
-  3. **Độ rộng cột theo chữ dài nhất trong tiêu đề** (+4 ký tự, tối thiểu 14; cột nhãn hệ số hàng 1–2 tối thiểu 16) để không mất chữ (từng bị mất chữ ở Code3_SELECT, FOR SUMIF); hàng tiêu đề phụ cao tối thiểu 30 để chữ xuống dòng không bị cắt.
+  3. **Mọi cột vùng làm việc RỘNG ĐỀU nhau** (chốt 15.12.2026): một độ rộng chung đủ để tiêu đề 1 cột dài nhất (Code3_SELECT, Dòng trong RATE, nhãn hệ số hàng 1, tên NCC) nằm trên **1 dòng, không xuống dòng** (chữ đậm ≈ 1,2 × số ký tự + 3; tối thiểu 14, tối đa 22 – dài hơn 22 mới xuống dòng); tiêu đề merge 2 cột tính theo tổng 2 cột. Hàng tiêu đề phụ cao tối thiểu 30.
   4. **Không tạo cụm "LẦN NỘP TRƯỚC" trong BILL** (phần so sánh lần nộp nằm ở INDEX); thay vào đó có SUBC3. **Không có ô Hệ số giá TK** (bỏ 15.12.2026).
   5. Kiểm tra sau khi dựng: duyệt mọi ô vùng làm việc xem có ô thiếu viền, cụm tiêu đề nào chưa merge, cột nào hẹp hơn chữ.
 - **Sheet không thuộc MEP phải xóa qua `delete_sheets` của skill** (không xóa tay trong Excel): skill dọn sạch công thức INDEX/tổng hợp trỏ sang sheet đó, còn xóa tay để lại `#REF!` (từng gặp ở INDEX!C194/C196 sau khi xóa tay BILL 4.2). Ứng viên xóa mặc định người dùng đã xóa ở dự án 2664: "KIẾN TRÚC VÀ HOÀN THIỆN" (BILL x.2), "CÔNG TÁC ID" (BILL 5.9), "GIAO THÔNG" (BILL 8.3) – gợi ý trong câu hỏi xóa sheet, vẫn phải được người dùng chọn rõ ràng mới đưa vào `delete_sheets`.
@@ -221,7 +221,7 @@ Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chi�
 - Ô dấu "…" ở hàng số cột (K9/L9) trong form CĐT không được tính là dữ liệu khi xác định vị trí vùng làm việc.
 
 ## Phụ lục – mã nguồn đi kèm
-- `scripts/autocode.py`, `scripts/codelib.py`, `scripts/inventory.py`, `scripts/build_pricing.py` (bản 14.12.2026 – hợp nhất: SUBC3, merge cụm đôi, viền chỉ dòng hạng mục (15.12.2026), độ rộng theo tiêu đề, ghi chú CĐT ngoài form giữ tại chỗ + log `cdt_notes` (15.12.2026), giữ hình ảnh/logo (Pillow), cột WEC tổng hợp luôn trỏ dòng TỔNG CỘNG, bố cục riêng từng sheet; `build_pricing.main()` nhận cfg dạng dict và trả báo cáo; `inventory.scan()` trả JSON cho add-in).
+- `scripts/autocode.py`, `scripts/codelib.py`, `scripts/inventory.py`, `scripts/build_pricing.py` (bản 14.12.2026 – hợp nhất: SUBC3, merge cụm đôi, viền chỉ dòng hạng mục (15.12.2026), độ rộng đều theo tiêu đề (15.12.2026), ghi chú CĐT ngoài form giữ tại chỗ + log `cdt_notes` (15.12.2026), giữ hình ảnh/logo (Pillow), cột WEC tổng hợp luôn trỏ dòng TỔNG CỘNG, bố cục riêng từng sheet; `build_pricing.main()` nhận cfg dạng dict và trả báo cáo; `inventory.scan()` trả JSON cho add-in).
 - Kiểm thử: `tests/` ở gốc repo (`npm test`) dựng khung trên BOQ giả lập, tính lại bằng LibreOffice, đối soát INDEX = 0, kiểm chọn giá.
 - Chỉ cần thư viện `openpyxl` (và LibreOffice nếu muốn tính lại để kiểm tra). Không cần skill kho mã nào khác.
 - Muốn sửa luật/mã: sửa trực tiếp trong `scripts/` của skill này.

@@ -111,7 +111,10 @@ def check_frame(path, rate):
         if rr >= 10:
             n_item, n_plain = n_item + is_item, n_plain + (not is_item)
     assert n_item and n_plain, ("bẫy phải có cả dòng hạng mục và dòng nhóm", n_item, n_plain)
-    assert (ws.column_dimensions[FAC].width or 0) >= 12
+    # độ rộng ĐỀU cho mọi cột vùng làm việc + tiêu đề 1 cột không xuống dòng (chốt 15.12.2026)
+    wds = {round(ws.column_dimensions[L(i)].width or 0, 2) for i in range(CI("N"), CI(END) + 1)}
+    assert len(wds) == 1 and min(wds) >= 14, ("vùng làm việc phải rộng đều", wds)
+    assert min(wds) >= len("Code3_SELECT") * 1.2 + 3 and not ws[f"{FAC}7"].alignment.wrap_text, ("Code3_SELECT không được xuống dòng", wds)
     if rate:
         assert ws[f"P{r}"].value.startswith("=INDEX('RATE'!$J:$J,MATCH(AG"), ws[f"P{r}"].value
         assert "MATCH(SUBSTITUTE" in ws[f"AE{r}"].value and '&"|E"' in ws[f"AE{r}"].value

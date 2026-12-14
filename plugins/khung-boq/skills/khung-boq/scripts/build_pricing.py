@@ -380,12 +380,22 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             cell.font, cell.border = (FONT_BLUE_B if blue else FONT_B), BOX_BLACK
             cell.fill = PatternFill(fill_type=None)
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        # độ rộng theo chữ dài nhất trong tiêu đề (+4 ký tự, tối thiểu 14) để không mất chữ (chốt 18.11)
-        longest = max([len(w_) for t_ in (a, b) for w_ in str(t_ or "").replace("\n", " ").split()] + [8])
-        ws.column_dimensions[c].width = max(14, longest + 4)
-    for c in P.values():                               # cột có nhãn hệ số hàng 1-2: tối thiểu 16
-        ws.column_dimensions[c].width = max(ws.column_dimensions[c].width or 0, 16)
-    ws.column_dimensions[W["S1"]].width = max(ws.column_dimensions[W["S1"]].width or 0, 16)
+    # ĐỘ RỘNG ĐỀU (chốt 15.12.2026 – thay quy tắc 18.11 "theo chữ dài nhất"): mọi cột vùng làm việc CÙNG 1 độ rộng, đủ để
+    # tiêu đề một cột (Code3_SELECT, Dòng trong RATE, tên NCC…) nằm trên 1 dòng, không xuống dòng/mất chữ. Tiêu đề merge
+    # 2 cột (UNIT RATE SELECTED…) dùng tổng 2 cột. Chữ đậm ~1.2 lần ký tự chuẩn. Tối thiểu 14, tối đa 22 (dài hơn mới xuống dòng).
+    pairs = {W[k] for k in ("MAT_SEL", "LAB_SEL", "MAT_SRC", "LAB_SRC", "SUBC1_MAT", "SUBC1_LAB", "SUBC2_MAT", "SUBC2_LAB",
+                            "SUBC3_MAT", "SUBC3_LAB", "SUM_MAT", "SUM_LAB")}
+    def need(c):
+        a, b = heads[c]
+        na = len(str(a or "")) * 1.2 + 3
+        return max(na / 2 if c in pairs else na, len(str(b or "")) * 1.1 + 3,
+                   len(str(ws[f"{c}1"].value or "")) * 1.15 + 3)        # nhãn hệ số hàng 1 (Subc_prelim,NC…)
+    width = min(22, max(14, *(need(c) for c in heads)))
+    for c in heads:
+        ws.column_dimensions[c].width = width
+        fits = need(c) <= width
+        for r in (hdr, sub):
+            ws[f"{c}{r}"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=not fits)
     ws.row_dimensions[sub].height = max(ws.row_dimensions[sub].height or 15, 30)   # hàng tiêu đề phụ cao tối thiểu 30
     # MERGE 2 ô tiêu đề ở hàng trên cho mọi cụm đôi (MAT rate + LABOR): UNIT RATE SELECTED, FROM RATE SHEET, SUBC1/2/3, FOR SUMIF
     for a_, b_ in (("MAT_SEL", "LAB_SEL"), ("MAT_SRC", "LAB_SRC"), ("SUBC1_MAT", "SUBC1_LAB"), ("SUBC2_MAT", "SUBC2_LAB"),
@@ -394,7 +404,6 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             ws.merge_cells(f"{W[a_]}{hdr}:{W[b_]}{hdr}")
         except Exception:
             pass
-    ws.column_dimensions[W["FACTOR"]].width = max(ws.column_dimensions[W["FACTOR"]].width or 0, 16)
 
     heads_ctx = []
     for r in range(first, last + 1):
