@@ -24,6 +24,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from autocode import suggest  # noqa: E402
 from codelib import LIB       # noqa: E402
 
+def set_freeze(ws, cell):
+    """Đặt freeze panes AN TOÀN cho Excel (chốt 14.12.2026).
+    openpyxl giữ lại các <selection> cũ của form CĐT (vd form khóa cả cột lẫn dòng) rồi thêm selection mới
+    -> selection trùng / trỏ tới pane không tồn tại -> Excel báo "found a problem… Repaired Records: View"
+    và Office.js createWorkbook từ chối mở. Xóa pane + selection cũ trước khi đặt lại."""
+    from openpyxl.worksheet.views import Selection
+    v = ws.sheet_view
+    v.pane = None
+    v.selection = [Selection(activeCell="A1", sqref="A1")]
+    if cell and cell != "A1":
+        ws.freeze_panes = cell
+        seen, keep = set(), []
+        for s in v.selection:                     # mỗi pane chỉ một selection
+            if s.pane not in seen:
+                seen.add(s.pane)
+                keep.append(s)
+        v.selection = keep
+
+
 FILL_HDR = PatternFill("solid", fgColor="FFDDEBF7")
 FILL_WORK = PatternFill("solid", fgColor="FFFFF2CC")
 FILL_NOCODE = PatternFill("solid", fgColor="FFFFC7CE")
@@ -194,7 +213,7 @@ def insert_columns(ws, m, new_cols):
         ws.auto_filter.ref = remap_range_str(ws.auto_filter.ref, m)
     if ws.freeze_panes:
         mo = re.match(r"([A-Z]+)(\d+)", ws.freeze_panes)
-        ws.freeze_panes = f"{L(m(CI(mo.group(1))))}{mo.group(2)}"
+        set_freeze(ws, f"{L(m(CI(mo.group(1))))}{mo.group(2)}")
     cf_old = ws.conditional_formatting
     ws.conditional_formatting = ConditionalFormattingList()
     for cf in cf_old:
@@ -387,9 +406,9 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 LOG["warn"].append(f"{ws.title}!{src}{r}: đơn giá cũ trong form CĐT ({v:,.0f}) -> thay bằng công thức")
         if isinstance(av, (int, float)) and av:
             LOG["warn"].append(f"{ws.title}!{AMT}{r}: thành tiền nhập cứng {av:,.0f} -> thay bằng công thức")
-        # CÔNG THỨC ĐƠN GIẢN (không IF/ROUND)
-        ws[f"{MAT}{r}"] = f"={W['MAT_SEL']}{r}*${P['W']}$2"
-        ws[f"{LAB}{r}"] = f"={W['LAB_SEL']}{r}*${P['W']}$2"
+        # CÔNG THỨC ĐƠN GIẢN (không IF). Đơn giá Vật tư / Nhân công làm tròn đơn vị: ROUND(…,0) – chốt 14.12.2026
+        ws[f"{MAT}{r}"] = f"=ROUND({W['MAT_SEL']}{r}*${P['W']}$2,0)"
+        ws[f"{LAB}{r}"] = f"=ROUND({W['LAB_SEL']}{r}*${P['W']}$2,0)"
         ws[f"{TOT}{r}"] = f"={MAT}{r}+{LAB}{r}"
         ws[f"{AMT}{r}"] = f"={Q}{r}*{TOT}{r}"
         ws[f"{AW}{r}"] = f"={QW}{r}*{TOT}{r}"
@@ -684,7 +703,7 @@ def build_index(wb, cfg, detail, lays, totrow, used):
     ws.print_title_rows = "3:4"
     for col, wdt in zip("ABCDEFGHIJKLMNOP", (6, 46, 16, 9, 14, 16, 16, 16, 16, 16, 16, 9, 14, 16, 14, 18)):
         ws.column_dimensions[col].width = wdt
-    ws.freeze_panes = "C5"
+    set_freeze(ws, "C5")
 
     # ---- cột LẦN NỘP TRƯỚC (F:H) + CHÊNH LỆCH (N): luôn tạo sẵn để dùng cho các lần nộp sau.
     from openpyxl.comments import Comment
@@ -825,7 +844,7 @@ def build_rate_sheet(wb, cfg):
     for col, w_ in zip("ABCDEFGHIJKLMNOPQRSTUVWX", (6, 60, 9, 8, 22, 11, 12, 12, 20, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 7, 14)):
         ws.column_dimensions[col].width = w_
     ws.column_dimensions["X"].hidden = True
-    ws.freeze_panes = "C6"
+    set_freeze(ws, "C6")
     ws.auto_filter.ref = f"A5:V{last}"
     # CF: F trống/không có trong INDEX = hồng; khóa trùng (giá lấy từ dòng đầu của khóa) = xám; có báo giá mà chưa chọn = hồng
     ws.conditional_formatting.add(f"F{first}:F{last}", FormulaRule(
@@ -921,7 +940,7 @@ def main(cfg_path):
         build_detail_sheet(ws, sysc, cfg, st, lay)
         fit_page_width(ws)
         place_stray(ws, lay, stray, lay_cfg["header_row"])
-        ws.freeze_panes = f"A{lay_cfg['first_data_row']}"   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
+        set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay)
         border_all(ws, lay, cfg, totrow[s])
         if not totrow[s]:

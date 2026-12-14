@@ -55,10 +55,19 @@ def check_frame(path, rate):
     assert ws["M9"].value in (None, ""), "dấu … ở hàng số cột phải bị bỏ"
     # ghi chú CĐT ngoài form: gỡ khỏi vị trí cũ, không đè vùng làm việc
     assert all(ws.cell(r, c).value != "Bổ sung" for r in range(1, 40) for c in range(13, 40))
-    # dòng hạng mục: công thức đơn giản
+    # sheetView phải hợp lệ với Excel (chốt 14.12.2026): mỗi pane tối đa 1 selection, chỉ pane có thật.
+    # Lỗi cũ: form CĐT khóa cả cột+dòng -> openpyxl để lại selection trùng -> Excel "Repaired Records: View", createWorkbook lỗi.
+    for w_ in wb.worksheets:
+        v = w_.sheet_view
+        panes = [s.pane for s in v.selection]
+        assert len(panes) == len(set(panes)), (w_.title, "selection trùng pane", panes)
+        if v.pane is not None:
+            ok = {"bottomLeft"} if not v.pane.xSplit else ({"topRight"} if not v.pane.ySplit else {"topRight", "bottomLeft", "bottomRight"})
+            assert set(p for p in panes if p) <= ok, (w_.title, "selection trỏ pane không tồn tại", panes, v.pane.xSplit, v.pane.ySplit)
+    # dòng hạng mục: công thức đơn giản; đơn giá Vật tư/Nhân công làm tròn ROUND(…,0) (chốt 14.12.2026)
     r = 12                                                    # Tủ điện tổng MSB
-    assert ws[f"G{r}"].value == f"=N{r}*$N$2", ws[f"G{r}"].value
-    assert ws[f"H{r}"].value == f"=O{r}*$N$2", ws[f"H{r}"].value
+    assert ws[f"G{r}"].value == f"=ROUND(N{r}*$N$2,0)", ws[f"G{r}"].value
+    assert ws[f"H{r}"].value == f"=ROUND(O{r}*$N$2,0)", ws[f"H{r}"].value
     assert ws[f"I{r}"].value == f"=G{r}+H{r}" and ws[f"J{r}"].value == f"=E{r}*I{r}" and ws[f"K{r}"].value == f"=F{r}*I{r}"
     assert ws[f"F{r}"].value is None, "KL WEC là ô nhập tay – để trống"
     assert ws[f"AH{r}"].value == f"=VLOOKUP(AF{r},INDEX!$C$5:$M$400,10,0)", ws[f"AH{r}"].value
@@ -218,9 +227,11 @@ def check_after_choose(path_v):
     wb = openpyxl.load_workbook(path_v, data_only=True)
     ws = wb["BILL 4.3"]
     assert ws["P12"].value == 312 and ws["Q12"].value == 50, (ws["P12"].value, ws["Q12"].value)
-    # N = P * hệ số (mã TỦ ĐIỆN hệ số WEC = 1.02) ; G = N * W_rate(1.17*1.03)
+    # N = P * hệ số (mã TỦ ĐIỆN hệ số WEC = 1.02) ; G = ROUND(N * W_rate(1.17*1.03), 0) (chốt 14.12.2026)
     assert abs(ws["N12"].value - 312 * 1.02) < 1e-6, ws["N12"].value
-    assert abs(ws["G12"].value - 312 * 1.02 * 1.17 * 1.03) < 1e-6, ws["G12"].value
+    assert ws["G12"].value == round(312 * 1.02 * 1.17 * 1.03), ws["G12"].value
+    assert ws["H12"].value == round(ws["O12"].value * 1.17 * 1.03), (ws["H12"].value, ws["O12"].value)
+    assert ws["I12"].value == ws["G12"].value + ws["H12"].value
     exp = sum((ws[f"F{r}"].value or 0) * (ws[f"N{r}"].value or 0) for r in range(15, 18)) * 0.05
     assert abs(ws["P18"].value - exp) < 1e-6, (ws["P18"].value, exp)
     return "chọn giá + chuỗi hệ số OK"
