@@ -23,7 +23,7 @@ def check_scan(scan):
     assert not k["BILL 1"]["frameable"], "Bill chỉ có Đơn giá/Thành tiền phải bị đánh dấu không dựng khung được"
     c = scan["cfg"]
     assert "rate_sheet" not in c, "rate_sheet KHÔNG được có mặc định (bắt buộc hỏi)"
-    assert c["factors"] == {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05, "HS_TK": 1.0}, c["factors"]
+    assert c["factors"] == {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05}, c["factors"]
     assert c["delete_sheets"] == [], "không bao giờ tự đề xuất xóa"
     assert c["layout"]["first_data_row"] == 10 and c["layout"]["header_row"] == 7, c["layout"]
     return "scan OK"
@@ -44,11 +44,11 @@ def check_frame(path, rate):
     assert H["Y"] == "SUBC1" and H["AA"] == "SUBC2" and H["AC"] == "SUBC3", H
     assert H["AE"] == "RATE ROW" and H["AF"] == "Code1_Sys" and H["AG"] == "Code2_Mat" and H["AH"] == "Code3_SELECT", H
     assert H["AI"] == "FOR SUMIF" and not H.get("AK"), ("vùng làm việc phải kết thúc ở cột AJ, không có cột thừa", H)
-    assert ws["X7"].value == "SUPP7 - GIÁ TK", ws["X7"].value
+    assert ws["X7"].value == "SUPP7", ws["X7"].value          # bỏ "GIÁ TK" (15.12.2026)
     merged = {str(m) for m in ws.merged_cells.ranges}
     for rng in ("N7:O7", "P7:Q7", "Y7:Z7", "AA7:AB7", "AC7:AD7", "AI7:AJ7"):
         assert rng in merged, (rng, "chưa merge")
-    assert ws["R1"].value == "Hệ số giá TK" and ws["R2"].value == "=HS_TK", (ws["R1"].value, ws["R2"].value)
+    assert ws["R1"].value is None and ws["R2"].value is None, ("đã bỏ ô Hệ số giá TK", ws["R1"].value, ws["R2"].value)
     assert [ws[f"{c}1"].value for c in "NOPQ"] == ["W Rate", "Sub buy", "WEC buy", "Subc_prelim,NC"]
     assert ws.freeze_panes == "A10", ws.freeze_panes
     # giữ nền tiêu đề gốc (form giả lập: vàng FFFF99), vùng in sát form A:L, xem Page Break Preview (chốt 15.12.2026)
@@ -117,9 +117,9 @@ def check_frame(path, rate):
     assert th["E10"].value == "=SUM(E7:E9)", th["E10"].value
     # name hỏng đã dọn, name hệ số có
     dn = set(wb.defined_names.keys())
-    assert "RAC_HONG" not in dn and {"W_rate", "NTP", "WEC", "PRE", "HS_TK"} <= dn, dn
+    assert "RAC_HONG" not in dn and {"W_rate", "NTP", "WEC", "PRE"} <= dn and "HS_TK" not in dn, dn
     idx = wb["INDEX"]
-    assert idx["P1"].value == "Hệ số giá TK" and idx["P2"].value == 1.0
+    assert idx["P1"].value is None and idx["P2"].value is None, "INDEX không còn ô Hệ số giá TK"
     return "frame OK (rate=%s)" % rate
 
 

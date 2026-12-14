@@ -13,7 +13,7 @@ import openpyxl
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
 
 # Hệ số mặc định của skill khung-boq ("để nguyên như setup ban đầu")
-DEFAULT_FACTORS = {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05, "HS_TK": 1.0}
+DEFAULT_FACTORS = {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05}
 
 
 def norm(s):

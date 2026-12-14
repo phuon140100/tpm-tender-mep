@@ -1,6 +1,6 @@
 ---
 name: "khung-boq"
-description: "Dựng khung LÀM GIÁ MEP theo chuẩn WEC (mẫu MIS-MC-BOQ / PROJECT-BOQ-DATA VER1) trên file BOQ form Chủ đầu tư - hỏi thông tin dự án và hệ số, phân loại sheet MEP, xin xác nhận trước khi xóa sheet không thuộc MEP, chèn cột KL WEC và Thành tiền WEC, vùng báo giá NCC, sheet RATE (chỉ tạo khi người dùng chọn có), hệ số giá TK, gán mã vật tư theo INDEX, sheet INDEX tổng hợp giá vốn và lợi nhuận."
+description: "Dựng khung LÀM GIÁ MEP theo chuẩn WEC (mẫu MIS-MC-BOQ / PROJECT-BOQ-DATA VER1) trên file BOQ form Chủ đầu tư - hỏi thông tin dự án và hệ số, phân loại sheet MEP, xin xác nhận trước khi xóa sheet không thuộc MEP, chèn cột KL WEC và Thành tiền WEC, vùng báo giá NCC, sheet RATE (chỉ tạo khi người dùng chọn có), gán mã vật tư theo INDEX, sheet INDEX tổng hợp giá vốn và lợi nhuận."
 ---
 
 # Làm giá MEP theo chuẩn WEC (mẫu MIS / PROJECT-BOQ-DATA)
@@ -19,7 +19,7 @@ Mỗi dòng hạng mục MEP có 4 tầng:
 |---|---|---|
 | Nộp CĐT (vùng in) | STT · Mô tả · ĐVT · **KL CĐT** · **KL WEC** · Đơn giá VT · Đơn giá NC · Tổng · **Thành tiền (KL CĐT)** · **Thành tiền WEC** · Ghi chú | Form CĐT + 2 cột WEC chèn thêm |
 | Giá chọn | MAT_SEL, LAB_SEL | giá đã nhân hệ số mua |
-| Nguồn giá | MAT/LAB **FROM RATE SHEET** (lấy từ sheet RATE), SUPP1..7 (SUPP7 = giá TK), SUBC1, SUBC2, SUBC3 | giá chọn ở RATE + báo giá NCC / thầu phụ theo dòng |
+| Nguồn giá | MAT/LAB **FROM RATE SHEET** (lấy từ sheet RATE), SUPP1..7, SUBC1, SUBC2, SUBC3 | giá chọn ở RATE + báo giá NCC / thầu phụ theo dòng |
 | Mã | RATE ROW · Code1_Sys · Code2_Mat (khóa giá) · Code3 (hệ số) · FOR SUMIF (VT, NC) | để tra RATE và tổng hợp theo mã trong INDEX |
 
 Chuỗi công thức (đúng như file MIS / VER1):
@@ -48,7 +48,7 @@ Chuỗi công thức (đúng như file MIS / VER1):
   1. **MERGE đủ mọi cụm tiêu đề đôi** ở hàng tiêu đề chính: UNIT RATE SELECTED, FROM RATE SHEET, SUBC1, SUBC2, SUBC3, FOR SUMIF; kẻ viền cho CẢ HAI ô của cụm (ô phụ trong vùng merge cũng phải có viền).
   2. **Kẻ khung ĐEN cho TOÀN BỘ vùng làm việc** từ hàng tiêu đề đến dòng TỔNG CỘNG, kể cả dòng nhóm, tổng phụ và ô trống – không được để chỗ kẻ chỗ chưa; 2 cột WEC trên form (KL WEC, Thành tiền WEC) cũng phải có viền như ô CĐT bên cạnh. (Mã: `border_all` trong build_pricing.py.)
   3. **Độ rộng cột theo chữ dài nhất trong tiêu đề** (+4 ký tự, tối thiểu 14; cột nhãn hệ số hàng 1–2 tối thiểu 16) để không mất chữ (từng bị mất chữ ở Code3_SELECT, FOR SUMIF); hàng tiêu đề phụ cao tối thiểu 30 để chữ xuống dòng không bị cắt.
-  4. **Không tạo cụm "LẦN NỘP TRƯỚC" trong BILL** (phần so sánh lần nộp nằm ở INDEX); thay vào đó có SUBC3 và ô **Hệ số giá TK** (hàng 1–2, ngay sau Subc_prelim,NC) trỏ `=HS_TK` về INDEX!P2.
+  4. **Không tạo cụm "LẦN NỘP TRƯỚC" trong BILL** (phần so sánh lần nộp nằm ở INDEX); thay vào đó có SUBC3. **Không có ô Hệ số giá TK** (bỏ 15.12.2026).
   5. Kiểm tra sau khi dựng: duyệt mọi ô vùng làm việc xem có ô thiếu viền, cụm tiêu đề nào chưa merge, cột nào hẹp hơn chữ.
 - **Sheet không thuộc MEP phải xóa qua `delete_sheets` của skill** (không xóa tay trong Excel): skill dọn sạch công thức INDEX/tổng hợp trỏ sang sheet đó, còn xóa tay để lại `#REF!` (từng gặp ở INDEX!C194/C196 sau khi xóa tay BILL 4.2). Ứng viên xóa mặc định người dùng đã xóa ở dự án 2664: "KIẾN TRÚC VÀ HOÀN THIỆN" (BILL x.2), "CÔNG TÁC ID" (BILL 5.9), "GIAO THÔNG" (BILL 8.3) – gợi ý trong câu hỏi xóa sheet, vẫn phải được người dùng chọn rõ ràng mới đưa vào `delete_sheets`.
 
@@ -91,10 +91,8 @@ Cột SUPP1..7/SUBC vẫn giữ trong BILL để báo giá riêng theo dòng; ch
 - Mô tả trùng ĐVT khác nhau / mã khác nhau trong cùng hệ được ghi cảnh báo ở cột Remark và log.
 - Nhập nhanh: lọc theo F (mã) hoặc B, dán báo giá NCC vào L:P, rồi ở J:K trỏ `=L…`; ô J tô hồng = đã có báo giá mà chưa chọn giá. Muốn nhiều mô tả cùng giá: gõ trùng G/H.
 
-### 1d. Hệ số giá TK (HS_TK) – dành cho skill `điền-giá-promax` (dien-gia-promax)
-- INDEX có ô **P1 "Hệ số giá TK" / P2 = giá trị** (mặc định 1,000, chỉnh theo `factors.HS_TK`), tên xác định `HS_TK` → `INDEX!$P$2`. Đây là nơi duy nhất để kiểm soát và đổi hệ số.
-- Mỗi sheet BILL có ô **"Hệ số giá TK"** (hàng 1) và `=HS_TK` (hàng 2) đặt **SÁT NGAY SAU ô "Subc_prelim,NC"** trong dãy hệ số hàng 1–2 (W Rate · Sub buy · WEC buy · Subc_prelim,NC · Hệ số giá TK → cột N,O,P,Q,R), link về INDEX; không để xa. Tiêu đề cột SUPP7 là "SUPP7 - GIÁ TK" (trừ khi `suppliers` đặt tên).
-- Quy ước cho skill điền giá: giá tham khảo / nội suy ghi vào SUPP7, tự nhân `*HS_TK` trong ô. Khung không tự điền giá vào SUPP7.
+### 1d. Hệ số giá TK (HS_TK) – ĐÃ BỎ (chốt 15.12.2026)
+- Người dùng yêu cầu bỏ: khung KHÔNG tạo ô "Hệ số giá TK" trên BILL, không có INDEX!P1:P2, không có tên `HS_TK` (file cũ có name HS_TK thì xóa). SUPP7 là cột báo giá thường, tiêu đề "SUPP7". Không hỏi hệ số này ở Bước 2.
 
 ## 2. Quy trình
 
@@ -114,7 +112,7 @@ Kết quả: mỗi sheet được xếp loại **MEP** (kèm mã hệ E/ELV/P/F/
 ### Bước 2 – Hỏi người dùng (AskUserQuestion, tối đa 4 câu/lượt, có thể 2 lượt)
 Lượt 1:
 1. **Thông tin dự án**: tên dự án hiển thị trên INDEX; nhãn lần nộp (R1/R2…, ngày); nhãn lần nộp trước.
-2. **Hệ số**: dùng mặc định (W Rate 1,17 · W-PRELIM 1,03 · NTP 1,12 · WEC 1,02 · PRE 1,05 · HO 2,5% · HS_TK 1,00 = hệ số giá tham khảo/nội suy ở SUPP7) hay nhập khác. Người dùng nói "để nguyên như setup ban đầu" = mặc định này.
+2. **Hệ số**: dùng mặc định (W Rate 1,17 · W-PRELIM 1,03 · NTP 1,12 · WEC 1,02 · PRE 1,05 · HO 2,5%) hay nhập khác. Người dùng nói "để nguyên như setup ban đầu" = mặc định này.
 3. **Xác nhận danh sách sheet MEP + mã hệ** (trình bảng ngắn; sheet PCCC thường gồm cả báo cháy, hút khói, chống sét → mã F; sheet "Phần thiết bị" → EQ; sheet KHAC như XLNT/Hồ bơi: thêm vào MEP với `force_code` hay bỏ).
 4. **Sheet lẫn MEP** (LAN_MEP): giữ nguyên / xử lý như sheet MEP / xóa. **Cảnh báo trước khi người dùng chọn "xử lý như MEP"**: các sheet kiến trúc/cảnh quan không tự gán mã đúng được (thử nghiệm gán cây xanh → mã van, cửa ngăn cháy → ống gió) nên dùng `no_autocode_sheets` (để mã trống, người làm giá tự gán) và các dòng chưa mã làm `#N/A` lan lên INDEX/BANG TONG HOP cho tới khi gán xong – nói rõ hậu quả này.
 
@@ -171,7 +169,7 @@ Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chi�
   - **Nhãn thương hiệu** (tên hãng ghi ở ô dòng tiêu đề nhóm, ngay trên dòng size/DN đầu tiên, cùng cột giá – do v50 hoặc thư viện giá điền vào cột SUPP): Arial, cỡ 10, **chữ xanh dương (0000FF)**, **in đậm**, **căn phải**. Chỉ ghi khi ô đó trống; ô đã có nhãn hãng khác thì hỏi trước. Nhãn chỉ nằm trong vùng làm việc, không ghi vào cột Ghi chú của vùng in.
 - Vùng làm việc đặt CÙNG vị trí cột cho mọi sheet MEP (để copy/dán báo giá dễ), bắt đầu từ cột N.
 - **CĂN TRANG IN (bắt buộc, làm tự động sau khi dựng khung)**: mọi sheet BILL MEP và mọi sheet tổng hợp được chèn cột WEC phải đặt Page Setup = **Fit to 1 page wide, chiều dọc tự do (fitToWidth=1, fitToHeight=0)**, bỏ scale cố định của form CĐT (VD 99), giữ hướng giấy; vùng in gồm cả 2 cột WEC. Không để cột Thành tiền WEC / Ghi chú bị tách sang trang in khác (Page Break Preview phải thấy cả form nằm trên 1 trang ngang). Vùng làm việc nằm ngoài vùng in.
-- Kẻ ô VIỀN ĐEN (thin, màu đen) cho TOÀN BỘ vùng làm việc từ hàng tiêu đề đến dòng TỔNG CỘNG (chốt 18.11 – thay quy tắc cũ "chỉ dòng có ĐVT"). Ô hệ số hàng 1–2 (W Rate, Sub buy, WEC buy, Subc_prelim, Hệ số giá TK) cũng kẻ ô đầy đủ.
+- Kẻ ô VIỀN ĐEN (thin, màu đen) cho TOÀN BỘ vùng làm việc từ hàng tiêu đề đến dòng TỔNG CỘNG (chốt 18.11 – thay quy tắc cũ "chỉ dòng có ĐVT"). Ô hệ số hàng 1–2 (W Rate, Sub buy, WEC buy, Subc_prelim) cũng kẻ ô đầy đủ.
 - **RATE**: mỗi (mô tả, hệ) một dòng, khóa tra cứu có `|HỆ`; luôn thoát `* ? ~` và cắt LEFT 200; F:H chữ xanh, I và X là công thức; J:K chữ xanh, định dạng `#,##0`; CF: F trống/không có trong INDEX = hồng, J:K cùng khóa với dòng trên = xám, có báo giá mà chưa chọn = hồng; freeze `C6`, filter hàng 5.
 - INDEX: tô màu đầu mục – nhóm cấp 1 (A–G: CHI PHÍ CHUNG, HỆ THỐNG ĐIỆN, ĐIỆN NHẸ…) xanh lá, nhóm cấp 2 (I, II, III: TRUNG THẾ, THIẾT BỊ…) xám, dòng TỔNG CỘNG vàng; STT là công thức đếm theo mã; nhóm có SUBTOTAL bao đúng phạm vi con; số 0 hiện "-"; mã duy nhất.
 - Mọi số tổng hợp là công thức sống (SUBTOTAL/SUMIF), không dán giá trị.
@@ -182,7 +180,7 @@ Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chi�
 {
  "input": "BOQ_CDT.xlsx", "output": "BOQ_CDT_LAMGIA_MEP_R1.xlsx",
  "project_name": "TÊN DỰ ÁN", "revision_label": "R1 (dd/mm/yyyy)", "prev_label": "LẦN NỘP TRƯỚC",
- "factors": {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05, "HS_TK": 1.0},
+ "factors": {"W_RATE": 1.17, "W_PRELIM": 1.03, "NTP": 1.12, "WEC": 1.02, "PRE": 1.05},
  "head_office": 0.025, "gfa_m2": null, "autocode": true, "clean_names": "broken", "show_prev": false,
  "rate_sheet": true, "index_tracker": false, "index_position": "end",
  "suppliers": {"E": ["LS", "Schneider"], "MVAC": ["Daikin"]},
@@ -201,7 +199,7 @@ Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chi�
 ## 5. Hướng dẫn người làm giá (gửi kèm khi bàn giao)
 1. Sheet INDEX, hàng 2: chỉnh hệ số nếu cần; cột BRAND/SELECT chỉnh hãng & kiểu mua theo mã. Nhập diện tích sàn ở Q2 để có đơn giá đồng/m².
 2. **Sheet RATE (nhập giá một lần):** mỗi dòng là một mô tả duy nhất. Dán báo giá NCC vào NCC1–5 (L:P), thầu phụ vào NTP1–3 (Q:V), rồi ở **ĐƠN GIÁ CHỌN (J: vật tư, K: nhân công)** gõ số hoặc trỏ ô (VD `=L12`, `=R12`). Mọi dòng BILL cùng mô tả tự lấy giá (cột FROM RATE SHEET trên BILL là công thức, đừng gõ đè). Muốn hai mô tả khác nhau dùng chung giá: gõ cùng CODE 2 (và CODE 3) cho các dòng đó – giá lấy từ dòng đầu tiên của khóa. Sai mã vật tư: sửa CODE 1 tại RATE, mọi dòng cùng mô tả đổi theo. Ô J tô hồng = đã có báo giá chưa chọn; ô F tô hồng = chưa có mã.
-3. Báo giá riêng theo dòng (khi một dòng cần giá khác): dán vào SUPP1..6 / SUBC1/SUBC2/SUBC3 trên BILL (SUPP7 dành cho giá TK nhân HS_TK) và trỏ thẳng ở RATE hoặc nhập đè có kiểm soát. Giá vật tư phổ thông có thể điền tự động từ thư viện giá bằng skill `mep-price-library`. Định dạng: giá chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm chữ xanh dương, Arial 10, đậm, căn phải.
+3. Báo giá riêng theo dòng (khi một dòng cần giá khác): dán vào SUPP1..6 / SUBC1/SUBC2/SUBC3 trên BILL và trỏ thẳng ở RATE hoặc nhập đè có kiểm soát. Giá vật tư phổ thông có thể điền tự động từ thư viện giá bằng skill `mep-price-library`. Định dạng: giá chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm chữ xanh dương, Arial 10, đậm, căn phải.
 4. Nhập KL WEC (cột ngay sau KL CĐT, đang để trống) theo đo bóc của WEC. Chưa nhập thì Thành tiền WEC = 0.
 5. Dòng BILL hiện `#N/A`: (a) chưa có mã – chọn mã ở RATE cột F; (b) mô tả không còn khớp RATE – thêm dòng vào cuối RATE (đủ B, W, F, G) và kéo công thức cột X, I.
 6. Xem INDEX cuối bảng: Giá nộp, Giá gốc, % LN gộp/thuần, đối soát phải = 0, chênh lệch KL WEC so với KL CĐT.
@@ -223,7 +221,7 @@ Script: dọn name → cập nhật toàn bộ công thức (kể cả tham chi�
 - Ô dấu "…" ở hàng số cột (K9/L9) trong form CĐT không được tính là dữ liệu khi xác định vị trí vùng làm việc.
 
 ## Phụ lục – mã nguồn đi kèm
-- `scripts/autocode.py`, `scripts/codelib.py`, `scripts/inventory.py`, `scripts/build_pricing.py` (bản 14.12.2026 – hợp nhất: HS_TK, SUBC3, merge cụm đôi, viền toàn vùng làm việc, độ rộng theo tiêu đề, ghi chú CĐT ngoài form giữ tại chỗ + log `cdt_notes` (15.12.2026), giữ hình ảnh/logo (Pillow), cột WEC tổng hợp luôn trỏ dòng TỔNG CỘNG, bố cục riêng từng sheet; `build_pricing.main()` nhận cfg dạng dict và trả báo cáo; `inventory.scan()` trả JSON cho add-in).
+- `scripts/autocode.py`, `scripts/codelib.py`, `scripts/inventory.py`, `scripts/build_pricing.py` (bản 14.12.2026 – hợp nhất: SUBC3, merge cụm đôi, viền toàn vùng làm việc, độ rộng theo tiêu đề, ghi chú CĐT ngoài form giữ tại chỗ + log `cdt_notes` (15.12.2026), giữ hình ảnh/logo (Pillow), cột WEC tổng hợp luôn trỏ dòng TỔNG CỘNG, bố cục riêng từng sheet; `build_pricing.main()` nhận cfg dạng dict và trả báo cáo; `inventory.scan()` trả JSON cho add-in).
 - Kiểm thử: `tests/` ở gốc repo (`npm test`) dựng khung trên BOQ giả lập, tính lại bằng LibreOffice, đối soát INDEX = 0, kiểm chọn giá.
 - Chỉ cần thư viện `openpyxl` (và LibreOffice nếu muốn tính lại để kiểm tra). Không cần skill kho mã nào khác.
 - Muốn sửa luật/mã: sửa trực tiếp trong `scripts/` của skill này.

@@ -269,7 +269,7 @@ $("k-inplace").onclick = () => guard("Đang ghi khung vào file đang mở…", 
     const first = wss.getFirst();
     first.activate();
     await ctx.sync();
-    // name (HS_TK, W_rate…) thêm SAU khi chèn sheet -> tính lại toàn bộ để công thức nhận name, hết #NAME?
+    // name (W_rate, NTP…) thêm SAU khi chèn sheet -> tính lại toàn bộ để công thức nhận name, hết #NAME?
     ctx.workbook.application.calculate(Excel.CalculationType.fullRebuild);
     await ctx.sync();
   });

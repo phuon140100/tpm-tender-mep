@@ -26,7 +26,7 @@ Gỡ bỏ: `irm https://phuon140100.github.io/tpm-tender-mep/install/go-bo.ps1 |
 ## Sử dụng
 **Tab Tạo khung** (= skill khung-boq)
 1. *Chọn file BOQ…* của CĐT (hoặc *Dùng file đang mở* – nhớ Lưu trước).
-2. Kiểm tra thông tin dự án, hệ số (mặc định W Rate 1,17 · W-PRELIM 1,03 · NTP 1,12 · WEC 1,02 · PRE 1,05 · HS_TK 1,00).
+2. Kiểm tra thông tin dự án, hệ số (mặc định W Rate 1,17 · W-PRELIM 1,03 · NTP 1,12 · WEC 1,02 · PRE 1,05).
 3. Xác nhận vai trò từng sheet (MEP + mã hệ / tổng hợp / giữ nguyên / XÓA – chỉ xóa khi bạn chọn).
 4. Trả lời **bắt buộc**: có tạo sheet RATE không; chọn cách dọn defined name.
 5. *Dựng khung* → *Mở file kết quả trong Excel* → Lưu vào thư mục riêng (không để chung thư mục gửi NCC).

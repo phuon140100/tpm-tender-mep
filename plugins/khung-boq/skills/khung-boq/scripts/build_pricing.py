@@ -358,13 +358,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             ws[f"{col}{r}"].fill = PatternFill(fill_type=None)
             ws[f"{col}{r}"].alignment = Alignment(horizontal="center", vertical="center")
         ws[f"{col}2"].number_format = "0.000"
-    hs = W["S1"]                                       # HỆ SỐ GIÁ TK: SÁT ngay sau ô Subc_prelim,NC (hàng 1-2), link về INDEX!P2 qua tên HS_TK
-    ws[f"{hs}1"], ws[f"{hs}2"] = "Hệ số giá TK", "=HS_TK"
-    for r in (1, 2):
-        ws[f"{hs}{r}"].font, ws[f"{hs}{r}"].border = (FONT_B if r == 1 else FONT_RED_B), BOX_BLACK
-        ws[f"{hs}{r}"].fill = PatternFill(fill_type=None)
-        ws[f"{hs}{r}"].alignment = Alignment(horizontal="center", vertical="center")
-    ws[f"{hs}2"].number_format = "0.000"
+    # (Bỏ ô "Hệ số giá TK" / HS_TK – chốt 15.12.2026 theo yêu cầu người dùng)
     heads = {W["MAT_SEL"]: ("UNIT RATE SELECTED", "MAT rate"), W["LAB_SEL"]: ("", "LABOR rate"),
              W["MAT_SRC"]: ("FROM RATE SHEET", "MAT rate"), W["LAB_SRC"]: ("", "LABOR rate"),
              W["SUBC1_MAT"]: ("SUBC1", "MAT rate"), W["SUBC1_LAB"]: ("", "LABOR"),
@@ -374,7 +368,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
              W["SUM_MAT"]: ("FOR SUMIF", "MAT"), W["SUM_LAB"]: ("FOR SUMIF", "LABOR")}
     names = cfg.get("suppliers", {}).get(system, [])
     for i, c in enumerate(lay.supp):
-        heads[c] = (names[i] if i < len(names) else (f"SUPP{i+1} - GIÁ TK" if i == 6 else f"SUPP{i+1}"), "MAT rate")
+        heads[c] = (names[i] if i < len(names) else f"SUPP{i+1}", "MAT rate")
     for c, (a, b) in heads.items():
         ws[f"{c}{hdr}"], ws[f"{c}{sub}"] = a, b
         for r in (hdr, sub):
@@ -611,10 +605,9 @@ def build_index(wb, cfg, detail, lays, totrow, used):
         ws[f"{c}1"], ws[f"{c}2"] = a, b
         ws[f"{c}1"].font, ws[f"{c}1"].fill = FONT_B, FILL_WORK
         ws[f"{c}2"].font, ws[f"{c}2"].number_format = FONT_IN, "0.000"
-    ws["P1"], ws["P2"] = "Hệ số giá TK", f.get("HS_TK", 1.0)      # dùng cho giá nội suy / tham khảo ở SUPP7 (skill điền giá)
-    ws["P1"].font, ws["P1"].fill = FONT_B, FILL_WORK
-    ws["P2"].font, ws["P2"].number_format = FONT_IN, "0.000"
-    for nm, ref in (("W_rate", "$L$2"), ("NTP", "$M$2"), ("WEC", "$N$2"), ("PRE", "$O$2"), ("HS_TK", "$P$2")):
+    if "HS_TK" in wb.defined_names:                     # bỏ hệ số giá TK (chốt 15.12.2026) – xóa name cũ nếu file đã có
+        del wb.defined_names["HS_TK"]
+    for nm, ref in (("W_rate", "$L$2"), ("NTP", "$M$2"), ("WEC", "$N$2"), ("PRE", "$O$2")):
         if nm in wb.defined_names:
             del wb.defined_names[nm]
         wb.defined_names[nm] = DefinedName(nm, attr_text=f"INDEX!{ref}")

@@ -42,5 +42,5 @@ Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Co
 
 ## Bố cục khung chuẩn (để đối chiếu nhanh)
 Form CĐT A:L (sau khi chèn KL WEC, Thành tiền WEC) → đệm M → vùng làm việc N:AJ:
-N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R:X SUPP1–7 (X = SUPP7 – GIÁ TK) · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF. Hàng 1–2: N W Rate · O Sub buy · P WEC buy · Q Subc_prelim,NC · R Hệ số giá TK (`=HS_TK` → INDEX!P2). Freeze A10. INDEX rồi RATE ở cuối workbook.
+N:O UNIT RATE SELECTED · P:Q FROM RATE SHEET · R:X SUPP1–7 · Y:Z SUBC1 · AA:AB SUBC2 · AC:AD SUBC3 · AE RATE ROW · AF Code1_Sys · AG Code2_Mat · AH Code3_SELECT · AI:AJ FOR SUMIF. Hàng 1–2: N W Rate · O Sub buy · P WEC buy · Q Subc_prelim,NC (không còn ô Hệ số giá TK – bỏ 15.12.2026). Freeze A10. INDEX rồi RATE ở cuối workbook.
 `chon_gia.py` nhận cột theo TIÊU ĐỀ (không cứng chữ cái), nên dùng được cả khung cũ (SUBC1 LABOR = AB) lẫn khung mới (SUBC1 LABOR = Z).
