@@ -222,6 +222,13 @@ def insert_columns(ws, m, new_cols):
             ws.conditional_formatting.add(sq, rule)
     for dv in ws.data_validations.dataValidation:
         dv.sqref = MultiCellRange(" ".join(remap_range_str(str(r), m) for r in dv.sqref.ranges))
+    # Hình ảnh / biểu đồ (VD logo CĐT, đơn vị QS): dời theo cột chèn để giữ đúng vị trí (chốt 15.12.2026).
+    # openpyxl chỉ đọc được hình khi có Pillow – add-in nạp Pillow (pyrt.mjs).
+    for obj in list(getattr(ws, "_images", [])) + list(getattr(ws, "_charts", [])):
+        anc = getattr(obj, "anchor", None)
+        for mk in (getattr(anc, "_from", None), getattr(anc, "to", None)):
+            if mk is not None and hasattr(mk, "col"):
+                mk.col = m(mk.col + 1) - 1          # marker 0-based
 
 
 def to_blue(f):
@@ -274,20 +281,41 @@ def collect_stray(ws, cols, first):
         if isinstance(cell.value, str) and cell.value.strip() in ("…", "..."):
             cell.value = None                 # dấu "…" ở hàng số cột: bỏ
             continue
-        out.append((r, c, cell.value))
+        out.append((r, c, cell.value, copy.copy(cell._style), copy.copy(cell.hyperlink) if cell.hyperlink else None))
         cell.value = None
+        cell.hyperlink = None
     return out
 
 
-def place_stray(ws, lay, stray, hdr):
-    """KHÔNG tạo cột ghi chú thừa. Ô lạ của CĐT ngoài form (VD "Bổ sung", "TCQ-04") đã bị gỡ khỏi vị trí cũ
-    (để không đè vùng làm việc); nội dung được lưu nguyên vào log (khóa cdt_notes: sheet, dòng, cột gốc, nội dung)
-    nên không mất thông tin; file CĐT gốc vẫn giữ nguyên."""
+def place_stray(ws, lay, stray, hdr, m):
+    """GIỮ ghi chú CĐT ngoài form (chốt 15.12.2026 – trước đây bị gỡ hết, mất "Nhà thầu xin vui lòng lưu ý…").
+    Đặt lại ĐÚNG chỗ cũ (đã dời theo cột chèn), giữ nguyên định dạng/màu chữ/liên kết, nếu ô đó vẫn TRỐNG sau khi dựng
+    vùng làm việc. Chỉ khi ô đó bị vùng làm việc dùng (hàng hệ số 1–2, tiêu đề, công thức dòng hạng mục) mới dời ra
+    sau vùng làm việc CÙNG DÒNG. Mọi ghi chú vẫn ghi vào log cdt_notes."""
     if not stray:
         return
-    for r, c, v in sorted(stray, key=lambda x: (x[0], x[1])):
-        LOG["cdt_notes"].append(f"{ws.title}!dòng {r} (cột gốc {L(c)}): {v}")
-    LOG["info"].append(f"{ws.title}: gỡ {len(stray)} ô ghi chú ngoài form của CĐT (không tạo cột mới, đã ghi vào log cdt_notes)")
+    beg, end = CI(lay.w["MAT_SEL"]), CI(lay.w["SUM_LAB"])
+    kept = moved = 0
+    for r, c, v, st, hl in sorted(stray, key=lambda x: (x[0], x[1])):
+        tc = m(c)
+        in_work = beg <= tc <= end and r >= hdr          # cột vùng làm việc, từ hàng tiêu đề trở xuống = vùng điền giá
+        if in_work or ws.cell(r, tc).value not in (None, ""):
+            tc = end + 2
+            while ws.cell(r, tc).value not in (None, ""):
+                tc += 1
+            moved += 1
+            LOG["cdt_notes"].append(f"{ws.title}!dòng {r} (cột gốc {L(c)} → dời ra {L(tc)} vì trùng vùng làm việc): {v}")
+        else:
+            kept += 1
+            LOG["cdt_notes"].append(f"{ws.title}!dòng {r} (cột gốc {L(c)} → {L(tc)}, giữ nguyên): {v}")
+        cell = ws.cell(r, tc)
+        cell.value = v
+        cell._style = copy.copy(st)
+        if hl is not None:
+            hl.ref = cell.coordinate
+            cell.hyperlink = hl
+    LOG["info"].append(f"{ws.title}: giữ {kept} ô ghi chú CĐT ngoài form tại chỗ"
+                       + (f", dời {moved} ô ra sau vùng làm việc (trùng ô vùng làm việc)" if moved else ""))
 
 
 def is_item_row(ws, r, first, lay):
@@ -973,7 +1001,7 @@ def main(cfg_path):
     for sname, ic in sum_ins.items():       # chèn cột THÀNH TIỀN WEC ngay sau THÀNH TIỀN (trước GHI CHÚ)
         insert_columns(wb[sname], maps[sname], {ic: ic - 1})
     # vùng làm việc đặt CÙNG một vị trí cho mọi sheet MEP: CÁCH FORM ĐÚNG 1 CỘT (đệm) -> form A:L thì bắt đầu cột N.
-    # Ghi chú CĐT nằm ngoài form được gỡ khỏi vị trí cũ và lưu vào log (collect_stray / place_stray), không tạo cột mới.
+    # Ghi chú CĐT ngoài form: giữ tại chỗ (dời theo cột), chỉ dời ra sau vùng làm việc khi trùng vùng điền giá (place_stray).
     start = max([SC[s][2](CI(SC[s][0]["note"])) + 2 for s in detail] or [14])
     LOG["info"].append(f"Vùng làm việc bắt đầu từ cột {L(start)}")
     lays, totrow, stats, used = {}, {}, {}, Counter()
@@ -988,7 +1016,7 @@ def main(cfg_path):
         st = {"items": 0, "coded": 0, "nocode": 0, "noqty": 0, "codes": Counter()}
         build_detail_sheet(ws, sysc, cfg, st, lay)
         fit_page_width(ws)
-        place_stray(ws, lay, stray, lay_cfg["header_row"])
+        place_stray(ws, lay, stray, lay_cfg["header_row"], m_s)
         set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay)
         fix_total_wec(ws, lay, lay_cfg["first_data_row"], totrow[s])

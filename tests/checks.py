@@ -59,8 +59,14 @@ def check_frame(path, rate):
     assert ws.sheet_view.view == "pageBreakPreview", ws.sheet_view.view
     assert ws.page_setup.fitToWidth == 1 and ws.page_setup.fitToHeight == 0 and ws.sheet_properties.pageSetUpPr.fitToPage
     assert ws["M9"].value in (None, ""), "dấu … ở hàng số cột phải bị bỏ"
-    # ghi chú CĐT ngoài form: gỡ khỏi vị trí cũ, không đè vùng làm việc
-    assert all(ws.cell(r, c).value != "Bổ sung" for r in range(1, 40) for c in range(13, 40))
+    # ghi chú CĐT ngoài form (chốt 15.12.2026): GIỮ tại chỗ (dời theo cột) + giữ định dạng nếu không đụng vùng làm việc;
+    # trùng vùng làm việc (cột N:AJ từ hàng tiêu đề trở xuống) -> dời ra sau vùng làm việc, cùng dòng (AL)
+    assert ws["N4"].value == "Nhà thầu xin vui lòng lưu ý:" and ws["N4"].font.color.rgb.endswith("0000FF"), (ws["N4"].value, ws["L4"].value)
+    assert ws["AL12"].value == "Bổ sung" and ws["AL15"].value == "TCQ-04", (ws["AL12"].value, ws["AL15"].value)
+    assert all(ws.cell(r, c).value not in ("Bổ sung", "TCQ-04") for r in range(1, 40) for c in range(14, 37)), "không được nằm trong vùng làm việc"
+    # logo (hình) giữ nguyên, dời theo cột chèn: H -> I (chèn KL WEC sau E)
+    assert len(ws._images) == 1, ("mất hình ảnh/logo của CĐT", len(ws._images))
+    assert ws._images[0].anchor._from.col == 8, ("logo phải dời từ H sang I", ws._images[0].anchor._from.col)
     # sheetView phải hợp lệ với Excel (chốt 14.12.2026): mỗi pane tối đa 1 selection, chỉ pane có thật.
     # Lỗi cũ: form CĐT khóa cả cột+dòng -> openpyxl để lại selection trùng -> Excel "Repaired Records: View", createWorkbook lỗi.
     for w_ in wb.worksheets:

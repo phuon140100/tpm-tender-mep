@@ -22,7 +22,9 @@ export async function boot(loadPyodide, readFile, opts = {}) {
   const log = opts.log || (() => {});
   log("Đang khởi động Python…");
   const py = await loadPyodide(opts.indexURL ? { indexURL: opts.indexURL } : {});
-  log("Đang nạp openpyxl…");
+  log("Đang nạp openpyxl + Pillow…");
+  // Pillow: để openpyxl ĐỌC và GIỮ hình ảnh trong file CĐT (logo…) – thiếu Pillow thì hình bị bỏ khi lưu (lỗi 15.12.2026)
+  await py.loadPackage("pillow", { messageCallback: () => {} });
   for (const w of WHEELS) {
     const buf = await readFile(w);
     py.unpackArchive(buf, "wheel");

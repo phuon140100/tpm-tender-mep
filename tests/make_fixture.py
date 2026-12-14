@@ -59,8 +59,21 @@ def form(ws, title, rows, stray=True):
             ws[f"{c}{r}"].border = BOX
         r += 1
     if stray:
-        ws["L12"] = "Bổ sung"                        # bẫy: ghi chú CĐT nằm ngoài form
+        ws["L12"] = "Bổ sung"                        # bẫy: ghi chú CĐT nằm ngoài form, trùng vùng làm việc -> dời ra sau
         ws["X15"] = "TCQ-04"
+        ws["L4"] = "Nhà thầu xin vui lòng lưu ý:"    # bẫy: ghi chú phía trên tiêu đề, không đụng vùng làm việc -> GIỮ tại chỗ
+        ws["L4"].font = Font(color="FF0000FF", underline="single")
+        try:                                         # bẫy: logo CĐT/QS (hình ảnh) phải được giữ và dời theo cột chèn
+            import io
+            from PIL import Image as PImage
+            from openpyxl.drawing.image import Image as XImage
+            buf = io.BytesIO()
+            PImage.new("RGB", (120, 40), (200, 30, 30)).save(buf, format="PNG")
+            buf.seek(0)
+            img = XImage(buf)
+            ws.add_image(img, "H1")
+        except ImportError:
+            pass
     ws.print_area = f"A1:J{r - 1}"
     ws.page_setup.scale = 99
     ws.freeze_panes = "K10"                          # freeze lệch của form CĐT
