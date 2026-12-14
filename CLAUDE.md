@@ -28,6 +28,10 @@ Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Co
 - Mở file kết quả bằng **Excel thật** một lần: LibreOffice bỏ qua một số lỗi XML mà Excel coi là "file hỏng" (VD sheetView – lỗi 14.12.2026).
 - Lỗi gặp ở file thật → thêm bẫy GIẢ LẬP vào `make_fixture.py` (không chép số liệu/tên dự án thật).
 
+## Logo / icon
+- Icon = biểu tượng chữ T của thương hiệu TPM (gốc: `PhanMemTenderMEP/tpm/tai_nguyen/tao_bieu_tuong.py`, nền `#F4E06E` bo góc rx 52/256, chữ T `#26241F`). Vẽ lại: `cd tests && node ve-icon.mjs`.
+- Excel lưu đệm icon ribbon theo URL: đổi icon thì tăng `?v=` ở mọi URL icon trong `addin/manifest.xml` + tăng `<Version>`; máy đã cài chạy lại lệnh cài. Nếu ribbon vẫn icon cũ: đóng hết Excel, xóa `%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\AppCommands\...\b8e47848-…` rồi Add lại 1 lần từ tab SHARED FOLDER.
+
 ## Quy trình sửa (copy làm checklist)
 1. Đọc SKILL.md + file `.py` liên quan; tái hiện lỗi bằng một phép thử trong `tests/` (thêm bẫy vào `make_fixture.py` nếu cần).
 2. Sửa `scripts/*.py`. Cập nhật SKILL.md.
