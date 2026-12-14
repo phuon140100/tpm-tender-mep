@@ -31,10 +31,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #b8dcc8; border-c
 .btn.big { padding: 8px 20px; font-weight: 600; }
 .btn:disabled { opacity: .5; cursor: default; }
 .hidden { display: none !important; }
-.status { margin: 8px 8px 0; padding: 7px 10px; border-radius: 6px; background: #eef4fb; color: var(--b); font-size: 12.5px; }
+.status { position: sticky; top: 0; z-index: 5; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin: 8px 8px 0; padding: 7px 10px; border-radius: 6px; background: #eef4fb; color: var(--b); font-size: 12.5px; }
 .status.ok { background: var(--g2); color: var(--g); }
 .status.bad { background: #fde8e7; color: var(--r); }
-.status .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; margin-right: 6px; vertical-align: -1px; }
+.status .spin, .btn .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s 0.8s linear infinite; margin-right: 6px; vertical-align: -1px; }
 @keyframes s { to { transform: rotate(360deg); } }
 .warn { margin-top: 8px; padding: 7px 9px; background: #fff6e5; border: 1px solid #f5d28c; color: #7a4a00; border-radius: 6px; font-size: 12px; }
 .err { margin-top: 8px; padding: 7px 9px; background: #fde8e7; border: 1px solid #f3b4ae; color: var(--r); border-radius: 6px; font-size: 12px; }

@@ -178,11 +178,20 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   if (!cfg) return status("Còn " + errors.length + " mục cần xử lý (xem khung đỏ ở bước 4).", "bad");
   if (warnings.length && !(await ask(warnings.join("\n\n") + "\n\nTiếp tục dựng khung?"))) return status("Đã hủy.", "");
   if (cfg.delete_sheets.length && !(await ask(`XÁC NHẬN XÓA ${cfg.delete_sheets.length} sheet trong FILE KẾT QUẢ:\n- ${cfg.delete_sheets.join("\n- ")}\n\n(File gốc không bị thay đổi.)`))) return status("Đã hủy.", "");
-  status("Đang dựng khung… (file lớn có thể mất vài phút, Excel vẫn dùng được)", "busy");
-  const t0 = Date.now();
-  const r = await py("build", { bytes: S.bytes.slice(), cfg });
-  S.result = { bytes: r.bytes, report: r.report, name: outputName(S.fileName, cfg), cfg };
-  renderResult((Date.now() - t0) / 1000);
+  status("Đang dựng khung… (file lớn có thể mất 30 giây – vài phút, Excel vẫn dùng được)", "busy");
+  $("k-result").classList.add("hidden");                       // ẩn kết quả lần trước để không nhầm
+  const btn = $("k-build"), label = btn.textContent, t0 = Date.now();
+  btn.disabled = true;                                         // chống bấm nhiều lần; nút hiện tiến trình ngay tại chỗ bấm
+  const tick = setInterval(() => { btn.innerHTML = `<span class="spin"></span>Đang dựng khung… ${Math.round((Date.now() - t0) / 1000)} giây`; }, 500);
+  try {
+    const r = await py("build", { bytes: S.bytes.slice(), cfg });
+    S.result = { bytes: r.bytes, report: r.report, name: outputName(S.fileName, cfg), cfg };
+    renderResult((Date.now() - t0) / 1000);
+  } finally {
+    clearInterval(tick);
+    btn.disabled = false;
+    btn.textContent = label;
+  }
 });
 
 function renderResult(sec) {
