@@ -135,5 +135,74 @@ def main(out):
     return out
 
 
+def form_en(ws, title_en, title_vi, items, total_label, sub_from):
+    """Form CĐT tiếng Anh (gặp ở BOQ thật 14.12.2026): tiêu đề hệ in ở A7/A8 (tên sheet không nói hệ), tiêu đề 2 hàng 10–11,
+    KL chia theo khu D:H (BOH/ML/SPA/HSK/INF) + I = tổng, RATE J:L (MATERIAL/LABOUR/TOTAL), AMOUNT M, BRANDNAME N, ORIGIN O,
+    GHI CHÚ P, ghi chú nhà thầu ở cột R, hàng 1–5 là công thức chép tiêu đề =Summary!$A$1, dòng tổng "TOTAL OF … (EXCL. VAT)"."""
+    for a in ("A1", "A2", "A4", "A5"):
+        ws[a] = f"=Summary!${a[0]}${a[1:]}"
+    ws["R4"], ws["R5"] = "Nhà thầu xin vui lòng lưu ý:", "1. Phải tách riêng khối lượng từng khu"
+    ws["A7"], ws["A8"] = title_en, title_vi
+    for c, v in zip("ABCDIJMNOP", ["ITEM", "DESCRIPTION", "UNIT", "QUANTITY", "QUANTITY", "RATE (VND)", "AMOUNT\n(VND)", "BRANDNAME", "ORIGIN", "GHI CHÚ"]):
+        ws[f"{c}10"] = v
+    ws.merge_cells("D10:H10")
+    ws.merge_cells("J10:L10")
+    for c, v in zip("DEFGHJKL", ["BOH", "ML", "SPA", "HSK", "INF", "MATERIAL", "LABOUR", "TOTAL"]):
+        ws[f"{c}11"] = v
+    r = 13
+    for it in items:
+        if it[0] == "H":
+            ws[f"A{r}"], ws[f"B{r}"] = it[1], it[2]
+        else:
+            _, desc, unit, zones = it
+            ws[f"A{r}"] = f'=IF(C{r}<>0,COUNTA(C$13:C{r}),"")'
+            ws[f"B{r}"], ws[f"C{r}"] = desc, unit
+            for c, q in zip("DEFGH", zones):
+                if q:
+                    ws[f"{c}{r}"] = q
+            ws[f"I{r}"] = f"=sum(D{r}:H{r})"
+            ws[f"L{r}"] = f"=J{r}+K{r}"
+            ws[f"M{r}"] = f"=I{r}*L{r}"
+        r += 2
+    ws[f"B{r}"] = total_label
+    ws[f"M{r}"] = f"=SUBTOTAL(9,M{sub_from}:M{r - 1})"     # bẫy: CĐT có thể bắt đầu vùng cộng sau dòng hạng mục đầu
+    ws.freeze_panes = "C12"
+    return r
+
+
+def main_en(out):
+    """BOQ giả lập form tiếng Anh – các bẫy gặp ở BOQ thật ngày 14.12.2026 (KHÔNG chứa dữ liệu dự án thật)."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    sm = wb.create_sheet("Summary")
+    pr = wb.create_sheet("Preamble")
+    tl = wb.create_sheet("03. Telecom")
+    pd = wb.create_sheet("04. P&D")
+    sm["A1"], sm["A2"], sm["A4"], sm["A5"] = "DU AN GIA LAP", "DỰ ÁN GIẢ LẬP", "MEP WORKS", "CÔNG TÁC CƠ ĐIỆN"
+    sm["A7"] = "FINAL SUMMARY / TỔNG HỢP"
+    for c, v in zip("ABCD", ["ITEM", "DESCRIPTION", "AMOUNT (VND)", "REMARKS"]):
+        sm[f"{c}9"] = v
+    sm["A11"], sm["B11"] = "1", "EXTRA LOW VOLTAGE SYSTEM"      # CĐT để trống số tiền (không có công thức)
+    sm["A13"], sm["B13"] = "2", "PLUMBING AND DRAINAGE SYSTEM"
+    for a in ("A1", "A2", "A4", "A5"):
+        pr[a] = f"=Summary!${a[0]}${a[1:]}"                     # bẫy: chỉ chép tiêu đề – KHÔNG phải sheet tổng hợp
+    pr["A7"], pr["A10"], pr["B10"] = "PRICING PREAMBLE", "Item", "Description"
+    pr["A19"], pr["B19"] = "1.0", "The following preambles shall apply to the whole of the works."
+    form_en(tl, "EXTRA LOW VOLTAGE SYSTEM", "HỆ THỐNG ĐIỆN NHẸ", [
+        ("H", "A", "Telecom system"),
+        ("I", "HDPE conduit D130/100", "m", [None, None, None, None, 1000]),
+        ("I", "HDPE conduit D65/50", "m", [None, None, None, None, 200]),
+        ("I", "Excavation and backfill", "m3", [None, None, None, None, 1200]),
+    ], "TOTAL OF EXTRA LOW VOLTAGE SYSTEM (EXCL. VAT)", sub_from=16)   # bỏ sót dòng 15 (hạng mục đầu)
+    form_en(pd, "PLUMBING AND DRAINAGE SYSTEM", "HỆ THỐNG CẤP THOÁT NƯỚC", [
+        ("H", "A", "COLD WATER SUPPLY"),
+        ("I", "Water treatment pump Q=21 m3/h", "set", [2, None, None, None, None]),
+        ("I", "Gate valve DN100", "No", [2, 1, 1, None, 2]),
+        ("I", "HDPE pipe PN10 DN110", "m", [120, 80, 40, 30, 15]),
+    ], "TOTAL OF PLUMBING & DRAINAGE SYSTEM (EXCL. VAT)", sub_from=13)
+    wb.save(out)
+    return out
+
+
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "fixture_boq.xlsx")

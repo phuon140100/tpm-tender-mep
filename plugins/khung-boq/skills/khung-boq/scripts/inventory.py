@@ -23,10 +23,10 @@ def norm(s):
 
 
 SYS_KW = [  # (regex trên tiêu đề sheet không dấu, mã hệ)
-    (r"thong tin lien lac|dien nhe|elv|\bict\b|an ninh|camera", "ELV"),
+    (r"thong tin lien lac|dien nhe|elv|\bict\b|an ninh|camera|telecom|vien thong|extra low voltage", "ELV"),
     (r"phong chay|chua chay|pccc|fire|bao chay", "F"),
-    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b", "P"),
-    (r"dieu hoa|thong gio|hvac|acmv|hut khoi", "MVAC"),
+    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b|\bp ?& ?d\b|drainage|water supply", "P"),
+    (r"dieu hoa|thong gio|hvac|acmv|hut khoi|air.?condition|ventilation", "MVAC"),
     (r"phan thiet bi|thang may|lift|elevator", "EQ"),
     (r"he thong dien|\bdien\b|electrical|chieu sang|trung the|ha the", "E"),
 ]
@@ -40,6 +40,24 @@ def sheet_title(ws):
         if isinstance(v, str) and re.search(r"bill|bieu|bang|hang muc|he thong", norm(v)):
             return v.strip()
     return ws.title
+
+
+def heading_text(ws, upto=12):
+    """Tiêu đề in trong sheet (hàng 1..upto, cột A–C, chữ thường – bỏ công thức chép tiêu đề =Summary!$A$1).
+    Dùng khi tên sheet không nói hệ (VD sheet "03. Telecom" có A8 = "HỆ THỐNG ĐIỆN NHẸ") – chốt 14.12.2026."""
+    out = []
+    for r in range(1, min(ws.max_row, upto) + 1):
+        for c in range(1, 4):
+            v = ws.cell(r, c).value
+            if isinstance(v, str) and v.strip() and not v.startswith("=") and len(v) <= 80:
+                out.append(norm(v))
+    return " | ".join(out)
+
+
+def has_sheet_links(ws, min_row=7):
+    """Có công thức tham chiếu sheet khác ở phần thân (bỏ hàng 1–6: tiêu đề chép từ sheet khác)."""
+    return any(isinstance(c.value, str) and c.value.startswith("=") and "!" in c.value
+               for row in ws.iter_rows(min_row=min_row, max_row=min(ws.max_row, 200)) for c in row)
 
 
 def detect_layout_strict(ws):
@@ -94,6 +112,8 @@ _UNITS = {"m", "m2", "m3", "md", "cai", "bo", "kg", "tan", "cay", "may", "chiec"
 def _field_of(v):
     """Ô tiêu đề -> tên trường (khớp nguyên từ hoặc cụm từ, tránh khớp nhầm chuỗi con ngắn)."""
     words = v.split()
+    if v in ("item", "item no", "item no.") or v.startswith("item stt"):   # form tiếng Anh: cột ITEM = STT
+        return "stt"
     for f, keys in _KW:
         for k in keys:
             if (" " in k and k in v) or (" " not in k and (v == k or k in words or (len(k) > 3 and v.startswith(k)))):
@@ -105,24 +125,32 @@ def detect_layout_loose(ws):
     """Chấp nhận mọi bố cục: chấm điểm từng hàng tiêu đề (VN/EN, 1–2 hàng), thiếu cột Mô tả/ĐVT thì suy từ nội dung."""
     best = None
     for r in range(1, min(ws.max_row, 40) + 1):
-        cols, hit = {}, 0
+        cols, hit, qtys = {}, 0, []
         for c in ws[r]:
             if c.value is None: continue
             f = _field_of(norm(c.value))
+            if f == "qty": qtys.append(c.column)
             if f and f not in cols:
                 cols[f] = L(c.column); hit += 1
+        if len(qtys) > 1:
+            # KL chia theo khu (D:H = BOH/ML/SPA…, I = TỔNG): lấy cột KL ngoài cùng bên phải, trước cột đơn giá/thành tiền
+            lim = min([CI(cols[k]) for k in ("mat", "amt") if k in cols] or [10 ** 6])
+            q = [x for x in qtys if x < lim] or qtys
+            cols["qty"] = L(max(q))
+            cols["_qty_parts"] = [L(x) for x in range(min(q), max(q))]
         if hit >= 2 and ("unit" in cols or "desc" in cols or "qty" in cols):
             if best is None or hit > best[0]: best = (hit, r, cols)
     r0, cols = (best[1], best[2]) if best else (0, {})
     # hàng phụ ngay dưới (VT/NC/Tổng)
+    sub = False
     if best:
         for c in ws[r0 + 1]:
             v = norm(c.value) if c.value is not None else ""
-            if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column)
-            elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column)
-            elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column)
+            if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
+            elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column); sub = True
+            elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
     # suy từ nội dung nếu thiếu
-    start = r0 + 1
+    start = r0 + (2 if sub else 1)          # hàng tiêu đề phụ (MATERIAL/LABOUR/TOTAL) không phải dòng dữ liệu
     if "unit" not in cols or "desc" not in cols:
         cnt, ln = {}, {}
         for row in ws.iter_rows(min_row=start, max_row=min(ws.max_row, start + 600)):
@@ -167,16 +195,27 @@ def main(path, out=None):
         t = sheet_title(ws)
         nt = norm(t)
         hdr, first, cols = detect_layout(ws)
+        qty_parts = cols.pop("_qty_parts", None)
         has_unit = bool(cols.get("unit"))
         kind, sysc, reason = "KHAC", None, ""
         if not has_unit:
-            kind = "TONG_HOP" if any(isinstance(c.value, str) and "!" in c.value
-                                     for row in ws.iter_rows(max_row=60) for c in row) else "KHAC"
+            # Tổng hợp = có công thức trỏ sheet khác ở phần thân (không tính hàng 1–6 chép tiêu đề =Summary!$A$1),
+            # hoặc tên/tiêu đề là SUMMARY / TỔNG HỢP (sheet tổng hợp CĐT để trống số) – chốt 14.12.2026
+            named = re.search(r"\bsummary\b|tong hop", norm(ws.title) + " " + nt) and not re.search(r"preamble|huong dan|cover|bia", norm(ws.title))
+            kind = "TONG_HOP" if (has_sheet_links(ws) or named) else "KHAC"
         else:
             for rx, code in SYS_KW:
                 if re.search(rx, nt):
                     sysc = code
                     break
+            if not sysc and not re.search(NON_MEP, nt):
+                # tên sheet không nói hệ (VD "03. Telecom", "04. P&D") -> đọc tiêu đề in trong sheet
+                ht = heading_text(ws, (hdr or 12) - 1)
+                if not re.search(NON_MEP, ht):
+                    for rx, code in SYS_KW:
+                        if re.search(rx, ht):
+                            sysc = code
+                            break
             if re.search(NON_MEP, nt) and not sysc:
                 kind = "KHONG_MEP"
                 # có mục MEP lẫn bên trong?
@@ -192,7 +231,8 @@ def main(path, out=None):
             elif sysc:
                 kind = "MEP"
         res.append({"sheet": ws.title, "title": t, "kind": kind, "system": sysc,
-                    "reason": reason, "header_row": hdr, "first_data_row": first, "cols": cols, "rows": ws.max_row})
+                    "reason": reason, "header_row": hdr, "first_data_row": first, "cols": cols, "rows": ws.max_row,
+                    "qty_parts": qty_parts})
     w = max(len(x["sheet"]) for x in res)
     for x in res:
         print(f"{x['sheet']:<{w}} | {x['kind']:<9} | {x['system'] or '':<4} | hdr={x['header_row']} first={x['first_data_row']} | {x['title'][:55]}" + (f"  <= có mục MEP: {x['reason']}" if x["reason"] else ""))

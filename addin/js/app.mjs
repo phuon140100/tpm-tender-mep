@@ -93,7 +93,10 @@ async function loadBoq(bytes, name) {
   S.roles = defaultRoles(S.scan);
   renderFactors();
   renderSheets();
-  if (!$("k-project").value) $("k-project").value = name.replace(/\.xls[xm]?$/i, "").slice(0, 60);
+  // Mỗi file là một lần hỏi mới: tên dự án theo file vừa nạp, câu "có tạo sheet RATE" BỎ CHỌN để buộc trả lời lại
+  // (lỗi 14.12.2026: đổi file trong cùng pane vẫn giữ tên dự án + câu RATE của file trước)
+  $("k-project").value = name.replace(/\.xls[xm]?$/i, "").slice(0, 60);
+  document.querySelectorAll('input[name="k-rate"]').forEach((r) => { r.checked = false; });
   ["k-step2", "k-step3", "k-step4"].forEach((id) => $(id).classList.remove("hidden"));
   const n = S.scan.sheets.length, mep = S.scan.sheets.filter((s) => s.kind === "MEP").length;
   status(`Đã quét ${n} sheet: ${mep} sheet MEP. Kiểm tra bước 2–4 rồi bấm "Dựng khung".`, "ok");

@@ -518,9 +518,39 @@ def fit_page_width(ws):
 def find_total_row(ws, lay):
     for r in range(ws.max_row, 9, -1):
         v = ws[f"{lay.desc}{r}"].value
-        if isinstance(v, str) and "TỔNG CỘNG" in v.upper():
+        if isinstance(v, str) and is_total_label(v):
             return r
     return None
+
+
+def fix_total_wec(ws, lay, first, tot):
+    """Dòng TỔNG CỘNG: Thành tiền WEC = SUBTOTAL(9, toàn bộ vùng từ dòng dữ liệu đầu tới trước dòng tổng) – không chép
+    vùng cộng lỗi của CĐT. Nếu SUBTOTAL/SUM của CĐT bỏ sót dòng hạng mục: cảnh báo (ô CĐT giữ nguyên) – chốt 14.12.2026."""
+    if not tot:
+        return
+    ws[f"{lay.amtw}{tot}"] = f"=SUBTOTAL(9,{lay.amtw}{first}:{lay.amtw}{tot - 1})"
+    style_like(ws[f"{lay.amtw}{tot}"], ws[f"{lay.amt}{tot}"])
+    ws[f"{lay.amtw}{tot}"].font = to_blue(ws[f"{lay.amtw}{tot}"].font)
+    av = ws[f"{lay.amt}{tot}"].value
+    mo = re.match(rf"^=\s*(?:SUBTOTAL\(\s*9\s*,|SUM\()\s*\$?{lay.amt}\$?(\d+)\s*:\s*\$?{lay.amt}\$?(\d+)\s*\)\s*$", str(av or ""), re.I)
+    if not mo:
+        return
+    a, b = int(mo.group(1)), int(mo.group(2))
+    miss = [r for r in range(first, tot) if not (a <= r <= b) and is_item_row(ws, r, first, lay)]
+    if miss:
+        show = ", ".join(str(r) for r in miss[:8]) + (f"… (+{len(miss) - 8})" if len(miss) > 8 else "")
+        LOG["warn"].append(f"{ws.title}!{lay.amt}{tot}: tổng CĐT {av} BỎ SÓT {len(miss)} dòng hạng mục ({show}) – "
+                           f"cột Thành tiền WEC đã cộng đủ; báo CĐT/kiểm tra lại")
+
+
+TOTAL_EN = re.compile(r"^\s*(GRAND\s+)?TOTAL\s+(OF|FOR|CARRIED|TO)\b|\bTOTAL\b.*\(\s*EXCL")
+
+
+def is_total_label(v):
+    """Dòng TỔNG CỘNG của sheet: "TỔNG CỘNG…" hoặc form tiếng Anh "TOTAL OF … SYSTEM (EXCL. VAT)",
+    "GRAND TOTAL…", "TOTAL CARRIED TO SUMMARY" (chốt 14.12.2026). Không nhận "SUBTOTAL"/"Total rate"."""
+    up = v.upper()
+    return "TỔNG CỘNG" in up or bool(TOTAL_EN.search(up))
 
 
 # ============================================================ INDEX
@@ -942,6 +972,7 @@ def main(cfg_path):
         place_stray(ws, lay, stray, lay_cfg["header_row"])
         set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay)
+        fix_total_wec(ws, lay, lay_cfg["first_data_row"], totrow[s])
         border_all(ws, lay, cfg, totrow[s])
         if not totrow[s]:
             LOG["warn"].append(f"{s}: không tìm thấy dòng TỔNG CỘNG")

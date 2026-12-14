@@ -22,6 +22,12 @@ Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Co
 5. **Repo có thể công khai:** KHÔNG commit file dự án thật (BOQ CĐT, báo giá NCC, hồ sơ thầu), thông tin cá nhân, mật khẩu/khóa. Dữ liệu thử dùng `tests/make_fixture.py` (BOQ giả lập) – thêm bẫy mới vào đó khi gặp lỗi ở file thật.
 6. Phiên bản Pyodide phải giống nhau ở `addin/js/pyrt.mjs` (`PYODIDE_VERSION`) và `tests/package.json`. openpyxl được đóng gói sẵn ở `addin/vendor/` (đổi bản thì đổi cả danh sách `WHEELS` trong `pyrt.mjs`).
 
+## Thử trên file BOQ thật (KHÔNG commit file thật – để ngoài repo)
+- `node tests/build-real.mjs <BOQ.xlsx> <ra.xlsx> yes|no` – quét + dựng khung bằng đúng runtime/cfg mặc định của add-in, in báo cáo, cảnh báo và lỗi công thức sau khi LibreOffice tính lại.
+- `node tests/pyrun.mjs <BOQ.xlsx> <script.py>` – chạy script Python soi file (file nằm ở `/work/in.xlsx`).
+- Mở file kết quả bằng **Excel thật** một lần: LibreOffice bỏ qua một số lỗi XML mà Excel coi là "file hỏng" (VD sheetView – lỗi 14.12.2026).
+- Lỗi gặp ở file thật → thêm bẫy GIẢ LẬP vào `make_fixture.py` (không chép số liệu/tên dự án thật).
+
 ## Quy trình sửa (copy làm checklist)
 1. Đọc SKILL.md + file `.py` liên quan; tái hiện lỗi bằng một phép thử trong `tests/` (thêm bẫy vào `make_fixture.py` nếu cần).
 2. Sửa `scripts/*.py`. Cập nhật SKILL.md.

@@ -223,6 +223,42 @@ def apply_plan(path_f, path_v, out):
     wf.save(out)
 
 
+def check_scan_en(scan):
+    """Form tiếng Anh (bẫy từ BOQ thật 14.12.2026)."""
+    S = {s["sheet"]: s for s in scan["sheets"]}
+    assert S["Summary"]["kind"] == "TONG_HOP", ("Summary phải là sheet tổng hợp", S["Summary"]["kind"])
+    assert S["Preamble"]["kind"] == "KHAC", ("Preamble chỉ chép tiêu đề =Summary!… – không phải tổng hợp", S["Preamble"]["kind"])
+    assert (S["03. Telecom"]["kind"], S["03. Telecom"]["system"]) == ("MEP", "ELV"), S["03. Telecom"]
+    assert (S["04. P&D"]["kind"], S["04. P&D"]["system"]) == ("MEP", "P"), S["04. P&D"]
+    for n in ("03. Telecom", "04. P&D"):
+        c = S[n]["cols"]
+        assert c["qty"] == "I", (n, "KL phải là cột TỔNG (I), không phải khu đầu tiên D", c)
+        assert (c["mat"], c["lab"], c["tot"], c["amt"], c["note"], c.get("stt")) == ("J", "K", "L", "M", "P", "A"), (n, c)
+        assert S[n]["first_data_row"] == 12, (n, "dòng dữ liệu đầu phải bỏ qua hàng tiêu đề phụ MATERIAL/LABOUR", S[n]["first_data_row"])
+        assert S[n]["qty_parts"] == ["D", "E", "F", "G", "H"], S[n]["qty_parts"]
+        assert S[n]["frameable"], n
+    return "scan form tiếng Anh OK (Summary/Preamble, Telecom=ELV, P&D=P, KL=cột tổng I, bỏ hàng tiêu đề phụ)"
+
+
+def check_frame_en(path, warns):
+    wb = openpyxl.load_workbook(path)
+    ws = wb["03. Telecom"]
+    # sau chèn KL WEC (J) + Thành tiền WEC (O): RATE K:M, AMOUNT N
+    h = lambda a: " ".join(str(ws[a].value or "").split())
+    assert h("J10") == "KHỐI LƯỢNG WEC" and h("O10") == "THÀNH TIỀN WEC", (ws["J10"].value, ws["O10"].value)
+    assert ws["I15"].value == "=sum(D15:H15)", ("KL tổng theo khu giữ nguyên", ws["I15"].value)
+    assert ws["K15"].value.startswith("=ROUND(") and ws["L15"].value.startswith("=ROUND("), (ws["K15"].value, ws["L15"].value)
+    assert ws["O21"].value == "=SUBTOTAL(9,O12:O20)", ("TỔNG WEC phải cộng đủ vùng", ws["O21"].value)
+    assert ws["N21"].value == "=SUBTOTAL(9,N16:N20)", ("ô tổng CĐT giữ nguyên", ws["N21"].value)
+    assert any("BỎ SÓT 1 dòng" in w and "03. Telecom" in w for w in warns), ("phải cảnh báo tổng CĐT bỏ sót dòng 15", warns)
+    assert not any("04. P&D" in w and "BỎ SÓT" in w for w in warns), warns
+    assert not any("không tìm thấy dòng TỔNG CỘNG" in w for w in warns), ("phải nhận 'TOTAL OF … (EXCL. VAT)'", warns)
+    for w_ in wb.worksheets:
+        panes = [s.pane for s in w_.sheet_view.selection]
+        assert len(panes) == len(set(panes)), (w_.title, panes)
+    return "khung form tiếng Anh OK (KL WEC sau cột tổng, ROUND G/H, tổng WEC đủ vùng, cảnh báo CĐT bỏ sót dòng)"
+
+
 def check_after_choose(path_v):
     wb = openpyxl.load_workbook(path_v, data_only=True)
     ws = wb["BILL 4.3"]

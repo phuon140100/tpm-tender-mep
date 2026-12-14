@@ -109,6 +109,33 @@ async function main() {
       }
     } catch (e) { bad("tính lại / giá " + tag, e); }
   }
+
+  console.log("\n[4] Form CĐT tiếng Anh (KL chia khu, tiêu đề 2 hàng, TOTAL OF … EXCL. VAT)");
+  try {
+    await call(`make_fixture.main_en("/work/fixture_en.xlsx")`);
+    const fx = py.FS.readFile("/work/fixture_en.xlsx");
+    await writeFile(path.join(OUT, "fixture_en.xlsx"), fx);
+    const scanEn = await scanWorkbook(py, fx);
+    py.globals.set("SCAN_EN", JSON.stringify(scanEn));
+    ok(await call(`import json; checks.check_scan_en(json.loads(SCAN_EN))`));
+    const { cfg, errors } = makeCfg(scanEn, { project_name: "THỬ EN", revision_label: "R1", rate_sheet: true, roles: defaultRoles(scanEn), factors: {} });
+    if (!cfg) throw new Error("makeCfg: " + errors.join("; "));
+    py.FS.writeFile("/work/input.xlsx", fx);
+    const built = await buildFrame(py, cfg);
+    const f = path.join(OUT, "khung_EN.xlsx");
+    await writeFile(f, built.bytes);
+    await toPy(f, "/work/k_EN.xlsx");
+    py.globals.set("WARN_EN", JSON.stringify(built.report.log.warn || []));
+    ok(await call(`import json; checks.check_frame_en("/work/k_EN.xlsx", json.loads(WARN_EN))`));
+    if (SOFFICE) {
+      const rc = recalc(f);
+      await toPy(rc, "/work/k_EN_v.xlsx");
+      const errs = JSON.parse(await call(`import json; json.dumps(checks.errors_in("/work/k_EN_v.xlsx"))`));
+      if (errs.length) throw new Error("Lỗi công thức: " + errs.slice(0, 10).join(", "));
+      ok("form tiếng Anh: tính lại không lỗi công thức");
+    }
+  } catch (e) { bad("form tiếng Anh", e); }
+
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
   process.exit(failed ? 1 : 0);
 }
