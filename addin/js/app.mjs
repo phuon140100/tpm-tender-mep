@@ -190,6 +190,13 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   if (!cfg) return status("Còn " + errors.length + " mục cần xử lý (xem khung đỏ ở bước 4).", "bad");
   if (warnings.length && !(await ask(warnings.join("\n\n") + "\n\nTiếp tục dựng khung?"))) return status("Đã hủy.", "");
   if (cfg.delete_sheets.length && !(await ask(`XÁC NHẬN XÓA ${cfg.delete_sheets.length} sheet trong FILE KẾT QUẢ:\n- ${cfg.delete_sheets.join("\n- ")}\n\n(File gốc không bị thay đổi.)`))) return status("Đã hủy.", "");
+  const inplace = S.inExcel && S.fromOpen;
+  if (inplace) {
+    if (!Office.context.requirements.isSetSupported("ExcelApi", "1.13"))
+      throw new Error("Excel này chưa hỗ trợ ghi thẳng vào file (cần ExcelApi 1.13). Dùng \"Chọn file BOQ…\" để có file kết quả mới.");
+    if (!(await ask("DỰNG KHUNG VÀ GHI THẲNG VÀO FILE ĐANG MỞ\n\nAdd-in dựng khung từ bản đã LƯU gần nhất rồi thay các sheet trong file đang mở bằng bản có khung (thay đổi chưa lưu sẽ mất – nếu có, bấm Hủy, Ctrl+S rồi chạy lại).\n\n" +
+        "File trên ổ đĩa chỉ đổi khi bạn bấm Lưu. Không ưng: đóng file, chọn KHÔNG LƯU.", "Dựng & ghi vào file", "Hủy"))) return status("Đã hủy.", "");
+  }
   status("Đang dựng khung… (file lớn có thể mất 30 giây – vài phút, Excel vẫn dùng được)", "busy");
   $("k-result").classList.add("hidden");                       // ẩn kết quả lần trước để không nhầm
   const btn = $("k-build"), label = btn.textContent, t0 = Date.now();
@@ -198,7 +205,13 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   try {
     const r = await py("build", { bytes: S.bytes.slice(), cfg });
     S.result = { bytes: r.bytes, report: r.report, name: outputName(S.fileName, cfg), cfg };
-    renderResult((Date.now() - t0) / 1000);
+    if (inplace) {
+      clearInterval(tick);
+      btn.innerHTML = '<span class="spin"></span>Đang ghi khung vào file…';
+      status("Đang ghi khung vào file đang mở…", "busy");
+      await writeInPlace();
+    }
+    renderResult((Date.now() - t0) / 1000, inplace);
   } finally {
     clearInterval(tick);
     btn.disabled = false;
@@ -206,7 +219,7 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   }
 });
 
-function renderResult(sec) {
+function renderResult(sec, wrote = false) {
   const { report: rp, cfg } = S.result, t = rp.total || {}, L = rp.log || {};
   const pct = t.items ? Math.round(100 * (t.coded || 0) / t.items) : 0;
   const list = (title, arr, max = 30) => arr && arr.length ? `<details><summary>${esc(title)} (${arr.length})</summary><div class="log">${arr.slice(0, max).map(esc).join("\n")}${arr.length > max ? `\n… và ${arr.length - max} dòng nữa (xem file _log)` : ""}</div></details>` : "";
@@ -217,22 +230,21 @@ function renderResult(sec) {
       <div><b>${cfg.rate_sheet ? "Có" : "Không"}</b><span>sheet RATE</span></div></div>
     <div class="muted">Vùng làm việc từ cột <b>${esc(rp.workspace_start)}</b> · ${sec.toFixed(0)} giây · file: <b>${esc(S.result.name)}</b></div>
     ${t.nocode ? `<div class="warn">${t.nocode} dòng CHƯA gán mã (tô hồng) – sẽ báo #N/A cho tới khi gán mã ${cfg.rate_sheet ? "ở RATE cột F" : "ở cột Code1_Sys"}.</div>` : ""}
-    ${list("Dòng chưa gán mã", L.nocode)}${list("Cảnh báo", L.warn)}${list("Ghi chú CĐT ngoài form đã gỡ (lưu tại đây)", L.cdt_notes)}
+    ${list("Dòng chưa gán mã", L.nocode)}${list("Cảnh báo", L.warn)}${list("Ghi chú CĐT ngoài form (giữ tại chỗ hoặc dời ra sau vùng làm việc)", L.cdt_notes)}
     ${list("Tham chiếu tới sheet đã xóa (để trống)", L.deleted_ref)}${list("Mã mới chưa có trong thư viện", L.newcode)}`;
   $("k-log").textContent = (L.info || []).join("\n");
   $("k-result").classList.remove("hidden");
   $("k-result").scrollIntoView({ behavior: "smooth" });
-  const inplace = S.inExcel && S.fromOpen;
-  $("k-inplace").classList.toggle("hidden", !inplace);
-  status("✔ DỰNG KHUNG XONG – chọn cách lấy kết quả ở mục Kết quả bên dưới.", "ok");
-  // Hộp thông báo giữa pane: không thể bỏ sót việc đã chạy xong
-  const msg = `✔ DỰNG KHUNG XONG (${sec.toFixed(0)} giây)\n\n${Object.keys(rp.sheets || {}).length} sheet MEP · ${t.items || 0} dòng hạng mục · ${pct}% đã gán mã` +
-    (t.nocode ? `\n${t.nocode} dòng chưa gán mã (tô hồng).` : "") + "\n\nLấy kết quả bằng cách nào?";
-  setTimeout(async () => {
-    if (!S.inExcel) return;
-    const go = await ask(msg, inplace ? "Ghi vào file đang mở" : "Mở thành file mới", inplace ? "Mở thành file mới" : "Để sau");
-    if (go) return inplace ? $("k-inplace").click() : $("k-open").click();
-    if (inplace) $("k-open").click();
+  $("k-inplace").classList.add("hidden");
+  const head = `${Object.keys(rp.sheets || {}).length} sheet MEP · ${t.items || 0} dòng hạng mục · ${pct}% đã gán mã` + (t.nocode ? `\n${t.nocode} dòng chưa gán mã (tô hồng).` : "");
+  if (wrote) {
+    status("✔ ĐÃ GHI KHUNG VÀO FILE ĐANG MỞ – kiểm tra rồi bấm Lưu (Ctrl+S).", "ok");
+    if (S.inExcel) setTimeout(() => ask(`✔ ĐÃ GHI KHUNG VÀO FILE ĐANG MỞ (${sec.toFixed(0)} giây)\n\n${head}\n\nKiểm tra trong file rồi bấm Lưu (Ctrl+S). Không ưng: đóng file, chọn KHÔNG LƯU.`, "OK", ""), 50);
+    return;
+  }
+  status("✔ Dựng khung xong (chưa nằm trong file nào) – bấm \"Mở thành file mới\" hoặc \"Tải file về\".", "ok");
+  if (S.inExcel) setTimeout(async () => {
+    if (await ask(`✔ DỰNG KHUNG XONG (${sec.toFixed(0)} giây)\n\n${head}\n\nKhung CHƯA nằm trong file nào. Mở kết quả thành file mới trong Excel?`, "Mở thành file mới", "Để sau")) $("k-open").click();
   }, 50);
 }
 
@@ -244,38 +256,57 @@ $("k-open").onclick = () => guard("Đang mở file kết quả…", async () => 
 
 // Ghi khung THẲNG vào file đang mở (như add-in cũ): thay toàn bộ sheet của workbook bằng sheet đã dựng khung.
 // Chỉ khi khung được dựng từ "Dùng file đang mở". File trên ổ đĩa chỉ đổi khi người dùng bấm Lưu.
-$("k-inplace").onclick = () => guard("Đang ghi khung vào file đang mở…", async () => {
-  if (!S.inExcel || !S.fromOpen) throw new Error("Chỉ ghi vào file đang mở khi khung được dựng từ \"Dùng file đang mở\"");
-  if (!Office.context.requirements.isSetSupported("ExcelApi", "1.13"))
-    throw new Error("Excel này chưa hỗ trợ ghi trực tiếp (cần ExcelApi 1.13) – dùng \"Mở file kết quả trong Excel\"");
-  if (!(await ask("GHI KHUNG VÀO FILE ĐANG MỞ\n\nToàn bộ sheet của file đang mở sẽ được thay bằng bản đã dựng khung (dựng từ bản đã LƯU gần nhất – thay đổi chưa lưu sẽ mất).\n\n" +
-      "File trên ổ đĩa CHƯA đổi cho tới khi bạn bấm Lưu. Không ưng: đóng file và chọn KHÔNG LƯU.", "Ghi vào file", "Hủy"))) return status("Đã hủy.", "");
+async function writeInPlace() {
   const data = b64(S.result.bytes), names = (S.result.report && S.result.report.names) || [];
+  const want = Object.keys(S.result.report.sheets || {});           // sheet MEP phải có khung sau khi ghi
   await Excel.run(async (ctx) => {
     const wb = ctx.workbook, wss = wb.worksheets;
     wss.load("items/name,items/visibility");
     wb.names.load("items/name");
     await ctx.sync();
-    const tmp = wss.add("__TPM_TAM__");
-    tmp.activate();
+    const old = wss.items.map((w, i) => ({ w, name: w.name, vis: w.visibility, tmp: "~TPMOLD" + i }));
+    // 1) đổi tên sheet cũ (không xóa) để tên mới không trùng
+    old.forEach((o) => { o.w.name = o.tmp; });
     await ctx.sync();
-    wss.items.forEach((w) => { if (w.visibility !== "Visible") w.visibility = "Visible"; });
+    try {
+      wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end });
+      await ctx.sync();
+      // 2) kiểm tra: sheet MEP có tiêu đề vùng làm việc "UNIT RATE SELECTED"
+      wss.load("items/name"); await ctx.sync();
+      const have = new Set(wss.items.map((w) => w.name));
+      const miss = want.filter((n) => !have.has(n));
+      if (miss.length) throw new Error("Chèn sheet thiếu: " + miss.join(", "));
+      const probe = wss.getItem(want[0]).getUsedRange(); probe.load("values"); await ctx.sync();
+      if (!probe.values.some((row) => row.some((v) => String(v).includes("UNIT RATE SELECTED"))))
+        throw new Error("Sheet " + want[0] + " sau khi chèn không có vùng làm việc");
+    } catch (e) {
+      // khôi phục: xóa phần đã chèn, trả tên sheet cũ
+      try {
+        wss.load("items/name"); await ctx.sync();
+        wss.items.filter((w) => !w.name.startsWith("~TPMOLD")).forEach((w) => w.delete());
+        await ctx.sync();
+        old.forEach((o) => { o.w.name = o.name; }); await ctx.sync();
+      } catch (e2) { console.error("khôi phục", e2); }
+      throw new Error("Ghi vào file KHÔNG thành công, file đang mở giữ nguyên. Chi tiết: " + (e.message || e) + ". Dùng \"Mở thành file mới\".");
+    }
+    // 3) xóa sheet cũ + name cũ, thêm name mới, tính lại
+    wss.getFirst().activate();
     await ctx.sync();
-    wss.items.forEach((w) => w.delete());
+    old.forEach((o) => { if (o.vis !== "Visible") o.w.visibility = "Visible"; });
+    await ctx.sync();
+    old.forEach((o) => o.w.delete());
     wb.names.items.forEach((n) => n.delete());
     await ctx.sync();
-    wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end });
-    await ctx.sync();
     for (const [n, ref] of names) { try { wb.names.add(n, "=" + ref); await ctx.sync(); } catch (e) { console.warn("name", n, e); } }
-    tmp.delete();
-    const first = wss.getFirst();
-    first.activate();
-    await ctx.sync();
-    // name (W_rate, NTP…) thêm SAU khi chèn sheet -> tính lại toàn bộ để công thức nhận name, hết #NAME?
-    ctx.workbook.application.calculate(Excel.CalculationType.fullRebuild);
+    wb.application.calculate(Excel.CalculationType.fullRebuild);
     await ctx.sync();
   });
-  status("✔ Đã ghi khung vào file đang mở. Kiểm tra rồi bấm Lưu (Ctrl+S). Không ưng: đóng file, chọn Không lưu.", "ok");
+}
+// Nút dự phòng (khung đã dựng nhưng chưa ghi): ghi vào file đang mở
+$("k-inplace").onclick = () => guard("Đang ghi khung vào file đang mở…", async () => {
+  if (!S.inExcel || !S.fromOpen) throw new Error("Chỉ ghi vào file đang mở khi khung được dựng từ \"Dùng file đang mở\"");
+  await writeInPlace();
+  status("✔ ĐÃ GHI KHUNG VÀO FILE ĐANG MỞ – kiểm tra rồi bấm Lưu (Ctrl+S).", "ok");
 });
 $("k-download").onclick = () => {
   const blob = new Blob([S.result.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
