@@ -448,38 +448,12 @@ def check_autocode_ver01():
         ("P", "Hệ thống tưới", ["HỆ THỐNG CẤP THOÁT NƯỚC CẢNH QUAN"], "", "IRRIGATION"),
         ("P", "Chi phí cung cấp, lắp đặt và hoàn thiện toàn bộ hệ thống hồ bơi, bao gồm phụ kiện cần thiết", [], "", "SWIMMING"),
     ]
-    # (15.12.2026 – đối chiếu khung đã nộp alias TGI) – chạy cả ở dạng chữ có dấu TÁCH RỜI (NFD) như file xuất Google Sheets
-    tgi = [
-        ("E", "3C-70mm2 Cu/XLPE/PVC/DSTA/PVC-24KV (từ MVSG.A đến MVSG.C)", ["ĐƯỜNG DÂY TRUNG THẾ 24kV", "HỆ THỐNG TRUNG THẾ"], "HỆ THỐNG TRUNG THẾ", "MVCAB"),
-        ("E", "Đào và tái lắp đường đất", ["ĐƯỜNG DÂY TRUNG THẾ 24kV"], "HỆ THỐNG TRUNG THẾ", "DDE"),
-        ("E", "Chi phí giấy phép", ["CHI PHÍ KHÁC", "ĐƯỜNG DÂY TRUNG THẾ 24kV"], "HỆ THỐNG TRUNG THẾ", "MVFEE"),
-        ("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
-        ("E", "SEAF.B.2", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
-        ("E", "FCC.L1", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "PHẦN TRƯỜNG HỌC", "Hệ thống tiếp địa an toàn điện nhẹ"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
-        ("E", "Chuyển hướng Elbow 2000A", ["AL-2000A 3P+N+E - Từ MBA đến MSB", "HỆ THỐNG THANH DẪN (BUSWAY)"], "", "BUSWAY"),
-        ("E", "Thanh nối linh động Flexible link 2000A", ["AL-2000A 3P+N+E", "HỆ THỐNG THANH DẪN (BUSWAY)"], "", "BUSWAY"),
-        ("E", "GI D20", ["Ống luồn cáp", "Cấp Nguồn Thiết Bị"], "", "ESTK"),
-        ("E", "Thanh nối đất các tủ rack ELV", ["Hệ thống tiếp địa an toàn điện nhẹ"], "", "EAR"),
-        ("E", "Bồn dầu DO 1000L cho máy phát", ["HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "", "GEN"),   # dầu DO vẫn là GEN
-        ("ELV", "Wifi Controller", ["HỆ THỐNG ĐIỆN THOẠI, MẠNG DỮ LIỆU"], "", "TEL"),
-        ("ELV", "Ống Nhựa Cứng PVC D20", ["HỆ THỐNG LOA THÔNG BÁO"], "", "ELVCONDPVC"),
-        ("F", "Đầu dò nhiệt gia tăng - loại cổ điển", ["Thiết bị báo cháy"], "Thiết bị báo cháy", "FA"),
-        ("F", "Đầu Dò Khói Lắp Dưới Trần - Loại Địa Chỉ", ["Thiết bị báo cháy"], "Thiết bị báo cháy", "FA"),
-        ("F", "Ống ghen cứng chống cháy luồn dây D20", ["Ống ghen, dây tín hiệu", "Thiết bị báo cháy"], "", "FCONDPVC"),
-        ("P", "Bệ quán tính", ["Bơm tăng áp", "Phòng bơm tầng hầm"], "", "PCIV"),
-        ("P", "Bồn INOX 3m3", ["Cụm Bồn INOX 3m3", "Mặt bằng chung"], "", "TANK"),
-        ("P", "Thử áp hệ thống", ["CHI PHÍ KHÁC", "Ống uPVC PN9"], "", "TCP"),
-        ("MVAC", "Ø6.4/Ø12.7 kèm cách nhiệt", ["Ống đồng", "Ống đồng và ống nước ngưng"], "", "COPP"),
-        ("MVAC", "Ống uPVC DN27 thoát nước ngưng, kèm cách nhiệt", ["Ống nước ngưng", "Ống đồng"], "", "CONP"),
-        ("MVAC", "Thử kín ống đồng", ["Vật tư khác", "Phần điều khiển"], "", "TCM"),
-        ("MVAC", "Nối mềm cho quạt (Loại chống cháy )", ["Quạt thông gió, hút khói, tạo áp"], "", "FDUCT"),
-        ("MVAC", "1800x500", ["Van chặn lửa có động cơ (MFD) EI90", "Van gió một chiều (NRD)"], "", "MFD"),
-        ("MVAC", "1800x500", ["Cửa gió (Louver)", "Cửa gió thải (EAL)+ISC"], "", "LOUVER"),
-        ("MVAC", "Ống gió dày 0.75mm", ["Loại chống cháy EI60", "Ống gió thải (EAD)"], "", "DUCTEI"),
-        ("MVAC", "Ống gió dày 0.75mm", ["Loại thường, không chống cháy", "Loại chống cháy EI30"], "", "DUCT"),
-    ]
+    # (15.12.2026) chữ có dấu TÁCH RỜI (NFD – file xuất Google Sheets) phải cho CÙNG mã như chữ dựng sẵn (NFC): mọi trường
+    # hợp ở trên chạy lại ở dạng NFD; thêm tủ điện chỉ nhận ra nhờ tiêu đề "TỦ ĐIỆN" (trước đây ra GEN/EAR theo tiêu đề cũ)
+    cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
+              ("E", "FCC.L1", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "PHẦN TRƯỜNG HỌC", "Hệ thống tiếp địa an toàn điện nhẹ"], "", "DB")]
     nfd = lambda x: unicodedata.normalize("NFD", x)
-    cases += tgi + [(s, nfd(d), [nfd(c) for c in ctx], nfd(sec), want) for s, d, ctx, sec, want in tgi]
+    cases += [(s, nfd(d), [nfd(c) for c in ctx], nfd(sec or ""), want) for s, d, ctx, sec, want in cases]
     bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
     assert not bad, bad
     from codelib import LIB

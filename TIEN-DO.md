@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.33)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.34)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -34,6 +34,7 @@
 | 1.0.31 | Dự án thứ ba (alias TGI, file xuất từ Google Sheets): add-in báo "Ghi vào file KHÔNG thành công – internal error". Nguyên nhân: (1) CONCAT thiếu _xlfn. -> thêm tiền tố + bỏ CF #REF! (excel_safe); (2) form Đơn giá/Thành tiền 4 cột có HAO HỤT bị dò lệch -> tham chiếu vòng hàng nghìn ô #VALUE! (sửa _sub_header); (3) add-in tự chèn lại từng sheet khi chèn cả file lỗi. Phép thử [7] form hao hụt + bẫy CONCAT/CF |
 | 1.0.32 | Add-in "bấm tạo khung cứ xoay hoài" ở bước quét: bộ chạy Python (worker) treo/sập thì giao diện chờ vô hạn. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh (quét 5', dựng 20'), quá hạn tự khởi động lại + báo đúng bước; giới hạn 2' khi đọc file đang mở; worker báo tiến trình từng giai đoạn. Đã thử trong trình duyệt với BOQ alias TGI: quét 12 giây, dựng 22 giây, 714 dòng 100% có mã |
 | 1.0.33 | Đối chiếu khung add-in với khung đã nộp alias TGI: trùng mã 450/603 -> 530/603 (phần lệch còn lại phần lớn là quy ước MIS VER 01 người dùng đã chốt). Gốc lỗi: chữ có dấu tách rời (NFD) -> autocode.norm NFC. Thêm _xludf.CONCAT -> _xlfn. ~20 luật mã (xem SKILL.md). 4 BOQ cũ dựng lại: chỉ đổi dòng 'đào và lấp đất' sang DD* |
+| 1.0.34 | HOÀN LẠI ~20 luật mã của 1.0.33 (người dùng: mã add-in là mới nhất, khung nộp cũ không làm chuẩn; đổi luật mã phải được DUYỆT trước). Giữ: NFC cho chữ có dấu tách rời, _xludf.CONCAT -> _xlfn. 4 BOQ cũ trùng từng mã với 1.0.31. Danh sách đề xuất đang chờ duyệt (xem phiên 15.12.2026) |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
