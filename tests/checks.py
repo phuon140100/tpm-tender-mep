@@ -366,7 +366,7 @@ def check_autocode_ver01():
         ("E", "Hố ga điển hình loại MH-E1", [], "", "ECIV"),
         ("E", "Móng trụ đèn 400x400x1500", [], "", "ECIV"),
         ("E", "Mối hàn hóa nhiệt / Exothermic weld", [], "", "EAR"),
-        ("E", "Duct bank hoặc ống lồng bê tông cốt thép", [], "", "ESTK"),
+        ("E", "Duct bank hoặc ống lồng bê tông cốt thép", [], "", "CONDGI"),   # gộp ESTK vào CONDGI (người dùng chốt 15.12.2026)
         ("E", "MCCP-XLNT-GF", [], "", "DB"),
         ("ELV", "Bảng phối dây mạng 24 cổng UTP / Patch Panel 24 Port UTP", [], "", "TEL"),
         ("ELV", "Bộ chuyển mạch PoE 24 cổng UTP / Switch PoE 24 Port", [], "", "TEL"),
@@ -480,7 +480,7 @@ def check_autocode_ver01():
         ("MVAC", "Ống gió dày 0.75mm", ["Loại thường, không chống cháy", "Loại chống cháy EI30"], "", "DUCT"),
     ]
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
-    assert any(x[1] == "ESTK" for x in LIB_), "thư viện mã phải có ESTK (duct bank)"
+    assert not any(x[1] == "ESTK" for x in LIB_), "ESTK đã gộp vào CONDGI – không còn trong thư viện"
     cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
               ("E", "FCC.L1", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "PHẦN TRƯỜNG HỌC", "Hệ thống tiếp địa an toàn điện nhẹ"], "", "DB")]
     nfd = lambda x: unicodedata.normalize("NFD", x)

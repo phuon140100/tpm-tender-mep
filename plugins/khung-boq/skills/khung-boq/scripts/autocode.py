@@ -260,7 +260,7 @@ OVERRIDES = {
 }
 # Luật dùng cho MỌI hệ, chạy trước tất cả (chốt 15.12.2026 theo khung MIS VER 01)
 GLOBAL = [
-    (r"duct bank", "ESTK"),
+    (r"duct bank", "CONDGI"),                    # người dùng chốt 15.12.2026: gộp ESTK (thép tráng kẽm hệ điện) vào CONDGI
     (r"(water supply|stormwater|wastewater|sewage)( infrastructure)? connection cost"
      r"|(chi phi|phi) dau noi.{0,20}(caap nuoc|nuoc mua|nuoc thai)", "PFEE"),
     (r"fire.?fighting infrastructure|ha tang pccc", "FFEE"),
@@ -270,7 +270,7 @@ GLOBAL = [
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
 RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
-          "DUCT INOX": "MINOX", "GIM": "CHWP", "EV": "EVC", "LPG": "GAS", "MVHDPE": "MVCONDHDPE", "FOAM": "FM200"}
+          "DUCT INOX": "MINOX", "GIM": "CHWP", "EV": "EVC", "LPG": "GAS", "MVHDPE": "MVCONDHDPE", "ESTK": "CONDGI", "FOAM": "FM200"}
 LOCAL = {  # mã dùng chung -> mã riêng theo hệ (chỉ khi sheet không phải hệ E)
     "CONDPVC": {"ELV": "ELVCONDPVC", "P": "PCONDPVC", "MVAC": "MCONDPVC", "F": "FCONDPVC", "EQ": "PCONDPVC"},
     "CONDHDPE": {"ELV": "ELVCONDHDPE", "P": "PCONDHDPE", "MVAC": "MCONDHDPE", "F": "FCONDHDPE", "EQ": "PCONDHDPE"},
@@ -278,7 +278,6 @@ LOCAL = {  # mã dùng chung -> mã riêng theo hệ (chỉ khi sheet không ph�
     "CABB": {"ELV": "CABE", "P": "CABP", "MVAC": "CABM", "F": "CABF", "EQ": "CABP"},
     "CABE": {"F": "CABF"},                                   # cáp tín hiệu trong hệ PCCC = CABF (VER 01)
     "TRAY": {"MVAC": "MTRAY"},
-    "ESTK": {"P": "PSTK", "F": "FSTK", "MVAC": "CHWP", "EQ": "PSTK"},
     "CONDGI": {"P": "PSTK", "F": "FSTK", "MVAC": "CHWP", "EQ": "PSTK"},   # như ESTK trước 15.12.2026 ở hệ khác Điện
 }
 _O = {k: [(re.compile(p), c) for p, c in v] for k, v in OVERRIDES.items()}

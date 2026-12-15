@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.36)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.37)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -37,6 +37,7 @@
 | 1.0.34 | HOÀN LẠI ~20 luật mã của 1.0.33 (người dùng: mã add-in là mới nhất, khung nộp cũ không làm chuẩn; đổi luật mã phải được DUYỆT trước). Giữ: NFC cho chữ có dấu tách rời, _xludf.CONCAT -> _xlfn. 4 BOQ cũ trùng từng mã với 1.0.31. Danh sách đề xuất đang chờ duyệt (xem phiên 15.12.2026) |
 | 1.0.35 | Người dùng DUYỆT 17 luật mã (đối chiếu khung alias TGI), mục GI D20 = CONDGI (thêm vào thư viện). 4 BOQ cũ: chỉ dòng 'Đào và lấp đất / Excavation and backfill' đổi sang DDE/DDP/DDF. ESTK (duct bank) vẫn chưa có trong thư viện – rơi vào nhóm MÃ MỚI ở INDEX |
 | 1.0.36 | Người dùng chốt: giữ ESTK (duct bank), thêm vào thư viện mã (hệ E, PRE*NTP). 5 BOQ thật dựng lại không lỗi công thức |
+| 1.0.37 | Người dùng chốt: gộp ESTK vào CONDGI (duct bank + ống luồn GI/thép = CONDGI), bỏ ESTK khỏi thư viện. MIS: 4 dòng duct bank ESTK -> CONDGI; các BOQ khác không đổi |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
