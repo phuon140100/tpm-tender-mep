@@ -234,7 +234,8 @@ OVERRIDES = {
         (r"(o cam|socket)\W+hdmi|hdmi socket|rj45|o cam (maang|dien thoai)|(data|telephone) (socket|outlet)", "TEL"),
         (r"poi_|\bpoi\b|ket hop song", "IBS"),
         (r"dau do (nhiet|ap|do am)|temperature|humidity|pressure sensor", "BMS"),   # đầu dò BMS (chỉ hệ ELV)
-        (r"o cam|socket|outlet", "SSSO"),                       # ổ cắm điện khác trong hệ ELV
+        (r"^\W*(o cam|socket|outlet)", "SSSO"),                 # ổ cắm điện khác trong hệ ELV – chỉ dòng BẮT ĐẦU bằng
+                                                                  # ổ cắm ("Tủ rack … 6 lỗ cắm", "đầu ghi … ổ cắm" không phải)
         (r"(switch|chuyen mach).*cctv|cctv.*(switch|chuyen mach)", "CCTV"),
         # thiết bị mạng/viễn thông = TEL, không phải cáp CABE dù mô tả có chữ UTP
         (r"patch ?panel|bang phoi day|\bswitch\b|chuyen mach|\bpdu\b|media converter|chuyen doi quang|\bsfp\b"
@@ -247,7 +248,7 @@ GLOBAL = [
     (r"(water supply|stormwater|wastewater|sewage)( infrastructure)? connection cost"
      r"|(chi phi|phi) dau noi.{0,20}(caap nuoc|nuoc mua|nuoc thai)", "PFEE"),
     (r"fire.?fighting infrastructure|ha tang pccc", "FFEE"),
-    (r"giay phep dau noi|utility connection permit", "MVFEE"),
+    (r"giay phep dau noi|utility connection permit|thoa thuan dau noi dien", "MVFEE"),
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
 RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
@@ -314,6 +315,12 @@ def _ctx_adjust(system, t, code, contexts, section):
             return "AHU"                                     # dàn nóng thuộc cụm AHU = AHU; cụm PAU/FCU = FCU
         if re.search(r"cum (pau|fcu)", c0):
             return "FCU"
+    if system in ("P", "MIX") and re.search(r"he thong ho boi|swimming pool (system|work)", t) \
+            and re.search(r"^\W*(chi phi|cung caap|lap dat|tron goi|hoan thien)", t):
+        return "SWIMMING"                                    # dòng trọn gói hệ thống hồ bơi (kể cả "Chi phí … hồ bơi")
+    if system in ("P", "MIX") and re.search(r"(he thong|traam|tram) xu li? nuoc thai|wastewater treatment|\bxlnt\b", sec) \
+            and not (code or "").startswith("SUB"):
+        return "WTS"                                         # mục "HỆ THỐNG XỬ LÝ NƯỚC THẢI" (trọn gói, quan trắc) = WTS (khung nộp EHL)
     if system in ("P", "MIX") and re.search(r"tuoi (co|cay)|irrigation", sec) and not re.search(r"\bbom\b|pump", t) \
             and not (code or "").startswith("SUB"):
         return "IRRIGATION"                                  # mục hệ thống tưới: mọi dòng trừ bơm, vật tư phụ
@@ -323,19 +330,24 @@ def _ctx_adjust(system, t, code, contexts, section):
 # ---- Luật người dùng chốt 15.12.2026 (ưu tiên CAO NHẤT, sau mọi luật khác) ----
 _FAN = re.compile(r"\bquat\b|\bfans?\b|^\W*(s?eaf|faf|s?ef|seaf|paf|spf|ppf|saf|tef|kef|cf|jf)\b")
 _FAN_NOT = re.compile(r"fan ?coil|\bfcu\b|rack|enclosure|\bddc\b|panel|tuu (dien|dieu khien)|\bmccp?\b|^\W*cp-|switch"
-                      r"|cong tac|dong co quat|bien tan|\bvfd\b|cap (nguon|dien)|^cable")
+                      r"|cong tac|dong co quat|bien tan|\bvfd\b|cap (nguon|dien)|^cable|module|giam sat|dieu khien quat"
+                      r"|dimmer|chiet ap")
 _FANEI = re.compile(r"hut khoi|tang ap|su co|smoke|pressuri[sz]|fire[ -]?rated|\d{3} ?(°|do ?)c\b"
                     r"|^\W*(seaf|sef|paf|spf|ppf)\b|\b(seaf|sef|paf|spf|ppf)-")
 _PUMP = re.compile(r"\bbom\b|\bpumps?\b")
 _PUMP_NOT = re.compile(r"phong bom|traam bom|tram bom|pump (station|room)|den bao|indicator|plinth|\bbe (do|may|bom)"
-                       r"|^\W*(cuon voi|hose reel)|bom (dau|nhien lieu)|oil pump|fuel|cach nhiet|insulat")
+                       r"|^\W*(cuon voi|hose reel)|bom (dau|nhien lieu)|oil pump|fuel|cach nhiet|insulat|module|giam sat"
+                       r"|xu ly nuoc thai|wastewater treatment|^\W*chi phi")
 _PUMP_NOFIRE = re.compile(r"nuoc thai|thoat nuoc|sewage|waste|drain|submersible|\bchim\b|sinh hoat|domestic|ngung")
 _PUMP_FIRE = re.compile(r"chua chay|pccc|\bfire\b|sprinkler|jockey|\bbu ap\b|\befp\b|hose reel")
 _SW_NOT = re.compile(r"ap (suat|luc)|dong chay|muc nuoc|\bphao\b|cach ly|pressure|flow|level|float|isolat|door|hanh trinh"
                      r"|giam ap|chenh ap|differential|hop chua|switch box")
-_ELV_CAB = re.compile(r"\bcap\b|\bcables?\b|\bday (tin hieu|loa|dien)\b")
+# cáp ELV: dòng BẮT ĐẦU bằng cáp/dây hoặc quy cách cáp (không bắt "đầu ghi … cáp mạng")
+_ELV_CAB = re.compile(r"^\W*((cung caap|lap dat|bo|cuon) )?(cap|cables?|day (tin hieu|loa|dien|cap))\b"
+                      r"|^\W*(cu/|cat ?\d|u/?utp|f/?utp|s/?ftp|rg ?\d|\d+ ?c ?(x|-)|\d+ ?x ?\d+(\.\d+)? ?mm)|\bcable\W*$")
 _ELV_CAB_NOT = re.compile(r"\b(thang|mang|khay|ong|hop|tuu|kep|dau|giac|nep)\b cap|tray|ladder|trunking|conduit|connector"
-                          r"|termination|patch|\bodf\b|\bcable (tie|gland|mana)|quan ly cap|^(ong|thang|mang|khay)\b|cap quang tuu")
+                          r"|termination|patch|\bodf\b|\bcable (tie|gland|mana)|quan ly cap|^(ong|thang|mang|khay)\b|cap quang tuu"
+                          r"|hop noi|domino|junction|^\W*(switch|bo chuyen mach|tuu rack|rack)\b")
 _VALVE = re.compile(r"\bvan\b|\bvalves?\b|y loc|ro loc|strainer|khop noi mem|flexible joint")
 _VALVE_NOT = re.compile(r"van gio|damper|\bho van\b|valve (chamber|pit)|^\W*(bom|pump)|\bq ?=")
 _FIRE_CTX = re.compile(r"chua chay|pccc|\bfire\b|sprinkler|hydrant|\bfh\b")
@@ -349,8 +361,11 @@ def _user_rules(system, desc, t, code, contexts, section):
     ctx = " | ".join(norm(c) for c in (list(contexts or [])[:2] + [section or ""]))
     if re.search(r"\bpicv\b|pressure independent", t):
         return "PICVVAL"
-    if (re.search(r"công\s*tắc", raw) or re.search(r"\b\d ?gang\b|light(ing)? switch|switch \d ?way|\d ?way switch"
-                                                   r"|wall switch|switch socket", t)) and not _SW_NOT.search(t):
+    # Công tắc: chỉ khi dòng BẮT ĐẦU bằng công tắc / dimmer (sửa 15.12.2026 theo khung nộp EHL: "Van cổng kèm công tắc
+    # giám sát" là VAN, "Vật tư phụ lắp đặt công tắc, ổ cắm" là VẬT TƯ PHỤ, đầu ghi/tủ rack không phải công tắc)
+    if (re.search(r"^\W*(bộ |cung cấp (và lắp đặt )?)?(công\s*tắc|dimmer|chiết áp)", raw)
+            or re.search(r"^\W*(\d ?gang\b|light(ing)? switch|wall switch|\d ?way\b|dimmer)|^\W*switch\b.*\b(\d ?way|gang)\b", t)) \
+            and not _SW_NOT.search(t):
         return "SSSO"
     if _FAN.search(t) and not _FAN_NOT.search(t):
         return "FANEI" if _FANEI.search(t) else "FAN"        # quạt EAF phòng bơm ở sheet PCCC vẫn là FAN
@@ -363,7 +378,8 @@ def _user_rules(system, desc, t, code, contexts, section):
     if system == "ELV" and _ELV_CAB.search(t) and not _ELV_CAB_NOT.search(t):
         return "CABE"
     if _VALVE.search(t) and not _VALVE_NOT.search(t) and system not in ("MVAC", "E", "ELV") \
-            and code in (None, "PVAL", "AEROSOL", "FVAL"):              # chỉ dòng VAN (không đổi cuộn vòi, chi phí…)
+            and (code in (None, "PVAL", "AEROSOL", "FVAL")              # chỉ dòng VAN (không đổi cuộn vòi, chi phí…)
+                 or (code == "SPK" and re.search(r"\bvan\b|\bvalves?\b", t[:30]))):   # "Drain valve set … sprinkler"
         if (system == "F" or _FIRE_CTX.search(t) or _FIRE_CTX.search(ctx)) and not (_GAS_CTX.search(t) or _GAS_CTX.search(ctx)):
             return "FVAL"
     return code

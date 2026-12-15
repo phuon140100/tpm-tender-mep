@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.28)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.29)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -29,8 +29,12 @@
 | 1.0.27 | **Gán mã theo khung MIS VER 01** (người dùng yêu cầu): ~35 luật mới (xem SKILL.md), nhóm bọc cách nhiệt → PINSU/COPINSU/CONINSU, ngữ cảnh mục (máy phát → GEN, LEED, tưới → IRRIGATION), mã LEED vào thư viện, tiêu đề "HỆ THỐNG…" STT công thức đổi hệ, ĐVT "lưu ý" không dựng khung |
 
 | 1.0.28 | Mã người dùng chốt (ưu tiên cao nhất, `_user_rules`): công tắc SSSO, cáp ELV CABE, bơm CTN PPUMP, bơm PCCC FPUMP, quạt FAN, quạt tạo áp/hút khói **FANEI** (thay SMFAN), van cấp nước PCCC FVAL, van PICV **PICVVAL** (mã mới) |
+| 1.0.29 | Sửa luật v1.0.28 dò chữ ở bất kỳ đâu trong mô tả (công tắc/ổ cắm/cáp/quạt/bơm) → chỉ dòng BẮT ĐẦU bằng thiết bị đó; module/giám sát = FA; mục XLNT = WTS; trọn gói hồ bơi = SWIMMING. Phát hiện khi so khung dự án thứ hai (alias EHL) với khung nộp chính thức |
 
 ## Việc dở / ý tưởng tiếp theo
+- EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
+  CONDPVC không tách theo hệ, tủ/bình chữa cháy = FEQUIP, cáp nguồn ELV/ĐHKK = CABS, cáp tín hiệu báo cháy = CABE,
+  cáp âm thanh = PA, louver = AIRG, quạt trần = SSSO. Chờ người dùng chốt theo khung nào.
 - v1.0.28 đã push, `npm test` 23/23 (phép thử gán mã 70 trường hợp). Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
 - 15.12.2026: người dùng tạo lại khung MIS bằng add-in v1.0.28 – 0 lỗi công thức, trùng từng ô với bản dựng cục bộ;
   người dùng đã tự kiểm mã sheet Lifts: ổn. Không còn việc dở cho MIS.

@@ -406,6 +406,26 @@ def check_autocode_ver01():
         ("F", "Van xả khí kèm van chặn / Air Release Valve", ["Đường ống chữa cháy vách tường"], "", "FVAL"),
         ("P", "Van cổng DN100", ["HỆ THỐNG CẤP NƯỚC SINH HOẠT"], "", "PVAL"),
         ("MVAC", "Van PICV DN25 kèm bộ điều khiển", [], "", "PICVVAL"),
+        # (15.12.2026) lỗi v1.0.28 thấy ở khung nộp dự án thứ hai: luật mới chỉ áp cho dòng BẮT ĐẦU bằng thiết bị đó
+        ("F", "Van cổng kèm công tắc giám sát DN250", [], "", "FVAL"),
+        ("E", "Vật tư phụ lắp đặt công tắc, ổ cắm", [], "", "SUBE"),
+        ("E", "Bộ dimmer 2 quạt trần lắp âm tường ( 2 dimmer + giang 2 lỗ + đế âm )", [], "", "SSSO"),
+        ("F", "Module điều khiển quạt hút khói 2in/2out (tích hợp cách ly)", [], "", "FA"),
+        ("F", "Module giám sát bơm 2in/2out (tích hợp cách ly)", [], "", "FA"),
+        ("ELV", "Đầu ghi hình camera IP, 64 kênh: - Đầu ghi hình camera IP, 4K 64 kênh, hỗ trợ cấp nguồn, cáp mạng",
+         ["HỆ THỐNG CAMERA QUAN SÁT"], "", "CCTV"),
+        ("ELV", "Hộp nối dây điện nguồn (PVC: 185 x 185 x 80) + Domino 6 cực - 40A", [], "", "ELVCONDPVC"),
+        ("ELV", "Switch truy cập, loại 08 port RJ45 10/100 Mbps - 2 SFP 1GE, cấp nguồn PoE, cáp", [], "", "TEL"),
+        ("P", "Chi phí hoàn thiện toàn bộ hệ thống xử lý nước thải: bao gồm bơm, bể", [], "HỆ THỐNG XỬ LÍ NƯỚC THẢI", "WTS"),
+        ("P", "Chi phí quan trắc online", [], "HỆ THỐNG XỬ LÍ NƯỚC THẢI", "WTS"),
+        ("E", "Chi phí thỏa thuận đấu nối điện", [], "", "MVFEE"),
+        ("ELV", "Tủ Rack 42U (C: 42U x R: 600 xS: 800) bao gồm 2 thanh cấp nguồn 6 lỗ cắm đa năng, 4 quạt làm mát.",
+         ["HỆ THỐNG CAMERA QUAN SÁT"], "", "TEL"),
+        ("ELV", "Đầu ghi hình camera IP 64 kênh, 2 ổ cứng, ổ cắm nguồn 220V", ["HỆ THỐNG CAMERA QUAN SÁT"], "", "CCTV"),
+        ("ELV", "Ổ cắm điện đôi 3 chấu cho thiết bị", [], "", "SSSO"),
+        ("F", "Drain valve set / test & drain for sprinkler zones DN50", [], "", "FVAL"),
+        ("F", "Đầu phun sprinkler quay xuống 68°C", [], "", "SPK"),
+        ("P", "Chi phí cung cấp, lắp đặt và hoàn thiện toàn bộ hệ thống hồ bơi, bao gồm phụ kiện cần thiết", [], "", "SWIMMING"),
     ]
     bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
     assert not bad, bad
