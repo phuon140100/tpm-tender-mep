@@ -480,6 +480,7 @@ def check_autocode_ver01():
         ("MVAC", "Ống gió dày 0.75mm", ["Loại thường, không chống cháy", "Loại chống cháy EI30"], "", "DUCT"),
     ]
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
+    assert any(x[1] == "ESTK" for x in LIB_), "thư viện mã phải có ESTK (duct bank)"
     cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
               ("E", "FCC.L1", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "PHẦN TRƯỜNG HỌC", "Hệ thống tiếp địa an toàn điện nhẹ"], "", "DB")]
     nfd = lambda x: unicodedata.normalize("NFD", x)

@@ -38,6 +38,7 @@ LIB = [
     ('C', 'TRAY', 'Thang máng cáp', 'E', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'CONDPVC', 'Ống luồn PVC', 'E', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'CONDGI', 'Ống luồn GI / thép (IMC, EMT)', 'E', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 15.12.2026
+    ('C', 'ESTK', 'Ống lồng bê tông (duct bank)', 'E', None, 'PRE*NTP', 'PrelimxNTP'),      # người dùng chốt 15.12.2026
     ('C', 'CONDHDPE', 'Ống luồn HDPE', 'E', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'ESLEE', 'Sleeve E', 'E', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'ECIV', 'Hạng mục xây dựng điện hạ thế', 'E', None, 'WEC', 'WEC'),
