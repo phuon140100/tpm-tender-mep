@@ -45,6 +45,16 @@ def set_freeze(ws, cell):
         v.selection = keep
 
 
+def header_bottom(ws, hdr):
+    """Hàng CUỐI của khối tiêu đề: form CĐT hay gộp ô tiêu đề nhiều hàng (alias TLDA 15.12.2026: 'STT' gộp A3:A5,
+    tiêu đề cột con ở hàng 4 gộp tới hàng 5) -> freeze / gộp ô cột WEC phải tính tới hàng cuối này, không cắt đôi tiêu đề."""
+    hb = hdr
+    for mr in ws.merged_cells.ranges:
+        if hdr <= mr.min_row <= hdr + 1 and mr.max_row <= hdr + 4:
+            hb = max(hb, mr.max_row)
+    return hb
+
+
 FILL_HDR = PatternFill("solid", fgColor="FFDDEBF7")
 FILL_WORK = PatternFill("solid", fgColor="FFFFF2CC")
 FILL_NOCODE = PatternFill("solid", fgColor="FFFFC7CE")
@@ -432,15 +442,22 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     last = ws.max_row
     Q, QW, MAT, LAB, TOT, AMT, AW, U, D = lay.qty, lay.qtyw, lay.mat, lay.lab, lay.tot, lay.amt, lay.amtw, lay.unit, lay.desc
 
+    hb = max(sub, header_bottom(ws, hdr))
     for col, src, txt, code in (() if lay.own_qw else ((QW, Q, "KHỐI LƯỢNG\nWEC", "[4']"), (AW, AMT, "THÀNH TIỀN\nWEC", "[8'] = [4'] * [7]"))):
-        for r in (hdr, sub, num):
-            style_like(ws[f"{col}{r}"], ws[f"{src}{r}"])
+        # ô tiêu đề nguồn nằm GIỮA một ô gộp (VD 'Tổng' cuối nhóm 'Thành tiền' gộp K3:M3) thì không có định dạng
+        # -> lấy định dạng tiêu đề cột Khối lượng (ô đơn, đủ nền/đậm/viền) – alias TLDA 15.12.2026
+        sc = CI(src)
+        inner = any(mr.min_row <= hdr <= mr.max_row and mr.min_col <= sc <= mr.max_col and (mr.min_row, mr.min_col) != (hdr, sc)
+                    for mr in ws.merged_cells.ranges)
+        sty = Q if inner else src
+        for r in sorted({hdr, sub, num, *range(hdr, hb + 1)}):
+            style_like(ws[f"{col}{r}"], ws[f"{sty if r <= hb else src}{r}"])
             ws[f"{col}{r}"].font = to_blue(ws[f"{col}{r}"].font)       # 2 cột WEC: chữ xanh
         ws[f"{col}{hdr}"] = txt
-        if ws[f"{src}{num}"].value is not None:
+        if num > hb and ws[f"{src}{num}"].value is not None:
             ws[f"{col}{num}"] = code
         try:
-            ws.merge_cells(f"{col}{hdr}:{col}{sub}")
+            ws.merge_cells(f"{col}{hdr}:{col}{hb}")
         except Exception:
             pass
     # GIỮ NGUYÊN màu nền tiêu đề của form CĐT (chốt 15.12.2026 – trước đây tô đè xanh lá E2EFDA làm mất màu gốc,
@@ -600,6 +617,9 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 st["excluded"] = st.get("excluded", 0) + 1
             continue
         if part and not cur_sys:                 # dòng hạng mục thuộc phần KHÔNG MEP (kết cấu, san lấp…): giữ nguyên, không dựng khung
+            if not own:                          # nhưng 2 cột WEC chèn vào vẫn mang định dạng của dòng (nền, viền) – không để ô trắng
+                style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
+                style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
             continue
         sys_count[row_sys] += 1
         run_n += 1
@@ -1351,7 +1371,7 @@ def main(cfg_path):
         build_detail_sheet(ws, sysc, cfg, st, lay)
         fit_page_width(ws)
         place_stray(ws, lay, stray, lay_cfg["header_row"], m_s)
-        set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
+        set_freeze(ws, f"A{max(lay_cfg['first_data_row'], header_bottom(ws, lay_cfg['header_row']) + 1)}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay, lay_cfg["first_data_row"])
         fix_total_wec(ws, lay, lay_cfg["first_data_row"], totrow[s])
         part_total(ws, lay, totrow[s])

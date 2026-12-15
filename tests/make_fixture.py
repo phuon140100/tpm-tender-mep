@@ -459,6 +459,17 @@ def main_ncmtc(out):
             ws[f"J{r}"], ws[f"K{r}"], ws[f"L{r}"] = f"=F{r}*G{r}", f"=F{r}*H{r}", f"=F{r}*I{r}"
         r += 1
     ws[f"B{r}"], ws[f"L{r}"] = "TỔNG CỘNG TRƯỚC THUẾ", f"=SUBTOTAL(9,L7:L{r - 1})"
+    # định dạng như form thật: tiêu đề nền vàng chữ đậm (3 hàng gộp), mục lớn nền xanh cả dòng
+    from openpyxl.styles import Font, PatternFill
+    yel, blu = PatternFill("solid", fgColor="FFFFD965"), PatternFill("solid", fgColor="FF95DCF7")
+    for row in ws.iter_rows(min_row=3, max_row=5, max_col=12):
+        for c in row:
+            c.fill, c.font = yel, Font(bold=True, size=13)
+    for rr in range(7, r):
+        if ws[f"A{rr}"].value in ("D", "F"):
+            for c in ws[rr][:12]:
+                c.fill = blu
+    ws.freeze_panes = "G7"
     wb.save(out)
 
 

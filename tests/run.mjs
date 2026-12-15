@@ -199,6 +199,21 @@ async function main() {
     const items = built.report.total.items;
     if (items !== 4) throw new Error("số dòng dựng khung = " + items + " (mong 4: kể cả mục 'V. Công tác khác', trừ mục lớn 'F')");
     ok("cột \"NC + MTC\" = nhân công; mục La Mã \"V\" thuộc PHẦN MEP; mục lớn \"F\" ngoài MEP – 4 dòng MEP");
+    // trình bày (lỗi người dùng chụp 15.12.2026): tiêu đề gộp 3 hàng không bị cắt; cột WEC cùng định dạng tiêu đề; dòng ngoài MEP không trắng
+    const fmt = await py.runPythonAsync(`
+import openpyxl, json
+ws = openpyxl.load_workbook("/work/output.xlsx").worksheets[0]
+mg = {str(m) for m in ws.merged_cells.ranges}
+fl = lambda a: (ws[a].fill.fgColor.rgb if ws[a].fill.fill_type else None)
+rF = next(r for r in range(7, 30) if ws[f"A{r}"].value == "F")
+json.dumps({"freeze": ws.freeze_panes, "G": "G3:G5" in mg, "N": "N3:N5" in mg, "N3b": bool(ws["N3"].font.b), "N3fill": fl("N3"),
+            "F3fill": fl("F3"), "GF": fl(f"G{rF}"), "NF": fl(f"N{rF}"), "FF": fl(f"F{rF}")})`);
+    const f = JSON.parse(fmt);
+    if (+f.freeze.replace(/[A-Z]+/, "") < 6) throw new Error("freeze cắt đôi tiêu đề 3 hàng: " + f.freeze);
+    if (!f.G || !f.N) throw new Error("cột KL WEC / Thành tiền WEC chưa gộp đủ 3 hàng tiêu đề: " + fmt);
+    if (!f.N3b || f.N3fill !== f.F3fill) throw new Error("tiêu đề THÀNH TIỀN WEC không cùng định dạng tiêu đề: " + fmt);
+    if (f.GF !== f.FF || f.NF !== f.FF) throw new Error("dòng mục lớn ngoài MEP: cột WEC bị trắng: " + fmt);
+    ok("trình bày: tiêu đề gộp 3 hàng nguyên vẹn, freeze dưới tiêu đề, cột WEC đúng định dạng dòng");
   } catch (e) { bad("NC + MTC", e); }
 
   console.log("\n[9] Tiêu đề cột lạ: suy theo công thức / vị trí, báo rõ cột thiếu, cho chọn cột tay");
