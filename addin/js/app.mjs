@@ -477,7 +477,22 @@ $("g-undo").onclick = () => guard("Đang hoàn tác…", async () => {
 
 // ---------------------------------------------------------------- khởi động
 function warmUp() { py("init").then((i) => status(`Sẵn sàng (Python ${i.openpyxl ? "OK" : ""}, ${i.codes} mã INDEX).`, "ok")).catch((e) => status("Không khởi động được bộ chạy Python: " + e.message + " – kiểm tra kết nối mạng rồi mở lại add-in.", "bad")); }
-if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; warmUp(); });
+// Mở pane đủ rộng để xem trọn bố cục (TaskPaneApi 1.1: Windows/Mac cho tới 50% cửa sổ Excel, web 350–500px;
+// giá trị ngoài khoảng bị bỏ qua -> thử từ rộng tới hẹp). Người dùng kéo hẹp lại thì giữ ý họ trong phiên đó.
+async function widenPane() {
+  try {
+    const tp = Office.extensionLifeCycle && Office.extensionLifeCycle.taskpane;
+    if (!tp || !tp.setWidth || !Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) return;
+    if (window.innerWidth >= 600) return;
+    for (const w of [660, 600, 540, 480, 420]) {
+      if (w <= window.innerWidth) break;
+      try { await tp.setWidth(w); } catch { /* ngoài khoảng cho phép */ }
+      await new Promise((r) => setTimeout(r, 250));
+      if (window.innerWidth >= w - 40) break;
+    }
+  } catch { /* Excel cũ không hỗ trợ: bố cục vẫn co giãn theo pane */ }
+}
+if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); warmUp(); });
 else warmUp();
 // Chế độ gỡ lỗi khi xem ngoài Excel (?debug): cho phép nạp file mẫu bằng script
 if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan };
