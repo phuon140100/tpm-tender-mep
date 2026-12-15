@@ -11,9 +11,23 @@ Thêm/sửa luật: chỉnh RULES bên dưới, chạy lại build_pricing.py.
 import re
 import unicodedata
 
-PRE = [  # (từ có dấu, thay thế) – áp dụng trên chữ thường có dấu
+PRE = [  # (từ có dấu, thay thế) – áp dụng trên chữ thường có dấu: GIỮ PHÂN BIỆT các từ chỉ khác nhau ở dấu
     ("cấp", "caap"), ("tủ", "tuu"), ("đến", "deen"), ("mạng", "maang"),
+    # 15.12.2026: "công tắc" (switch) ≠ "công tác" (công việc); "dầu" (oil) ≠ "đầu" (đầu dò, đầu nối, đầu phun…)
+    ("công tắc", "cong taac"), ("dầu", "daau"),
 ]
+# Dòng gõ KHÔNG DẤU không phân biệt được -> đoán theo ngữ cảnh (cách cũ) rồi đổi sang đúng dạng đã đánh dấu ở trên
+_CONG_VIEC = (r"khac|dao|lap|chuan bi|xay|hoan thien|thao|van chuyen|thu|nghiem thu|ve sinh|bao ve|phu tro|chung|thi cong"
+              r"|ky thuat|coc|dat|be tong|van khuon|cot thep|ket cau|trat|son|bat|boc|cach nhiet|lap dat|do|kiem tra|quan ly")
+GUESS_NO_ACCENT = [
+    (rf"\bcong tac\b(?! (?:{_CONG_VIEC})\b)", "cong taac"),
+    (r"\bdau (diesel|do\b(?! ?(nhiet|khoi|lua|chay|gas|tia|bao|muc|ap|do am|dia chi))|nhien lieu|fo\b|mo\b)", r"daau \1"),
+    (r"\b(bon|caap|muc|bom|loc|kho|be) dau\b", r"\1 daau"),
+]
+
+
+def _has_accent(s):
+    return "đ" in s or unicodedata.normalize("NFD", s) != s
 
 
 def norm(s):
@@ -22,12 +36,20 @@ def norm(s):
     # NFC trước: chữ có dấu TÁCH RỜI ("u" + dấu hỏi riêng – file xuất từ Google Sheets/máy Mac, dự án alias TGI 15.12.2026)
     # làm "tủ/cấp" không đổi được thành "tuu/caap" -> tủ điện không ra DB, mã theo nhầm tiêu đề cũ
     s = unicodedata.normalize("NFC", str(s)).lower()
+    accented = _has_accent(s)
     for a, b in PRE:
         s = re.sub(rf"(?<!\w){a}(?!\w)", b, s)
     s = s.replace("đ", "d")
     s = unicodedata.normalize("NFD", s)
     s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
-    return re.sub(r"\s+", " ", s)
+    s = re.sub(r"\s+", " ", s)
+    if not accented:
+        for a, b in GUESS_NO_ACCENT:
+            s = re.sub(a, b, s)
+    # CĐT gõ SAI dấu ("Công tác dòng chảy" – alias PKU): đi kèm các chữ này thì chắc chắn là công TẮC
+    s = re.sub(r"\bcong tac (?=(dong chay|ap suat|phao|giam sat|hanh trinh|cua|den|don|doi|ba|[1-3] chieu|cam ung|the|muc)\b)",
+               "cong taac ", s)
+    return s
 
 
 COMMON_FIRST = [
@@ -43,7 +65,7 @@ COMMON_FIRST = [
     (r"^\W*thu (ap|kin|ap luc|tai|nghiem)\b|pressure test|leak test", "TC"),
 ]
 # Dòng THIẾT BỊ CHÍNH có nhắc "phụ kiện cần thiết" (bơm Q=…, hệ thống cấp dầu) không phải vật tư phụ (chốt 15.12.2026, MIS VER 01)
-NOT_SUB = re.compile(r"^(cung caap (va lap dat )?)?(\w+ )?(bom|pump)\b|\bq ?= ?\d.*\bh ?= ?\d|^he thong caap dau|bon dau ngam")
+NOT_SUB = re.compile(r"^(cung caap (va lap dat )?)?(\w+ )?(bom|pump)\b|\bq ?= ?\d.*\bh ?= ?\d|^he thong caap daau|bon daau ngam")
 SUFFIX = {
     "SUB": {"E": "SUBE", "ELV": "SUBELV", "P": "SUBP", "MVAC": "SUBM", "F": "SUBF", "EQ": "SUBP"},
     "TC": {"E": "TCE", "ELV": "TCELV", "P": "TCP", "MVAC": "TCM", "F": "TCF", "EQ": "TCP"},
@@ -61,7 +83,7 @@ RULES = {
         (r"kiosk|tram hop bo", "MVKIOS"),
         (r"dau noi.*(luoi|dien luc)|mua dien|\bevn\b|thoa thuan dau noi|xin phep", "MVFEE"),
         # "dầu DO" (diesel) – KHÔNG phải "đầu dò" nhiệt/khói (cùng chữ không dấu; TGI 15.12.2026: đầu dò báo cháy ra GEN)
-        (r"dau diesel|dau do\b(?! ?(nhiet|khoi|lua|chay|gas|tia|bao|muc|ap|do am|dia chi))|bon dau|caap dau|muc dau|ong xa khoi|ong thoat khoi|po tieu am", "GEN"),
+        (r"daau (diesel|do\b|fo\b|nhien lieu)|(bon|caap|muc|loc|bom) daau|ong xa khoi|ong thoat khoi|po tieu am", "GEN"),
         (r"muong cap.*trung the|trung the.*muong cap|medium voltage cable trench", "MVCIV"),
         (r"\bbe (do|may)\b|\bho ga\b|manhole|muong cap|cable trench", "ECIV"),   # bệ máy, hố ga điện (chốt 14/15.12.2026)
         (r"chi phi|thu nghiem|kiem dinh|khao sat|so do don tuyen|ban chi dan|bien bao|bang ten", "TCE"),
@@ -70,14 +92,17 @@ RULES = {
         (r"trung the|22kv|24kv|\blbs\b", "MVPANEL"),
         (r"may phat|generator|\bats\b", "GEN"),
         (r"busway|thanh dan", "BUSWAY"),
-        (r"isolator|cong tac cach ly", "ISOLATOR"),
+        (r"isolator|cong taac cach ly", "ISOLATOR"),
         (r"sac xe|ev charg", "EV"),                              # trước DB ("EV charging" không phải tủ EV-)
         (r"knx (lighting )?controller|lighting controller", "DB"),   # bộ điều khiển chiếu sáng KNX nối tủ
         (r"\bloa\b|loudspeaker", "PA"),                          # loa trong mục "HỆ THỐNG ĐIỆN, ĐIỆN NHẸ"
-        (r"cong tac|o cam|socket|mat na|\bpdu\b", "SSSO"),
+        # "công tác" (CÔNG VIỆC) và "công tắc" (switch) giống nhau khi bỏ dấu: "Công tác khác / đào / lắp đặt…" KHÔNG phải công tắc
+        # (alias TLDA 15.12.2026: "Cát lấp" dưới nhóm "Công tác khác" ra SSSO). Đế âm = phụ kiện công tắc, ổ cắm (người dùng chốt)
+        (r"cong taac"
+         r"|o cam|socket|mat na|\bpdu\b|^\W*((cung caap|lap dat)( va lap dat)? )?de am\b", "SSSO"),
         (r"dong ho dien|cong to|kwh", "EM"),
         (r"\bden\b|\bled\b|downlight|batten|\bexit\b|chieu sang|luminaire", "LGT"),
-        (r"\btuu\b.*(dau|may phat)", "GEN"),
+        (r"\btuu\b.*(daau|may phat)", "GEN"),
         (r"\btuu\b|\bdb[-\s]|\bmsb\b|\bsmdb\b|\blp[-\s]|\bev[-\s]|mccb|\bacb\b|tu bu", "DB"),
         (r"thang cap|mang cap|\bmang\b|trunking|cable tray|ladder", "TRAY"),
         # ống luồn dây GI / thép (IMC, EMT, ống mềm lõi thép) = CONDGI – người dùng chốt 15.12.2026 ("GI D20")
@@ -117,9 +142,9 @@ RULES = {
         (r"may nuoc nong|binh nong lanh|heat pump|bom nhiet|water heater", "HEATER"),
         (r"lavabo|bon cau|xi bet|tieu nam|\bvoi\b|sen tam|huong sen|guong|thiet bi ve sinh|chau rua|p-trap|nut nhan xa"
          r"|sanitary|wash ?basin|water closet|urinal|faucet|\bmirror|grab ?bar|soap dispenser|paper (holder|dispenser)|hand dryer|bidet|lavator", "SANT"),
-        (r"pheu thu|pheu thoat|ranh thu|thong tac|cleanout|floor drain|cau chan rac|roof drain|nap thu|muong thu|chup thong hoi|vent cap", "FDRD"),
+        (r"pheu thu|pheu thoat|ranh thu|thong tac|cleanout|floor drain|cau chan rac|cau thu|roof drain|nap thu|muong thu|chup thong hoi|vent cap", "FDRD"),
         (r"dong ho nuoc|water meter", "WM"),
-        (r"\bvan\b|valve|y loc|ro loc|khop noi mem|dong ho (do )?ap|cong tac (ap suat|dong chay)", "PVAL"),
+        (r"\bvan\b|valve|y loc|ro loc|khop noi mem|dong ho (do )?ap|cong taac (ap suat|dong chay)", "PVAL"),
         (r"cach nhiet|cach am|bao on", "PINSU"),
         (r"ong gang|cast iron", "GANG"),
         (r"inox|\bsus\b|ss304", "INOX"),
@@ -168,7 +193,7 @@ RULES = {
         (r"xa khi|chua chay khi|sol\W*khi|aerosol", "AEROSOL"),
         (r"\bbom\b|pump|jockey", "FPUMP"),
         (r"sprinkler|dau phun|drencher", "SPK"),
-        (r"\bvan\b|valve|y loc|ro loc|khop noi mem|cong tac (dong chay|ap suat)|dong ho ap", "FVAL"),
+        (r"\bvan\b|valve|y loc|ro loc|khop noi mem|cong taac (dong chay|ap suat)|dong ho ap", "FVAL"),
         (r"\bco2\b", "CO2S"),
         (r"\bfoam\b|bot (hoa|chua chay)", "FOAM"),
         (r"cua sap|cua chong chay|fire shutter", "CUA"),
@@ -361,13 +386,13 @@ def _ctx_adjust(system, t, code, contexts, section):
 # ---- Luật người dùng chốt 15.12.2026 (ưu tiên CAO NHẤT, sau mọi luật khác) ----
 _FAN = re.compile(r"\bquat\b|\bfans?\b|^\W*(s?eaf|faf|s?ef|seaf|paf|spf|ppf|saf|tef|kef|cf|jf)\b")
 _FAN_NOT = re.compile(r"fan ?coil|\bfcu\b|rack|enclosure|\bddc\b|panel|tuu (dien|dieu khien)|\bmccp?\b|^\W*cp-|switch"
-                      r"|cong tac|dong co quat|bien tan|\bvfd\b|cap (nguon|dien)|^cable|module|giam sat|dieu khien quat"
+                      r"|cong taac|dong co quat|bien tan|\bvfd\b|cap (nguon|dien)|^cable|module|giam sat|dieu khien quat"
                       r"|dimmer|chiet ap|^\W*(noi mem|khop noi|flexible)")
 _FANEI = re.compile(r"hut khoi|tang ap|su co|smoke|pressuri[sz]|fire[ -]?rated|\d{3} ?(°|do ?)c\b"
                     r"|^\W*(seaf|sef|paf|spf|ppf)\b|\b(seaf|sef|paf|spf|ppf)-")
 _PUMP = re.compile(r"\bbom\b|\bpumps?\b")
 _PUMP_NOT = re.compile(r"phong bom|traam bom|tram bom|pump (station|room)|den bao|indicator|plinth|\bbe (do|may|bom)"
-                       r"|^\W*(cuon voi|hose reel)|bom (dau|nhien lieu)|oil pump|fuel|cach nhiet|insulat|module|giam sat"
+                       r"|^\W*(cuon voi|hose reel)|bom (daau|nhien lieu)|oil pump|fuel|cach nhiet|insulat|module|giam sat"
                        r"|xu ly nuoc thai|wastewater treatment|^\W*chi phi")
 _PUMP_NOFIRE = re.compile(r"nuoc thai|thoat nuoc|sewage|waste|drain|submersible|\bchim\b|sinh hoat|domestic|ngung")
 _PUMP_FIRE = re.compile(r"chua chay|pccc|\bfire\b|sprinkler|jockey|\bbu ap\b|\befp\b|hose reel")

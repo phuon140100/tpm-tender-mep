@@ -508,6 +508,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     san_sec = False                          # đang trong MỤC thiết bị vệ sinh (VD "F. SANITARY WARE & ACCESSORIES" ở sheet nội thất)
     sys_count = Counter()
     top_code = top_code_fn(ws, lay, first, last)
+    roman_sheet = any(isinstance(ws[f"{lay.stt}{r}"].value, str) and re.fullmatch(r"[IVX]{2,}\.?", ws[f"{lay.stt}{r}"].value.strip())
+                      for r in range(first, last + 1))
     lay.part_runs, run0, run_n = [], None, 0  # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP; run_n = số hạng mục
     part_stack = []                          # sheet PART: [(cấp, hệ | "CIVIL" | None, mục TBVS?)] các tiêu đề mục đang mở
     section = ""                             # tiêu đề MỤC có STT chữ (A, B.2, c…) đang chứa dòng -> ngữ cảnh gán mã
@@ -523,10 +525,21 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 insul = True
             elif str(dv).strip() == str(dv).strip().upper() and re.search(r"[A-ZĐ]", str(dv)):
                 insul = False                    # tiêu đề CHỮ IN cùng cấp (VD "ỐNG THOÁT BẾP" sau "ỐNG BỌC TIÊU ÂM") khép nhóm
+        stt_ = ws[f"{lay.stt}{r}"].value
+        if part and dv and is_item_row(ws, r, first, lay) and top_code(stt_) \
+                and not (roman_sheet and str(stt_).strip().rstrip(".") in ("I", "V", "X")):
+            # mục LỚN chữ cái mang luôn ĐVT/KL trên cùng dòng ("F. Chi phí thiết kế – Gói – 1"): vẫn là ranh giới phần
+            # -> theo nội dung của chính nó (không phải hệ MEP -> ngoài phần MEP) – alias TLDA 15.12.2026
+            ht_ = norm_txt(f"{dv} {dv2 or ''}")
+            part_stack = [(1, "CIVIL" if CIVIL_HEAD.search(ht_) else sys_of(ht_), bool(SAN_RX.search(ht_)))]
+            cur_sys, san_sec = part_sys(part_stack)
         if multi and not is_item_row(ws, r, first, lay):
             code_ = ws[f"{lay.stt}{r}"].value
             ht = re.sub(r"dien (tich|giai)|mat dien", " ", norm_txt(f"{dv or ''} {dv2 or ''}"))
-            lvl = (head_level(code_) or (1 if top_code(code_) else None)) if part and ht else None
+            # sheet có số La Mã II/III/IV: "I", "V", "X" đứng một mình là số La Mã (mục con), KHÔNG phải mục lớn chữ cái
+            # (alias TLDA 15.12.2026: "V. Công tác khác" bị đọc như mục lớn ngang "D. PHẦN MEP" -> bỏ ra ngoài phần MEP)
+            roman1 = roman_sheet and isinstance(code_, str) and code_.strip().rstrip(".") in ("I", "V", "X")
+            lvl = (head_level(code_) or (1 if top_code(code_) else None)) if part and ht and not roman1 else None
             if lvl:                              # sheet PART: hệ theo chồng tiêu đề mục (cùng cấp thay nhau, cha xây dựng -> bỏ)
                 part_stack = [x for x in part_stack if x[0] < lvl]
                 verdict = "CIVIL" if CIVIL_HEAD.search(ht) else (None if GENERIC_EQ.match(ht) else sys_of(ht))

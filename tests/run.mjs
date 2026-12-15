@@ -197,8 +197,8 @@ async function main() {
     py.FS.writeFile("/work/input.xlsx", fx);
     const built = await buildFrame(py, cfg);
     const items = built.report.total.items;
-    if (items !== 3) throw new Error("số dòng dựng khung = " + items + " (mong 3)");
-    ok("cột \"NC + MTC\" = nhân công: sheet dựng khung được, 3 dòng MEP");
+    if (items !== 4) throw new Error("số dòng dựng khung = " + items + " (mong 4: kể cả mục 'V. Công tác khác', trừ mục lớn 'F')");
+    ok("cột \"NC + MTC\" = nhân công; mục La Mã \"V\" thuộc PHẦN MEP; mục lớn \"F\" ngoài MEP – 4 dòng MEP");
   } catch (e) { bad("NC + MTC", e); }
 
   console.log("\n[9] Tiêu đề cột lạ: suy theo công thức / vị trí, báo rõ cột thiếu, cho chọn cột tay");

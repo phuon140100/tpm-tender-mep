@@ -479,6 +479,23 @@ def check_autocode_ver01():
         ("MVAC", "Ống gió dày 0.75mm", ["Loại chống cháy EI60", "Ống gió thải (EAD)"], "", "DUCTEI"),
         ("MVAC", "Ống gió dày 0.75mm", ["Loại thường, không chống cháy", "Loại chống cháy EI30"], "", "DUCT"),
     ]
+    cases += [   # người dùng duyệt 15.12.2026 (alias TLDA)
+        ("P", "Cầu thu nước mưa DN80", ["Phần thoát nước mưa"], "", "FDRD"),
+        ("E", "Lắp đặt đế âm đơn hình chữ nhật", ["Phần cấp điện + TTLL"], "", "SSSO"),   # đế âm = phụ kiện công tắc, ổ cắm
+        ("E", "Cát lấp hệ thống MEP chờ", ["Công tác khác", "Phần cấp điện + TTLL"], "", None),   # "công tác" ≠ công tắc
+        ("E", "Công tắc đơn 1 chiều", ["Công tác lắp đặt thiết bị"], "", "SSSO"),
+        # giữ dấu khi so luật: công tắc ≠ công tác, dầu ≠ đầu (15.12.2026)
+        ("E", "Công tác chuẩn bị mặt bằng thi công", ["Phần cấp điện"], "", None),
+        ("E", "Cong tac don 1 chieu", ["Phan dien"], "", "SSSO"),            # gõ không dấu -> đoán theo ngữ cảnh
+        ("E", "Cát lấp", ["Cong tac khac"], "", None),
+        ("ELV", "Đầu dò khói quang điện", ["Hệ thống báo cháy"], "", "FA"),
+        ("E", "Dầu DO cho máy phát chạy thử", ["Phần máy phát điện"], "", "GEN"),
+        ("E", "Dau DO cho may phat chay thu", ["Phan may phat"], "", "GEN"),
+        ("E", "Bồn dầu ngầm 2000L", ["Phần máy phát điện"], "", "GEN"),
+        ("E", "Tủ điện phân phối: vỏ tủ tole, phụ kiện đấu nối", ["Hệ thống cấp nguồn"], "", "DB"),   # đấu ≠ dầu
+        ("F", "Công tác dòng chảy", ["Hệ thống sprinkler"], "", "FVAL"),   # CĐT gõ sai dấu, vẫn là công tắc
+        ("E", "CB cóc 20A cho máy nước nóng (bao gồm đế âm + mặt)", ["Ổ cắm, công tắc"], "", "SSSO"),   # kèm đế âm vẫn là SSSO
+    ]
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
     assert not any(x[1] == "ESTK" for x in LIB_), "ESTK đã gộp vào CONDGI – không còn trong thư viện"
     cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),

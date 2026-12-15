@@ -446,7 +446,10 @@ def main_ncmtc(out):
     for c in "ABEF":
         ws.merge_cells(f"{c}3:{c}5")
     rows = [("D", "PHẦN MEP", None, None), ("I", "Phần cấp nước", None, None), (1, "Ống nước PPR D25 PN10", "m", 16),
-            (2, "Phụ kiện", "m", 1), ("II", "Phần cấp điện", None, None), (3, "Ống luồn HDPE D65/50", "m", 20)]
+            (2, "Phụ kiện", "m", 1), ("II", "Phần cấp điện", None, None), (3, "Ống luồn HDPE D65/50", "m", 20),
+            # bẫy: "V" đứng một mình là số La Mã (mục con trong PHẦN MEP), không phải mục lớn chữ cái như "F" phía dưới
+            ("V", "Công tác khác", None, None), (4, "Đào lấp đất hệ thống MEP chờ", "m3", 23.4),
+            ("F", "Chi phí thiết kế", "Gói", 1)]
     r = 7
     for stt, desc, unit, qty in rows:
         ws[f"A{r}"], ws[f"B{r}"] = stt, desc
