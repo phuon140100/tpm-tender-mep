@@ -21,7 +21,12 @@
 | 1.0.23–25 | Pane tự rộng ~460px (≈1/4 màn hình) khi mở; thu 1 lần nếu đang rộng hơn, sau đó giữ bề rộng người dùng kéo |
 
 ## Việc dở / ý tưởng tiếp theo
-- (trống – chờ người dùng gửi BOQ/yêu cầu mới)
+- Không có việc dở. Mọi thay đổi tới v1.0.25 đã push, `npm test` 22/22.
+- Người dùng đã xác nhận: bề rộng pane ~460px "vừa rồi"; giao diện bước 3 dạng nhóm OK; khung PKU dựng trong Excel thật OK.
+- Chờ yêu cầu mới. Gợi ý nếu cần làm thêm: thử thêm BOQ form khác (mỗi lỗi gặp → bẫy giả lập trong `tests/make_fixture.py`).
+
+## Nhật ký phiên
+- 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
 
 ## Môi trường thử trên máy chủ repo (không có trong repo)
 - File BOQ thật + kết quả thử nằm ở thư mục `THU-ADDIN` **cạnh** thư mục repo (ngoài git). Không bao giờ chép vào repo.
