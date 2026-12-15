@@ -21,22 +21,48 @@ function status(msg, kind = "") {
   if (kind !== "busy" && kind !== "bad") statusTimer = setTimeout(() => el.classList.add("hidden"), Math.min(9000, 4000 + msg.length * 30));
 }
 document.getElementById("status").onclick = () => { if (!document.getElementById("status").className.includes("busy")) status(""); };
-const worker = new Worker(new URL("./worker.mjs" + QV, import.meta.url), { type: "module" });
-let seq = 0;
+// Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
+// không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
+const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, codes: 240 };   // giây
+let worker = null, seq = 0, stage = "";
 const waiting = new Map();
-worker.onmessage = (ev) => {
-  const m = ev.data;
-  if (m.type === "log") return status(m.msg, "busy");
-  const w = waiting.get(m.id);
-  if (!w) return;
-  waiting.delete(m.id);
-  m.ok ? w.res(m.result) : w.rej(new Error(m.error));
-};
+function failAll(msg) {
+  for (const [, w] of waiting) { clearTimeout(w.t); w.rej(new Error(msg)); }
+  waiting.clear();
+}
+function resetWorker(msg) {
+  try { worker && worker.terminate(); } catch (e) { /* bỏ qua */ }
+  worker = null;
+  failAll(msg);
+}
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker(new URL("./worker.mjs" + QV, import.meta.url), { type: "module" });
+  worker.onmessage = (ev) => {
+    const m = ev.data;
+    if (m.type === "log") { stage = m.msg; return status(m.msg, "busy"); }
+    const w = waiting.get(m.id);
+    if (!w) return;
+    waiting.delete(m.id);
+    clearTimeout(w.t);
+    m.ok ? w.res(m.result) : w.rej(new Error(m.error));
+  };
+  worker.onerror = (e) => { e.preventDefault && e.preventDefault(); resetWorker("Bộ chạy Python bị lỗi" + (e.message ? ": " + e.message : "") + " – đã khởi động lại, bấm lại thao tác vừa rồi."); };
+  worker.onmessageerror = () => resetWorker("Bộ chạy Python không nhận được dữ liệu – đã khởi động lại, bấm lại thao tác vừa rồi.");
+  return worker;
+}
 function py(cmd, args, transfer = []) {
   return new Promise((res, rej) => {
-    const id = ++seq;
-    waiting.set(id, { res, rej });
-    worker.postMessage({ id, cmd, args }, transfer);
+    const id = ++seq, sec = LIMIT[cmd] || 600;
+    stage = "";
+    const t = setTimeout(() => {
+      waiting.delete(id);
+      rej(new Error(`Quá ${Math.round(sec / 60)} phút không phản hồi${stage ? " (đang ở bước: " + stage + ")" : ""}. Đã khởi động lại bộ chạy Python – `
+        + "bấm lại; nếu vẫn kẹt: đóng/mở lại pane, kiểm tra mạng, hoặc dùng \"Chọn file BOQ…\" (chọn file đã lưu trên máy)."));
+      resetWorker("Đã khởi động lại bộ chạy Python.");
+    }, sec * 1000);
+    waiting.set(id, { res, rej, t });
+    getWorker().postMessage({ id, cmd, args }, transfer);
   });
 }
 // Office add-in chặn alert/confirm -> hộp xác nhận tự vẽ
@@ -74,6 +100,11 @@ function b64(bytes) {
   return btoa(s);
 }
 function openFileBytes() {
+  let to;
+  const limit = new Promise((_, rej) => { to = setTimeout(() => rej(new Error("Excel không trả file đang mở sau 2 phút – bấm Lưu (Ctrl+S) rồi thử lại, hoặc dùng \"Chọn file BOQ…\".")), 120000); });
+  return Promise.race([readOpenFile(), limit]).finally(() => clearTimeout(to));
+}
+function readOpenFile() {
   return new Promise((res, rej) => {
     Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 4 * 1024 * 1024 }, (r) => {
       if (r.status !== Office.AsyncResultStatus.Succeeded) return rej(new Error(r.error && r.error.message || "Không đọc được file đang mở"));

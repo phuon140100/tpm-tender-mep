@@ -15,6 +15,7 @@ async function readFile(p) {
 
 function start() {
   if (!ready) ready = (async () => {
+    log("Đang khởi động bộ chạy Python (tải thư viện – lần đầu có thể mất 1–2 phút)…");
     const { loadPyodide } = await import(PYODIDE_CDN + "pyodide.mjs");
     return boot(loadPyodide, readFile, { indexURL: PYODIDE_CDN, log });
   })();
@@ -22,14 +23,20 @@ function start() {
   return ready;
 }
 
+// lỗi không bắt được trong worker -> báo về giao diện thay vì im lặng (giao diện còn có giới hạn thời gian)
+self.addEventListener("unhandledrejection", (e) => log("Lỗi bộ chạy Python: " + String(e.reason && e.reason.message || e.reason)));
+
 self.onmessage = async (ev) => {
   const { id, cmd, args } = ev.data || {};
   try {
     const { py, info } = await start();
     let result, transfer = [];
     if (cmd === "init") result = info;
-    else if (cmd === "scan") result = await scanWorkbook(py, args.bytes);
-    else if (cmd === "build") {
+    else if (cmd === "scan") {
+      log(`Đang quét file (${(args.bytes.length / 1048576).toFixed(1)} MB – phân loại sheet, nhận cột)…`);
+      result = await scanWorkbook(py, args.bytes);
+    } else if (cmd === "build") {
+      log(`Đang dựng khung (${(args.bytes.length / 1048576).toFixed(1)} MB)…`);
       py.FS.writeFile("/work/input.xlsx", args.bytes);
       const r = await buildFrame(py, args.cfg);
       result = { report: r.report, bytes: r.bytes };
