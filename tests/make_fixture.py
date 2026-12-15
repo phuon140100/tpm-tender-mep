@@ -291,6 +291,35 @@ def main_multi(out):
     ws[f"C{tot}"], ws[f"D{tot}"] = "BILL NO. 5- MEP WORKS", "BẢNG SỐ 5 - CÔNG TÁC CƠ ĐIỆN"
     ws[f"L{tot}"] = f"=SUBTOTAL(9,L11:L{tot - 1})"
     sm["B20"], sm["C20"], sm["D20"], sm["E20"] = "V", "BILL NO.5 - MEPF WORKS", "BẢNG SỐ 5", f"=+'B5 MEP'!L{tot}"
+    # bẫy: sheet HẠ TẦNG (không phải MEP) có 1 MỤC MEP bên trong -> chỉ dựng khung mục đó (PART)
+    ex = wb.create_sheet("B6 Land&Ext")
+    ex["B7"] = "BILL NO. 6- INFRASTRUCTURE & EXTERNAL WORKS"
+    for c, v in h1.items():
+        ex[f"{c}9"] = v
+    for c, v in h2.items():
+        ex[f"{c}10"] = v
+    rows6 = [("A", "ROAD WORKS", "CÔNG TÁC ĐƯỜNG", None, None), (None, "Asphalt paving 50mm", "Thảm nhựa 50mm", "m2", 300),
+             ("B", "STORM DRAINAGE SYSTEM", "HỆ THỐNG THOÁT NƯỚC MƯA", None, None), (None, "uPVC D160", "uPVC D160", "m", 20),
+             (None, "Manhole 1000x1000", "Hố ga 1000x1000", "nos", 2),
+             ("C", "LANDSCAPE", "CẢNH QUAN", None, None), (None, "Grass planting", "Trồng cỏ", "m2", 150)]
+    r6, secs = 11, []
+    for stt, en, vi, unit, qty in rows6:
+        ex[f"B{r6}"] = stt if stt else f'=IF(TRIM($E{r6})="","",MAX($B$11:B{r6 - 1})+1)'
+        ex[f"C{r6}"], ex[f"D{r6}"] = en, vi
+        if unit:
+            ex[f"E{r6}"], ex[f"F{r6}"] = unit, qty
+            ex[f"G{r6}"] = f'=IF(F{r6}="","",F{r6})'
+            ex[f"K{r6}"] = f"=SUM(H{r6}:J{r6})"
+            ex[f"L{r6}"] = f"=IF(ISNUMBER(G{r6}),K{r6}*G{r6},0)"
+        else:
+            secs.append(r6)
+        r6 += 1
+    for i, a in enumerate(secs):
+        b = (secs[i + 1] - 1) if i + 1 < len(secs) else r6 - 1
+        ex[f"L{a}"] = f"=SUBTOTAL(9,L{a + 1}:L{b})"
+    t6 = r6 + 1
+    ex[f"C{t6}"], ex[f"L{t6}"] = "TOTAL CARRIED TO SUMMARY", f"=SUBTOTAL(9,L11:L{t6 - 1})"
+    sm["B22"], sm["C22"], sm["E22"] = "VI", "BILL NO.6 - INFRASTRUCTURE", f"=+'B6 Land&Ext'!L{t6}"
     sm["C29"], sm["E29"] = "TOTAL FOR BASE TENDER", "=SUBTOTAL(9,E10:E28)"
     wb.save(out)
 

@@ -320,6 +320,8 @@ def check_scan_multi(scan):
     want = {"stt": "B", "desc": "C", "desc2": "D", "unit": "E", "qty": "F", "qtyw": "G", "mat": "H", "lab": "I", "trans": "J", "tot": "K", "amt": "L", "note": "M"}
     assert all(m["cols"].get(k) == v for k, v in want.items()), m["cols"]
     assert S["Summary"]["kind"] == "TONG_HOP" and S["B2 Structure"]["kind"] != "MEP", (S["Summary"]["kind"], S["B2 Structure"]["kind"])
+    e6 = S["B6 Land&Ext"]                                    # sheet hạ tầng có mục MEP bên trong -> PART
+    assert e6["kind"] == "LAN_MEP" and e6["system"] == "PART" and "STORM DRAINAGE" in e6["reason"], (e6["kind"], e6["system"], e6["reason"])
     return "scan form nhiều hệ OK (MEP/AUTO, tiêu đề 2 hàng hàng 9–10, KL nhà thầu G, Vận chuyển J, mô tả C+D)"
 
 
@@ -359,4 +361,13 @@ def check_frame_multi(path, report):
     assert sm["F8"].value and "WEC" in sm["F8"].value and sm["F20"].value == f"='B5 MEP'!L{tot}", (sm["F8"].value, sm["F20"].value)
     warns = (report.get("log") or {}).get("warn") or []
     assert not any("THÀNH TIỀN" in w for w in warns), warns
+    # PART: chỉ mục B (thoát nước mưa) có khung; đường & cảnh quan giữ nguyên; Summary lấy ô TỔNG PHẦN MEP
+    e6 = wb["B6 Land&Ext"]
+    rows = {str(e6[f"C{rr}"].value): rr for rr in range(11, e6.max_row + 1)}
+    assert e6[f"H{rows['uPVC D160']}"].value == f"=ROUND(O{rows['uPVC D160']}*$O$2,0)", "mục MEP phải có khung"
+    for nm in ("Asphalt paving 50mm", "Grass planting"):
+        assert e6[f"H{rows[nm]}"].value is None and e6[f"L{rows[nm]}"].value.startswith("=IF(ISNUMBER"), (nm, "phần không MEP giữ nguyên")
+    t6 = rows["TOTAL CARRIED TO SUMMARY"]
+    assert e6[f"O{t6}"].value == "TỔNG PHẦN MEP – WEC" and e6[f"P{t6}"].value.startswith("=SUBTOTAL(9,L"), (e6[f"O{t6}"].value, e6[f"P{t6}"].value)
+    assert sm["F22"].value == f"='B6 Land&Ext'!P{t6}", sm["F22"].value
     return "khung form nhiều hệ OK (không chèn cột, L=N(G)*K, K gồm Vận chuyển, hệ theo mục, dòng tổng bill, Summary 'Amount')"

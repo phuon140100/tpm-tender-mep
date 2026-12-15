@@ -2,7 +2,7 @@
 // Dùng chung cho giao diện add-in và bộ kiểm thử.
 
 export const SYSTEMS = [
-  ["E", "Điện"], ["ELV", "Điện nhẹ"], ["P", "Cấp thoát nước"], ["F", "PCCC"], ["MVAC", "Điều hòa - thông gió"], ["EQ", "Phần thiết bị"], ["AUTO", "Nhiều hệ – tự nhận theo mục"],
+  ["E", "Điện"], ["ELV", "Điện nhẹ"], ["P", "Cấp thoát nước"], ["F", "PCCC"], ["MVAC", "Điều hòa - thông gió"], ["EQ", "Phần thiết bị"], ["AUTO", "Nhiều hệ – tự nhận theo mục"], ["PART", "Chỉ các mục MEP trong sheet"],
 ];
 export const FACTOR_LABELS = {
   W_RATE: "W Rate|hệ số chung", W_PRELIM: "W-PRELIM|chi phí chung", NTP: "NTP|thầu phụ mua", WEC: "WEC|WEC mua", PRE: "PRE|Subc_prelim, NC",
@@ -19,6 +19,7 @@ export function defaultRoles(scan) {
   const roles = {};
   for (const s of scan.sheets) {
     if (s.kind === "MEP" && s.frameable) roles[s.sheet] = { role: "MEP", code: s.system };
+    else if (s.kind === "LAN_MEP" && s.system === "PART" && s.frameable) roles[s.sheet] = { role: "MEP", code: "PART" };   // có mục MEP bên trong
     else if (s.kind === "TONG_HOP") roles[s.sheet] = { role: "SUMMARY" };
     else roles[s.sheet] = { role: "KEEP" };
   }

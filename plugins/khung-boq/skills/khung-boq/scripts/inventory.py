@@ -227,6 +227,28 @@ def detect_layout(ws):
     return r, f, c
 
 
+def mep_sections(ws, first, cols):
+    """Mục MEP nằm TRONG sheet không phải MEP (VD "C. STORM DRAINAGE SYSTEM" trong sheet hạ tầng, "C. MEP WORKS" trong
+    sheet Totem): tiêu đề mục có STT chữ (mục lớn 1 chữ cái hoặc có SUBTOTAL) khớp từ khóa hệ – chốt 15.12.2026."""
+    sc, dc, d2, ac = cols.get("stt"), cols.get("desc"), cols.get("desc2"), cols.get("amt")
+    if not (sc and dc):
+        return []
+    out = []
+    for r in range(first or 10, ws.max_row + 1):
+        code = ws[f"{sc}{r}"].value
+        if not isinstance(code, str) or code.startswith("=") or not code.strip():
+            continue
+        amt = ws[f"{ac}{r}"].value if ac else None
+        if not (re.fullmatch(r"\s*[A-Z]\s*", code) or (isinstance(amt, str) and "SUBTOTAL" in amt.upper())):
+            continue
+        t = re.sub(r"dien (tich|giai)|mat dien", " ", norm(f"{ws[f'{dc}{r}'].value or ''} {ws[f'{d2}{r}'].value if d2 else ''}"))
+        for rx, c in SYS_KW:
+            if re.search(rx, t):
+                out.append(f"{code.strip()}. {str(ws[f'{dc}{r}'].value).strip()[:45]}")
+                break
+    return out
+
+
 def main(path, out=None):
     wb = openpyxl.load_workbook(path)
     res = []
@@ -272,6 +294,11 @@ def main(path, out=None):
                     reason = (hit[0] if hit else mb.group(0))[:70]
             elif sysc:
                 kind = "MEP"
+            if kind in ("KHAC", "KHONG_MEP", "LAN_MEP") and not re.search(r"preliminar|chi phi chung|cover|bia", norm(ws.title) + " " + nt):
+                secs = mep_sections(ws, first, cols)
+                if secs:
+                    kind, sysc = "LAN_MEP", "PART"     # chỉ dựng khung các mục MEP trong sheet
+                    reason = "; ".join(secs[:4]) + (f" … (+{len(secs) - 4})" if len(secs) > 4 else "")
         res.append({"sheet": ws.title, "title": t, "kind": kind, "system": sysc,
                     "reason": reason, "header_row": hdr, "first_data_row": first, "cols": cols, "rows": ws.max_row,
                     "qty_parts": qty_parts})

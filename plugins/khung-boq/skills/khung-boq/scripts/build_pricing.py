@@ -367,6 +367,18 @@ def text_amount(v):
         and not re.fullmatch(r"[\d.,\s()\-…]+", v.strip()) and "SUBTOTAL" not in v.upper()
 
 
+def top_code_fn(ws, lay, first, last):
+    """STT của MỤC LỚN: 1 chữ cái A/B/C… (khi sheet cũng dùng số La Mã II/III/IV cho mục con thì I/V/X là La Mã);
+    sheet không có mục chữ cái -> mục lớn là số La Mã."""
+    codes = {str(ws[f"{lay.stt}{r}"].value).strip() for r in range(first, last + 1)
+             if isinstance(ws[f"{lay.stt}{r}"].value, str) and not ws[f"{lay.stt}{r}"].value.startswith("=")}
+    roman = any(re.fullmatch(r"[IVX]{2,}", c) for c in codes)
+    letters = [c for c in codes if re.fullmatch(r"[A-Z]", c) and not (roman and c in "IVX")]
+    if letters:
+        return lambda c: isinstance(c, str) and re.fullmatch(r"[A-Z]", c.strip() or "-") and not (roman and c.strip() in "IVX")
+    return lambda c: isinstance(c, str) and re.fullmatch(r"[IVX]+", c.strip() or "-")
+
+
 def build_detail_sheet(ws, system, cfg, st, lay):
     first = cfg["layout"].get("first_data_row", 10)
     hdr = cfg["layout"].get("header_row", 7)
@@ -445,23 +457,31 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     head_row = None
     own = lay.own_qw
     st["sys_count"] = None
-    multi = system == "AUTO"                 # sheet gộp nhiều hệ: hệ của từng dòng = hệ của MỤC gần nhất phía trên
+    part = system == "PART"                  # sheet KHÔNG phải MEP nhưng có MỤC MEP bên trong: chỉ dựng khung các mục MEP
+    multi = system == "AUTO" or part         # sheet gộp nhiều hệ: hệ của từng dòng = hệ của MỤC gần nhất phía trên
     cur_sys = None
     sys_count = Counter()
+    top_code = top_code_fn(ws, lay, first, last)
+    lay.part_runs, run0 = [], None           # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP
     for r in range(first, last + 1):
         av = ws[f"{AMT}{r}"].value
         dv = ws[f"{D}{r}"].value
         dv2 = ws[f"{lay.desc2}{r}"].value if lay.desc2 else None
         if multi and not is_item_row(ws, r, first, lay):
             code_ = ws[f"{lay.stt}{r}"].value
-            ht = norm_txt(f"{dv or ''} {dv2 or ''}")
-            if isinstance(code_, str) and re.fullmatch(r"\s*[A-Z]\s*", code_):
+            ht = re.sub(r"dien (tich|giai)|mat dien", " ", norm_txt(f"{dv or ''} {dv2 or ''}"))
+            if top_code(code_):
                 cur_sys = None                   # mục lớn A/B/C/D: bắt đầu phần mới -> chờ tiêu đề hệ
             if ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()):
                 for rx, c_ in SYS_KW:
                     if re.search(rx, ht):
                         cur_sys = c_
                         break
+        if part:                                 # ghi lại đoạn mục MEP
+            if cur_sys and run0 is None:
+                run0 = r
+            elif not cur_sys and run0 is not None:
+                lay.part_runs.append((run0, r - 1)); run0 = None
         row_sys = (cur_sys or "MIX") if multi else system
         if isinstance(av, str) and "SUBTOTAL" in av.upper():
             if not own:
@@ -484,6 +504,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                     ws[f"{AW}{r}"] = av              # "Excluded" -> Thành tiền WEC cũng "Excluded"
             if is_excluded(av) and ws[f"{U}{r}"].value:
                 st["excluded"] = st.get("excluded", 0) + 1
+            continue
+        if part and not cur_sys:                 # dòng hạng mục thuộc phần KHÔNG MEP (kết cấu, san lấp…): giữ nguyên, không dựng khung
             continue
         sys_count[row_sys] += 1
 
@@ -598,6 +620,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             if c in (W["CODE"], W.get("CODE2"), W["FACTOR"]):
                 cell.alignment = Alignment(horizontal="center", vertical="center")
 
+    if part and run0 is not None:
+        lay.part_runs.append((run0, None))      # tới trước dòng TỔNG (chốt sau khi tìm dòng tổng)
     if multi:
         SYSN = {"E": "Điện", "ELV": "Điện nhẹ", "P": "Cấp thoát nước", "F": "PCCC", "MVAC": "ĐHKK-TG", "EQ": "Thiết bị", "MIX": "chưa rõ hệ"}
         st["sys_count"] = dict(sys_count)
@@ -660,6 +684,30 @@ def set_print_view(ws, lay, tot):
     v = ws.sheet_view
     v.view = "pageBreakPreview"
     v.zoomScaleSheetLayoutView = v.zoomScaleSheetLayoutView or (v.zoomScale if v.zoomScale and v.zoomScale != 100 else 85)
+
+
+def part_total(ws, lay, tot):
+    """Sheet PART: ô TỔNG PHẦN MEP (WEC + CĐT) = SUBTOTAL các đoạn mục MEP; INDEX/Summary lấy ô này thay cho dòng tổng sheet."""
+    runs = getattr(lay, "part_runs", None)
+    if not runs:
+        lay.part_cells = None
+        return
+    end_default = (tot - 1) if tot else ws.max_row
+    rr = [(a, b if b is not None else end_default) for a, b in runs]
+    row = tot or (ws.max_row + 2)
+    W = lay.w
+    fw = "+".join(f"SUBTOTAL(9,{lay.amtw}{a}:{lay.amtw}{b})" for a, b in rr)
+    fc = "+".join(f"SUBTOTAL(9,{lay.amt}{a}:{lay.amt}{b})" for a, b in rr)
+    ws[f"{W['MAT_SEL']}{row}"] = "TỔNG PHẦN MEP – WEC"
+    ws[f"{W['LAB_SEL']}{row}"] = "=" + fw
+    ws[f"{W['MAT_SRC']}{row}"] = "TỔNG PHẦN MEP – CĐT"
+    ws[f"{W['LAB_SRC']}{row}"] = "=" + fc
+    for c in (W["MAT_SEL"], W["LAB_SEL"], W["MAT_SRC"], W["LAB_SRC"]):
+        ws[f"{c}{row}"].font, ws[f"{c}{row}"].border = FONT_B, BOX_BLACK
+    ws[f"{W['LAB_SEL']}{row}"].number_format = ws[f"{W['LAB_SRC']}{row}"].number_format = NUM
+    lay.part_cells = (f"{W['LAB_SEL']}{row}", f"{W['LAB_SRC']}{row}")
+    LOG["info"].append(f"{ws.title}: chỉ dựng khung {len(rr)} mục MEP (dòng " + ", ".join(f"{a}–{b}" for a, b in rr)
+                       + f"); TỔNG PHẦN MEP ở {lay.part_cells[0]} (WEC) / {lay.part_cells[1]} (CĐT)")
 
 
 def find_total_row(ws, lay, first=None):
@@ -823,8 +871,13 @@ def build_index(wb, cfg, detail, lays, totrow, used):
     for c, v in ((1, "STT"), (2, "TỔNG HỢP GÓI THẦU MEP"), (3, "THÔNG SỐ"), (4, "TỶ LỆ")):
         ws.cell(r, c, v).font = FONT_B
         ws.cell(r, c).fill = FILL_HDR
-    sum_k = "+".join(f"'{s}'!{lays[s].amtw}{totrow[s]}" for s in detail if totrow.get(s)) or "0"
-    sum_j = "+".join(f"'{s}'!{lays[s].amt}{totrow[s]}" for s in detail if totrow.get(s)) or "0"
+    def _ref(s, i):                                    # sheet PART: lấy ô TỔNG PHẦN MEP thay cho dòng tổng sheet
+        pc = getattr(lays[s], "part_cells", None)
+        if pc:
+            return f"'{s}'!{pc[i]}"
+        return f"'{s}'!{(lays[s].amtw if i == 0 else lays[s].amt)}{totrow[s]}" if totrow.get(s) else None
+    sum_k = "+".join(x for x in (_ref(s, 0) for s in detail) if x) or "0"
+    sum_j = "+".join(x for x in (_ref(s, 1) for s in detail) if x) or "0"
     rows = [
         ("1", "Hệ số Wealthcons (W Rate)", "=J2", None),
         ("2", "Chi phí Prelim (VNĐ)", f"=K{tot}*(K2-1)", f"=IFERROR(C{r+2}/C{r+4},0)"),
@@ -948,7 +1001,8 @@ def add_wec_to_summaries(wb, detail, lays, summary_sheets, totrow):
             if sn in detail:
                 # dòng trỏ tới sheet MEP: ô WEC LUÔN lấy dòng TỔNG CỘNG của sheet đó (cột Thành tiền WEC), kể cả khi ô THÀNH TIỀN của CĐT trỏ lệch cột/dòng
                 tr = totrow.get(sn) or int(mo.group(4))
-                ws.cell(r, wcol, f"='{sn}'!{lays[sn].amtw}{tr}")
+                pc = getattr(lays[sn], "part_cells", None)
+                ws.cell(r, wcol, f"='{sn}'!{pc[0]}" if pc else f"='{sn}'!{lays[sn].amtw}{tr}")
                 if mo.group(3) != lays[sn].amt or int(mo.group(4)) != tr:
                     LOG["warn"].append(f"{sname}!{L(amt_col)}{r}: CĐT trỏ {v} (lệch cột/dòng so với dòng TỔNG CỘNG của '{sn}') – cột WEC đã trỏ đúng, ô CĐT giữ nguyên")
             elif v.upper().startswith(("=SUBTOTAL", "=SUM(")):
@@ -1135,6 +1189,7 @@ def main(cfg_path):
         set_freeze(ws, f"A{lay_cfg['first_data_row']}")   # khóa dòng tiêu đề (hàng 1..9); bỏ freeze lệch của form CĐT
         totrow[s] = find_total_row(ws, lay, lay_cfg["first_data_row"])
         fix_total_wec(ws, lay, lay_cfg["first_data_row"], totrow[s])
+        part_total(ws, lay, totrow[s])
         set_print_view(ws, lay, totrow[s])
         border_all(ws, lay, cfg, totrow[s])
         if not totrow[s]:
