@@ -201,6 +201,37 @@ async function main() {
     ok("cột \"NC + MTC\" = nhân công: sheet dựng khung được, 3 dòng MEP");
   } catch (e) { bad("NC + MTC", e); }
 
+  console.log("\n[9] Tiêu đề cột lạ: suy theo công thức / vị trí, báo rõ cột thiếu, cho chọn cột tay");
+  try {
+    await call(`make_fixture.main_struct("/work/fixture_struct.xlsx")`);
+    const fx = py.FS.readFile("/work/fixture_struct.xlsx");
+    const sc = await scanWorkbook(py, fx);
+    const by = Object.fromEntries(sc.sheets.map((s) => [s.sheet, s]));
+    const want = { F1: { mat: "G", lab: "H", tot: "I", amt: "J" }, F2: { mat: "G", lab: "H", tot: "I" } };
+    for (const [nm, w] of Object.entries(want))
+      for (const [k, v] of Object.entries(w))
+        if (by[nm].cols[k] !== v) throw new Error(`${nm}: cột ${k} = ${by[nm].cols[k]} (mong ${v}); cols=${JSON.stringify(by[nm].cols)}`);
+    if (!by.F1.frameable || !(by.F1.guessed || []).includes("lab")) throw new Error("F1 phải dựng được và ghi nhận đã suy cột NC: " + JSON.stringify(by.F1));
+    if (by.F3.frameable || !by.F3.missing.includes("lab") || !by.F3.missing.includes("tot")) throw new Error("F3 phải báo thiếu NC/Tổng: " + JSON.stringify(by.F3.missing));
+    ok("suy cột theo công thức (F1) và vị trí (F2); F3 báo thiếu Nhân công, Tổng");
+    // F3: người dùng tự gõ cột -> cấu hình hợp lệ, cột được ghi đè; chưa gõ -> lỗi nói rõ cột thiếu
+    const { cfgmod } = { cfgmod: await import("../addin/js/cfg.mjs") };
+    const base = { project_name: "X", rate_sheet: false, factors: {} };
+    const e1 = cfgmod.makeCfg(sc, { ...base, roles: { F3: { role: "MEP", code: "P" } } });
+    if (e1.cfg || !e1.errors.some((x) => x.includes("Đơn giá Nhân công") && x.includes("Đơn giá Tổng"))) throw new Error("lỗi F3 chưa nói rõ cột thiếu: " + e1.errors.join(" | "));
+    const e2 = cfgmod.makeCfg(sc, { ...base, roles: { F3: { role: "MEP", code: "P", cols: { mat: "G", lab: "I", tot: "J", amt: "H" } } } });
+    if (!e2.cfg || e2.cfg.layout.sheet_cols.F3.lab !== "I" || e2.cfg.layout.sheet_cols.F3.note !== "I") throw new Error("chọn cột tay không vào cfg: " + JSON.stringify(e2.errors.concat([e2.cfg && e2.cfg.layout.sheet_cols.F3])));
+    const e3 = cfgmod.makeCfg(sc, { ...base, roles: {} });
+    if (!e3.errors.some((x) => x.includes('Sheet "F3" thiếu cột'))) throw new Error("'Chưa có sheet MEP' phải chỉ ra sheet thiếu cột: " + e3.errors.join(" | "));
+    ok("thông báo nói rõ cột thiếu; cột gõ tay được dùng khi dựng khung");
+    // F1 dựng khung thật bằng cột suy ra
+    const { cfg } = cfgmod.makeCfg(sc, { ...base, roles: { F1: { role: "MEP", code: "P" } } });
+    py.FS.writeFile("/work/input.xlsx", fx);
+    const built = await buildFrame(py, cfg);
+    if (built.report.total.items !== 3) throw new Error("F1 dựng khung: " + built.report.total.items + " dòng (mong 3)");
+    ok("sheet có tiêu đề lạ vẫn dựng khung được (3 dòng)");
+  } catch (e) { bad("suy cột theo cấu trúc", e); }
+
   console.log("\n[6] Luật gán mã theo khung làm giá chính thức (MIS VER 01)");
   try {
     ok(await call(`checks.check_autocode_ver01()`));

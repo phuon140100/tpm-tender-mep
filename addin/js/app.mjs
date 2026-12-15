@@ -2,7 +2,7 @@
 // (khung-boq: build_pricing.py…, điền-giá: chon_gia.py) chạy qua worker.mjs. File này chỉ hỏi – hiển thị – đọc/ghi Excel.
 // ?v=<VERSION> truyền xuống mọi module con (cfg, worker, pyrt) để không dùng bản cũ trong bộ nhớ đệm
 const QV = new URL(import.meta.url).search;
-const { SYSTEMS, FACTOR_LABELS, DELETE_HINT, fold, defaultRoles, makeCfg, outputName } = await import("./cfg.mjs" + QV);
+const { SYSTEMS, FACTOR_LABELS, DELETE_HINT, fold, defaultRoles, makeCfg, outputName, FRAME_KEYS, COL_LABELS, effectiveCols, missingCols, isFrameable } = await import("./cfg.mjs" + QV);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -167,8 +167,12 @@ document.querySelectorAll('input[name="k-fac"]').forEach((r) => r.onchange = () 
 
 const ROLE_OPTS = [["MEP", "Dựng khung"], ["MEP_NOCODE", "Dựng – không gán mã"], ["SUMMARY", "Tổng hợp"], ["KEEP", "Giữ nguyên"], ["DELETE", "Xóa sheet"]];
 // Bước 3: nhóm theo vai trò, mỗi sheet 1 dòng gọn; chi tiết (mã hệ, mã chung, mục MEP) mở khi bấm ▸
-const GROUPS = [["build", "Dựng khung", (r) => r === "MEP" || r === "MEP_NOCODE"], ["sum", "Bảng tổng hợp", (r) => r === "SUMMARY"],
-  ["del", "Xóa sheet", (r) => r === "DELETE"], ["keep", "Giữ nguyên", (r) => r === "KEEP"]];
+// sheet MEP add-in chưa xác định đủ cột -> nhóm "Cần chọn cột" luôn hiện (không vùi trong "Giữ nguyên" đang thu gọn)
+const needCols = (s, rr) => /MEP/.test(s.kind) && !!(s.cols && s.cols.unit) && missingCols(s, rr).length > 0;
+const GROUPS = [["build", "Dựng khung", (r) => r === "MEP" || r === "MEP_NOCODE"],
+  ["fix", "Cần chọn cột – gõ chữ cái cột để dựng khung", (r, s, rr) => r === "KEEP" && needCols(s, rr)],
+  ["sum", "Bảng tổng hợp", (r) => r === "SUMMARY"],
+  ["del", "Xóa sheet", (r) => r === "DELETE"], ["keep", "Giữ nguyên", (r, s, rr) => r === "KEEP" && !needCols(s, rr)]];
 const SYSN = Object.fromEntries(SYSTEMS);
 function shortReason(s) {
   if (!s.reason) return "";
@@ -187,34 +191,45 @@ function renderSheets() {
   const item = (s, i) => {
     const r = S.roles[s.sheet] || { role: "KEEP" };
     const isMep = r.role === "MEP" || r.role === "MEP_NOCODE";
+    // sheet trông như bảng khối lượng (có cột ĐVT): cho xem/sửa cột; thiếu cột -> mở sẵn để người dùng gõ chữ cái cột
+    const cand = !!(s.cols && s.cols.unit), fr = isFrameable(s, r), miss = cand ? missingCols(s, r) : [];
+    if (cand && miss.length && S.open[s.sheet] === undefined && /MEP/.test(s.kind)) S.open[s.sheet] = true;
     const code = r.code || (r.role === "MEP_NOCODE" ? "MIX" : s.system);
     const title = (s.title || "").trim();
     let meta = "";
     if (isMep) meta = s.system === "PART" || code === "PART" ? `Chỉ mục MEP: ${esc(shortReason(s))}` : code === "AUTO" ? "Nhiều hệ – tự nhận theo mục" : esc(SYSN[code] || code);
     else if (title && fold(title) !== fold(s.sheet)) meta = esc(title.slice(0, 90));
-    const flags = (!s.frameable && s.cols && s.cols.unit ? `<span class="flag" title="Thiếu cột Vật tư / Nhân công / Tổng – không dựng khung được">khác bố cục</span>` : "")
+    const flags = (cand && miss.length ? `<span class="flag" title="Bấm ▸ rồi gõ chữ cái cột">thiếu cột ${esc(miss.map((k) => COL_LABELS[k]).join(", "))}</span>` : "")
+      + (cand && !miss.length && (s.guessed || []).length && !(r.cols && Object.keys(r.cols).length)
+        ? `<span class="flag ok" title="Chữ tiêu đề không rõ – add-in suy theo công thức/vị trí cột: ${esc(s.guessed.map((k) => COL_LABELS[k] || k).join(", "))}. Bấm ▸ để xem.">đã suy cột</span>` : "")
       + (DELETE_HINT.test(fold(s.title + " " + s.sheet)) && r.role !== "DELETE" ? `<span class="flag" title="Dự án trước từng xóa sheet loại này">gợi ý xóa</span>` : "")
       + (r.force_code ? `<span class="flag ok" title="Mọi dòng gán mã này">mã ${esc(r.force_code)}</span>` : "");
-    const open = isMep && S.open[s.sheet];
+    const canOpen = isMep || cand;
+    const open = canOpen && S.open[s.sheet];
+    const ec = effectiveCols(s, r);
+    const colEdit = cand ? `<div class="sr-cols">
+          <div class="sr-cols-h">Cột của sheet (hàng tiêu đề ${esc(s.header_row || "?")}) – sai/thiếu thì gõ chữ cái cột:</div>
+          ${FRAME_KEYS.map((k) => `<label class="${ec[k] ? "" : "miss"}">${esc(COL_LABELS[k])}<input data-i="${i}" data-col="${k}" maxlength="3" value="${esc(ec[k] || "")}" placeholder="?"></label>`).join("")}
+        </div>` : "";
     const detail = open ? `<div class="sr-detail">
         ${s.reason && s.system === "PART" ? `<ul class="sr-full">${s.reason.split(/;\s*/).filter(Boolean).map((x) => `<li>${esc(niceSec(x))}</li>`).join("")}</ul>` : ""}
-        <div class="sr-code">
+        ${isMep ? `<div class="sr-code">
           <label>Mã hệ<select data-i="${i}" data-k="code">${(r.role === "MEP_NOCODE" ? [["MIX", "Lẫn MEP"]] : []).concat(SYSTEMS).map(([v, t]) => `<option value="${v}" ${v === code ? "selected" : ""}>${v} – ${t}</option>`).join("")}</select></label>
           <label>Mã chung<input data-i="${i}" data-k="force_code" placeholder="tùy chọn" title="Gán 1 mã cho mọi dòng của sheet (XLNT → WTS, Hồ bơi → SWIMMING)" value="${esc(r.force_code || "")}"></label>
-        </div></div>` : "";
+        </div>` : ""}${colEdit}</div>` : "";
     return `<div class="sr ${isMep ? "is-mep" : ""} ${r.role === "DELETE" ? "is-del" : ""} ${open ? "open" : ""}">
       <div class="sr-main">
-        ${isMep ? `<button class="sr-tog" data-tog="${esc(s.sheet)}" title="Mã hệ / mã chung">${open ? "▾" : "▸"}</button>` : `<span class="sr-tog off"></span>`}
-        <div class="sr-txt"${isMep ? ` data-tog="${esc(s.sheet)}"` : ""}>
+        ${canOpen ? `<button class="sr-tog" data-tog="${esc(s.sheet)}" title="Mã hệ / cột của sheet">${open ? "▾" : "▸"}</button>` : `<span class="sr-tog off"></span>`}
+        <div class="sr-txt"${canOpen ? ` data-tog="${esc(s.sheet)}"` : ""}>
           <div class="sr-name">${esc(s.sheet)}${isMep ? `<span class="code">${esc(code)}</span>` : ""}</div>
           ${meta || flags ? `<div class="sr-meta" title="${esc(s.reason || title)}">${flags}${meta}</div>` : ""}
         </div>
-        <select class="sr-role" data-i="${i}" data-k="role">${ROLE_OPTS.map(([v, t]) => `<option value="${v}" ${v === r.role ? "selected" : ""} ${(v.startsWith("MEP") && !s.frameable) ? "disabled" : ""}>${t}</option>`).join("")}</select>
+        <select class="sr-role" data-i="${i}" data-k="role">${ROLE_OPTS.map(([v, t]) => `<option value="${v}" ${v === r.role ? "selected" : ""} ${(v.startsWith("MEP") && !fr) ? "disabled" : ""}>${t}</option>`).join("")}</select>
       </div>${detail}</div>`;
   };
   const list = S.scan.sheets.map((s, i) => [s, i]);
   $("k-sheets").innerHTML = GROUPS.map(([key, label, f]) => {
-    const g = list.filter(([s]) => f((S.roles[s.sheet] || { role: "KEEP" }).role));
+    const g = list.filter(([s]) => { const rr = S.roles[s.sheet] || { role: "KEEP" }; return f(rr.role, s, rr); });
     if (!g.length) return "";
     const body = g.map(([s, i]) => item(s, i)).join("");
     const head = `<span class="g-lbl">${label}</span><span class="g-n">${g.length}</span>`;
@@ -225,7 +240,14 @@ function renderSheets() {
   if (det) det.ontoggle = () => { S.keepOpen = det.open; };
   $("k-sheets").querySelectorAll("[data-tog]").forEach((el) => el.onclick = () => { S.open[el.dataset.tog] = !S.open[el.dataset.tog]; renderSheets(); });
   $("k-sheets").querySelectorAll("select,input").forEach((el) => el.onchange = () => {
-    const s = S.scan.sheets[+el.dataset.i], r = S.roles[s.sheet] = S.roles[s.sheet] || {};
+    const s = S.scan.sheets[+el.dataset.i], r = S.roles[s.sheet] = S.roles[s.sheet] || { role: "KEEP" };
+    if (el.dataset.col) {                       // người dùng gõ chữ cái cột
+      const was = isFrameable(s, r);
+      r.cols = Object.assign({}, r.cols, { [el.dataset.col]: el.value.trim().toUpperCase() });
+      if (!was && isFrameable(s, r) && r.role === "KEEP" && /MEP/.test(s.kind)) { r.role = "MEP"; r.code = s.system || "E"; }
+      S.open[s.sheet] = true;
+      return renderSheets();
+    }
     r[el.dataset.k] = el.value;
     if (el.dataset.k === "role") { if (r.role === "MEP") r.code = s.system || "E"; if (r.role === "MEP_NOCODE") r.code = "MIX"; }
     renderSheets();
@@ -234,6 +256,7 @@ function renderSheets() {
   const kinds = S.scan.layout_kinds;
   const w = [];
   if (mixed.length) w.push(`<b>${mixed.map((s) => esc(s.sheet)).join(", ")}</b>: dựng khung không tự gán mã – dòng chưa có mã sẽ báo #N/A tới khi bạn gán.`);
+  if ((S.scan.notes || []).length) w.push("<b>Add-in tự xử lý khi dựng khung:</b><br>• " + S.scan.notes.map(esc).join("<br>• "));
   if (kinds > 1) w.push(`Các sheet MEP có ${kinds} kiểu bố cục cột khác nhau – mỗi sheet được dựng theo đúng cột của chính nó; hãy kiểm tra kỹ kết quả.`);
   $("k-sheetwarn").innerHTML = w.join("<br><br>");
   $("k-sheetwarn").classList.toggle("hidden", !w.length);

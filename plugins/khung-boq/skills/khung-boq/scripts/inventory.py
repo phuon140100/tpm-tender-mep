@@ -8,6 +8,9 @@ import json
 import re
 import sys
 import unicodedata
+from collections import Counter
+
+_LAST_WB = None
 
 import openpyxl
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
@@ -95,6 +98,20 @@ def has_sheet_links(ws, min_row=7):
                for row in ws.iter_rows(min_row=min_row, max_row=min(ws.max_row, 200)) for c in row)
 
 
+# Chữ nhận diện cột con dưới ĐƠN GIÁ (đã bỏ dấu, chữ thường) – mở rộng 15.12.2026 cho nhiều cách ghi của CĐT
+def _is_mat(v):
+    return bool(re.match(r"(vat tu|vat lieu|vt\b|supply\b)", v)) or "material" in v
+
+
+def _is_lab(v):
+    return bool(re.match(r"(nhan cong|nc\b|mtc\b|may thi cong|lap dat|thi cong|installation|install\b|nhan luc)", v)) \
+        or "labor" in v or "labour" in v or "workmanship" in v or "manpower" in v
+
+
+def _is_tot(v):
+    return bool(re.match(r"(tong|cong\b|sum\b|don gia tong hop|combined)", v)) or "total" in v
+
+
 def _sub_header(ws, r_sub, cols):
     """Hàng tiêu đề phụ dưới ĐƠN GIÁ / THÀNH TIỀN (VT / NC / [Hao hụt | Vận chuyển] / Tổng).
     Form có CẢ nhóm Đơn giá VÀ nhóm Thành tiền chia cột con (VD dự án thứ ba – alias TGI: Đơn giá VT|NC|HH|Tổng, Thành tiền
@@ -102,23 +119,28 @@ def _sub_header(ws, r_sub, cols):
     chính (amt). Trước 15.12.2026 các chữ lặp lại ghi đè nhau -> lấy nhầm cột thành tiền làm đơn giá -> tham chiếu vòng #VALUE!.
     "Hao hụt / Wastage" của nhóm Đơn giá được cộng vào Tổng như Vận chuyển (trans). Trả True nếu có hàng phụ."""
     a0 = CI(cols["amt"]) if cols.get("amt") else 10 ** 6
+    if cols.get("amt"):
+        cols.setdefault("_amt0", cols["amt"])               # cột đầu nhóm THÀNH TIỀN (cho suy luận theo vị trí)
+    q0 = CI(cols["qty"]) if cols.get("qty") else 0
     sub = False
     for c in ws[r_sub]:
         v = norm(c.value) if c.value is not None and not (isinstance(c.value, str) and c.value.startswith("=")) else ""
         if not v:
             continue
         if c.column >= a0:                                   # nhóm THÀNH TIỀN: chỉ lấy cột Tổng làm cột thành tiền chính
-            if v.startswith("tong") or "total" in v:
+            if _is_tot(v):
                 cols["amt"] = L(c.column); sub = True
-            elif v.startswith(("vat tu", "nhan cong", "hao hut", "nc", "mtc")) or "material" in v or "labo" in v:
+            elif _is_mat(v) or _is_lab(v) or v.startswith("hao hut"):
                 sub = True
             continue
-        if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
+        if q0 and c.column <= q0 and _field_of(v) != "qtyw":
+            continue                                         # cột mô tả/quy cách bên trái KL không phải cột đơn giá
+        if _is_mat(v): cols["mat"] = L(c.column); sub = True
         # "NC + MTC" (nhân công + máy thi công) cũng là cột NHÂN CÔNG (alias TLDA 15.12.2026: trước đây không nhận -> sheet
-        # thiếu cột nhân công -> "Chưa có sheet MEP nào để dựng khung")
-        elif v.startswith("nhan cong") or "labor" in v or "labour" in v or re.match(r"(nc|mtc)\b", v) or "may thi cong" in v:
+        # thiếu cột nhân công -> "Chưa có sheet MEP nào để dựng khung"); thêm Lắp đặt / Installation / Labour & plant…
+        elif _is_lab(v):
             cols["lab"] = L(c.column); sub = True
-        elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
+        elif _is_tot(v): cols["tot"] = L(c.column); sub = True
         elif "transport" in v or v.startswith("van chuyen") or v.startswith("hao hut") or "wastage" in v:
             cols["trans"] = L(c.column); sub = True
         elif _field_of(v) == "qtyw": cols.setdefault("qtyw", L(c.column))
@@ -272,6 +294,113 @@ def detect_layout(ws):
     return r, f, c
 
 
+_REF = r"\$?([A-Z]{1,3})\$?(\d+)"
+
+
+def _formula_shape(f, r):
+    """Nhận dạng công thức của 1 ô ở hàng r: ('sum', [cột…]) khi cộng các ô CÙNG HÀNG (=G9+H9, =SUM(E9:G9), =ROUND(G9+H9,0));
+    ('mul', [cột, cột]) khi nhân 2 ô cùng hàng (=F9*I9, =+$D9*E9, =ROUND(F9*I9,0)); None nếu khác."""
+    s = f[1:].upper().replace(" ", "").lstrip("+")
+    s = re.sub(r"^(ROUND|IFERROR|N)\((.*?)(,-?\d+\))?$", r"\2", s) if s.startswith(("ROUND(", "N(")) else s
+    s = s.strip("()")
+    m = re.fullmatch(rf"SUM\({_REF}:{_REF}\)", s)
+    if m and int(m.group(2)) == r == int(m.group(4)):
+        a, b = CI(m.group(1)), CI(m.group(3))
+        return ("sum", [L(x) for x in range(a, b + 1)])
+    parts = s.split("+")
+    if len(parts) >= 2 and all(re.fullmatch(_REF, p) for p in parts):
+        refs = [re.fullmatch(_REF, p) for p in parts]
+        if all(int(x.group(2)) == r for x in refs):
+            return ("sum", [x.group(1) for x in refs])
+    m = re.fullmatch(rf"\+?{_REF}\*\+?{_REF}", s)
+    if m and int(m.group(2)) == r == int(m.group(4)):
+        return ("mul", [m.group(1), m.group(3)])
+    return None
+
+
+def infer_by_structure(ws, hdr, first, cols):
+    """Suy cột ĐƠN GIÁ VT / NC / Tổng / THÀNH TIỀN theo CẤU TRÚC khi chữ tiêu đề không nhận ra (cách người làm giá đọc file –
+    chốt 15.12.2026): (1) theo CÔNG THỨC dòng hạng mục: cột Tổng = cột cộng các ô cùng hàng (=G+H…), các số hạng là VT, NC
+    (số hạng thứ 3 = vận chuyển/hao hụt); cột Thành tiền = KL × Tổng. (2) form trống công thức: các cột có tiêu đề nằm GIỮA
+    cột KL và nhóm Thành tiền, theo thứ tự = VT, NC, [phụ], Tổng. Chỉ điền cột còn thiếu; trả danh sách cột đã suy."""
+    need = [k for k in ("mat", "lab", "tot", "amt") if k not in cols]
+    if not need or not cols.get("qty") or not first:
+        return []
+    q, unit = CI(cols["qty"]), cols.get("unit")
+    sums, muls, seen = Counter(), Counter(), 0
+    for r in range(first, min(ws.max_row, first + 400) + 1):
+        if unit and not ws[f"{unit}{r}"].value:
+            continue
+        seen += 1
+        for c in ws[r]:
+            v = c.value
+            if c.column <= q or not (isinstance(v, str) and v.startswith("=")):
+                continue
+            sh = _formula_shape(v, r)
+            if not sh:
+                continue
+            kind, ops = sh
+            if kind == "sum" and 2 <= len(ops) <= 4 and all(q < CI(o) < c.column for o in ops):
+                sums[(L(c.column), tuple(ops))] += 1
+            elif kind == "mul" and cols["qty"] in ops:
+                other = ops[1] if ops[0] == cols["qty"] else ops[0]
+                muls[(L(c.column), other)] += 1
+    got = {}
+    if sums:
+        best = [k for k, n in sums.most_common() if n >= 2 or seen <= 3]
+        best.sort(key=lambda k: (not any(o == k[0] for (_, o) in muls), -sums[k]))   # ưu tiên Tổng được nhân với KL
+        if best:
+            tc, ops = best[0]
+            got["tot"], got["mat"], got["lab"] = tc, ops[0], ops[1]
+            if len(ops) == 3:
+                got["trans"] = ops[2]
+            am = [c for (c, o), n in muls.most_common() if o == tc]
+            if am:
+                got["amt"] = am[0]
+    if not {"mat", "lab", "tot"} <= set(got) and hdr:
+        # form trống công thức: theo vị trí các cột có tiêu đề giữa KL và nhóm Thành tiền
+        a = CI(cols.get("_amt0") or cols.get("amt")) if (cols.get("_amt0") or cols.get("amt")) else None
+        if a:
+            mid = [x for x in range(q + 1, a)
+                   if L(x) != cols.get("qtyw") and any(ws.cell(rr, x).value not in (None, "") for rr in range(hdr, first))]
+            if len(mid) in (3, 4):
+                got = {"mat": L(mid[0]), "lab": L(mid[1]), "tot": L(mid[-1]), **({"trans": L(mid[2])} if len(mid) == 4 else {})}
+    done = []
+    for k, v in got.items():
+        if k not in cols and v:
+            cols[k] = v
+            done.append(k)
+    return done
+
+
+def precheck(wb):
+    """Rà trước những thứ đã làm hỏng file thật (chương trình tự xử lý khi dựng khung) – chỉ để BÁO cho người dùng."""
+    fn = re.compile(r"(?<![\w.])(CONCAT|TEXTJOIN|IFS|XLOOKUP|SWITCH|MAXIFS|MINIFS|FILTER|UNIQUE|SORT)\(|_xludf\.", re.I)
+    n_fn = n_cf = n_nfd = 0
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(max_row=min(ws.max_row, 3000)):
+            for c in row:
+                v = c.value
+                if isinstance(v, str):
+                    if v.startswith("=") and fn.search(re.sub(r'"[^"]*"', "", v)):
+                        n_fn += 1
+                    elif n_nfd < 200 and re.search("[̀-ͯ]", v):
+                        n_nfd += 1
+        try:
+            n_cf += sum(1 for rng in ws.conditional_formatting for rule in rng.rules
+                        if any("#REF!" in str(f) for f in (rule.formula or [])))
+        except Exception:
+            pass
+    notes = []
+    if n_fn:
+        notes.append(f"{n_fn} công thức dùng hàm Excel đời mới thiếu tiền tố (file xuất từ Google Sheets) – sẽ tự sửa để không ra #NAME?")
+    if n_cf:
+        notes.append(f"{n_cf} quy tắc tô màu có điều kiện bị hỏng (#REF!) – sẽ tự bỏ")
+    if n_nfd >= 200:                              # vài ô lẻ có dấu tách rời là bình thường – chỉ báo khi cả file như vậy
+        notes.append("Chữ tiếng Việt lưu dạng dấu tách rời – add-in tự chuẩn hóa khi đọc")
+    return notes
+
+
 def mep_sections(ws, first, cols):
     """Mục MEP nằm TRONG sheet không phải MEP (VD "C. STORM DRAINAGE SYSTEM" trong sheet hạ tầng, "C. MEP WORKS" trong
     sheet Totem): tiêu đề mục có STT chữ (mục lớn 1 chữ cái hoặc có SUBTOTAL) khớp từ khóa hệ – chốt 15.12.2026."""
@@ -302,6 +431,8 @@ def main(path, out=None):
         nt = norm(t)
         hdr, first, cols = detect_layout(ws)
         qty_parts = cols.pop("_qty_parts", None)
+        guessed = infer_by_structure(ws, hdr, first, cols) if cols.get("unit") else []
+        cols.pop("_amt0", None)
         has_unit = bool(cols.get("unit"))
         kind, sysc, reason = "KHAC", None, ""
         if not has_unit:
@@ -343,7 +474,9 @@ def main(path, out=None):
                     reason = "; ".join(secs[:4]) + (f" … (+{len(secs) - 4})" if len(secs) > 4 else "")
         res.append({"sheet": ws.title, "title": t, "kind": kind, "system": sysc,
                     "reason": reason, "header_row": hdr, "first_data_row": first, "cols": cols, "rows": ws.max_row,
-                    "qty_parts": qty_parts})
+                    "qty_parts": qty_parts, "guessed": guessed})
+    global _LAST_WB
+    _LAST_WB = wb                                    # scan() dùng lại để rà trước (khỏi mở file lần 2)
     w = max(len(x["sheet"]) for x in res)
     for x in res:
         print(f"{x['sheet']:<{w}} | {x['kind']:<9} | {x['system'] or '':<4} | hdr={x['header_row']} first={x['first_data_row']} | {x['title'][:55]}" + (f"  <= có mục MEP: {x['reason']}" if x["reason"] else ""))
@@ -403,8 +536,14 @@ def scan(path):
         res = main(path)
     for x in res:
         x["frameable"] = all(k in x["cols"] for k in FRAME_KEYS)
+        # cột còn thiếu (chỉ có nghĩa khi sheet trông như bảng khối lượng – có cột ĐVT) -> giao diện báo rõ + cho chọn tay
+        x["missing"] = [k for k in FRAME_KEYS if k not in x["cols"]] if x["cols"].get("unit") else []
     mep = [x for x in res if x["kind"] == "MEP"]
-    return {"sheets": res, "cfg": suggest_cfg(res, path),
+    try:
+        notes = precheck(_LAST_WB)
+    except Exception as e:                       # rà trước chỉ để báo – không được làm hỏng bước quét
+        notes = [f"(không rà trước được: {e})"]
+    return {"sheets": res, "cfg": suggest_cfg(res, path), "notes": notes,
             "layout_kinds": len({json.dumps(x["cols"], sort_keys=True) for x in mep})}
 
 if __name__ == "__main__":

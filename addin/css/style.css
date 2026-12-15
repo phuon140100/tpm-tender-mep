@@ -63,6 +63,7 @@ tr.nf td { color: var(--mut); }
 .sg-build .sg-h { background: var(--g2); color: var(--g); } .sg-build .g-n { background: var(--g); color: #fff; }
 .sg-del .sg-h { background: #fdecea; color: var(--r); } .sg-del .g-n { background: var(--r); color: #fff; }
 .sg-sum .sg-h { background: #e9f0fb; color: var(--b); } .sg-sum .g-n { background: var(--b); color: #fff; }
+.sg-fix .sg-h { background: #fff4e5; color: #b54708; } .sg-fix .g-n { background: #b54708; color: #fff; }
 .sr { border-top: 1px solid #edf0f3; }
 .sr:first-of-type, .sg-h + .sr, summary + .sr { border-top: 0; }
 .sr-main { display: grid; grid-template-columns: 16px minmax(0, 1fr) 112px; align-items: center; gap: 6px; padding: 6px 8px 6px 6px; min-height: 34px; }
@@ -85,6 +86,13 @@ select.sr-role { margin: 0; padding: 3px 4px; font-size: 12px; height: 26px; }
 .sr-code { display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 6px; }
 .sr-code label { font-size: 10.5px; color: var(--mut); }
 .sr-code select, .sr-code input { margin-top: 2px; padding: 3px 5px; font-size: 12px; height: 26px; }
+/* cột của sheet: người dùng gõ chữ cái cột khi add-in không chắc (15.12.2026) */
+.sr-cols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
+.sr-cols-h { grid-column: 1 / -1; font-size: 10.5px; color: var(--mut); }
+.sr-cols label { font-size: 10px; color: var(--mut); line-height: 1.2; }
+.sr-cols input { display: block; width: 100%; margin-top: 2px; padding: 3px 4px; font-size: 12px; height: 26px; text-transform: uppercase; text-align: center; }
+.sr-cols label.miss { color: #b42318; font-weight: 600; }
+.sr-cols label.miss input { border-color: #b42318; background: #fff5f4; }
 .tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #eef1f4; color: #39434d; white-space: nowrap; }
 .tag.MEP { background: var(--g2); color: var(--g); }
 .tag.TONG_HOP { background: #e9f0fb; color: var(--b); }

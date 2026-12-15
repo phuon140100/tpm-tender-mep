@@ -459,5 +459,38 @@ def main_ncmtc(out):
     wb.save(out)
 
 
+def main_struct(out):
+    """Bẫy (15.12.2026): chữ tiêu đề cột nhân công KHÔNG nhận ra được -> phải suy theo cấu trúc như người làm giá.
+    F1: có công thức (Tổng = G+H, Thành tiền = F*I) -> suy NC = H theo công thức.
+    F2: form trống công thức -> suy theo vị trí (3 cột con giữa KL và Thành tiền = VT, NC, Tổng).
+    F3: chỉ 1 cột Đơn giá -> không suy được, phải báo rõ thiếu cột Nhân công/Tổng (người dùng tự gõ cột)."""
+    wb = openpyxl.Workbook()
+    for k, name in enumerate(("F1", "F2", "F3")):
+        ws = wb.active if k == 0 else wb.create_sheet()
+        ws.title = name
+        ws["A1"] = "BẢNG KHỐI LƯỢNG HỆ THỐNG CẤP THOÁT NƯỚC"
+        for c, v in {"A": "STT", "B": "Nội dung công việc", "E": "Đơn vị", "F": "Khối lượng", "G": "Đơn giá", "J": "Thành tiền"}.items():
+            ws[f"{c}3"] = v
+        if name != "F3":
+            ws.merge_cells("G3:I3")
+            for c, v in zip("GHI", ["Vật tư", "Phần B (xem ghi chú)", "Tổng"] if name == "F1" else ["Vật tư", "Hạng mục khác", "Σ"]):
+                ws[f"{c}4"] = v
+        else:
+            ws["J3"], ws["H3"] = None, "Thành tiền"
+        rows = [("I", "Phần cấp nước", None, None), (1, "Ống nước PPR D25 PN10", "m", 16), (2, "Phụ kiện ống", "cái", 1),
+                (3, "Van cổng DN50", "cái", 4)]
+        r = 6
+        for stt, desc, unit, qty in rows:
+            ws[f"A{r}"], ws[f"B{r}"] = stt, desc
+            if unit:
+                ws[f"E{r}"], ws[f"F{r}"] = unit, qty
+                if name == "F1":
+                    ws[f"I{r}"], ws[f"J{r}"] = f"=G{r}+H{r}", f"=F{r}*I{r}"
+                elif name == "F3":
+                    ws[f"H{r}"] = f"=F{r}*G{r}"
+            r += 1
+    wb.save(out)
+
+
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "fixture_boq.xlsx")
