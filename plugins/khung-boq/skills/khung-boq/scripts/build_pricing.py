@@ -367,6 +367,9 @@ def text_amount(v):
         and not re.fullmatch(r"[\d.,\s()\-…]+", v.strip()) and "SUBTOTAL" not in v.upper()
 
 
+# Tiêu đề MỤC "Phần thiết bị" trơn trong sheet gộp/PART (VD cảnh quan: thú nhún, ghế xoay, bồn cây…) KHÔNG phải hệ MEP
+# (chốt 15.12.2026 – khung nộp dự án thứ hai không dựng khung mục này). Sheet tên "Phần thiết bị" vẫn là EQ (inventory).
+GENERIC_EQ = re.compile(r"\W*(equipments?\W*)?phan thiet bi\W*(equipments?\W*)?$|\W*equipments?\W*$")
 SAN_RX = re.compile(r"thiet bi ve sinh|sanitary|\btbvs\b")   # tiêu đề mục thiết bị vệ sinh -> mã SANT (chốt 15.12.2026)
 # Sheet PART (sheet xây dựng có mục MEP bên trong): tiêu đề mục là CÔNG VIỆC XÂY DỰNG -> cả mục (và mọi mục con) KHÔNG dựng
 # khung, kể cả khi tiêu đề nhắc tên hệ như một vị trí ("Đoạn hàng rào sát Trạm XLNT", "Bệ máy cơ điện – khu máy phát điện").
@@ -525,7 +528,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             lvl = (head_level(code_) or (1 if top_code(code_) else None)) if part and ht else None
             if lvl:                              # sheet PART: hệ theo chồng tiêu đề mục (cùng cấp thay nhau, cha xây dựng -> bỏ)
                 part_stack = [x for x in part_stack if x[0] < lvl]
-                verdict = "CIVIL" if CIVIL_HEAD.search(ht) else sys_of(ht)
+                verdict = "CIVIL" if CIVIL_HEAD.search(ht) else (None if GENERIC_EQ.match(ht) else sys_of(ht))
                 part_stack.append((lvl, verdict, bool(SAN_RX.search(ht))))
                 cur_sys, san_sec = part_sys(part_stack)
             elif top_code(code_):
@@ -536,7 +539,9 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             sys_head = bool(re.match(r"(he thong|ha tang|thiet bi ve sinh)\b", ht.strip()))
             if not lvl and ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()
                                    or sys_head):
-                if re.search(r"\bdien\s*(,|va|&)\s*dien nhe", ht):
+                if GENERIC_EQ.match(ht):
+                    pass                                 # "Phần thiết bị" chung chung không phải tiêu đề hệ MEP
+                elif re.search(r"\bdien\s*(,|va|&)\s*dien nhe", ht):
                     cur_sys, san_sec = "E", False        # "HỆ THỐNG ĐIỆN, ĐIỆN NHẸ" -> hệ Điện
                 else:
                     for rx, c_ in SYS_KW:

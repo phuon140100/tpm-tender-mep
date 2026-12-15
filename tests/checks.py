@@ -425,6 +425,8 @@ def check_autocode_ver01():
         ("ELV", "Ổ cắm điện đôi 3 chấu cho thiết bị", [], "", "SSSO"),
         ("F", "Drain valve set / test & drain for sprinkler zones DN50", [], "", "FVAL"),
         ("F", "Đầu phun sprinkler quay xuống 68°C", [], "", "SPK"),
+        ("MIX", "Lỗ thoát nước hông WH", ["HỆ THỐNG CẤP THOÁT NƯỚC CẢNH QUAN"], "", "FDRD"),
+        ("P", "Hệ thống tưới", ["HỆ THỐNG CẤP THOÁT NƯỚC CẢNH QUAN"], "", "IRRIGATION"),
         ("P", "Chi phí cung cấp, lắp đặt và hoàn thiện toàn bộ hệ thống hồ bơi, bao gồm phụ kiện cần thiết", [], "", "SWIMMING"),
     ]
     bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
@@ -494,6 +496,12 @@ def check_frame_multi(path, report):
     rw = rows["Cu/PVC 1Cx2.5mm2 wiring"]
     assert e6[f"H{rw}"].value == f"=ROUND(O{rw}*$O$2,0)", "mục 'Công tác điện hạ thế' trong Trạm XLNT phải có khung"
     assert sysd.get("Cu/PVC 1Cx2.5mm2 wiring") == "E", sysd.get("Cu/PVC 1Cx2.5mm2 wiring")
+    # (15.12.2026) mục "Phần thiết bị" trơn (thiết bị sân chơi) không dựng khung; cảnh quan: lỗ thoát nước = FDRD, tưới = IRRIGATION
+    assert e6[f"H{rows['Spring rider PGE-1']}"].value is None, "mục 'Phần thiết bị' trơn không phải MEP"
+    for nm, want in (("Weep hole WH", "FDRD"), ("Irrigation system", "IRRIGATION")):
+        rr_ = rows[nm]
+        assert e6[f"H{rr_}"].value == f"=ROUND(O{rr_}*$O$2,0)", (nm, "phải có khung")
+        assert codes.get(nm) == want, (nm, "mã", want, codes.get(nm))
     hw = rows["WASTE WATER TREATMENT PLANT"]                  # dòng tiêu đề không có hạng mục -> không thành 1 đoạn TỔNG PHẦN MEP
     t6_ = rows["TOTAL CARRIED TO SUMMARY"]
     assert f"L{hw}:L{hw})" not in str(e6[f"P{t6_}"].value), ("đoạn rỗng trong TỔNG PHẦN MEP", e6[f"P{t6_}"].value)

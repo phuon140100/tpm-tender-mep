@@ -249,6 +249,8 @@ GLOBAL = [
      r"|(chi phi|phi) dau noi.{0,20}(caap nuoc|nuoc mua|nuoc thai)", "PFEE"),
     (r"fire.?fighting infrastructure|ha tang pccc", "FFEE"),
     (r"giay phep dau noi|utility connection permit|thoa thuan dau noi dien", "MVFEE"),
+    (r"^\W*(he thong|mang) tuoi\b|^\W*irrigation system", "IRRIGATION"),     # "Hệ thống tưới" (cảnh quan) – 15.12.2026
+    (r"^\W*lo thoat nuoc|weep hole", "FDRD"),                               # "Lỗ thoát nước hông WH" – 15.12.2026
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
 RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",

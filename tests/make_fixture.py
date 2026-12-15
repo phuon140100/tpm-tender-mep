@@ -328,6 +328,13 @@ def main_multi(out):
              (None, "Precast pile D300", "Cọc bê tông D300", "m", 60),
              ("b", "Low voltage electrical works", "Công tác điện hạ thế", None, None),
              (None, "Cu/PVC 1Cx2.5mm2 wiring", "Dây điện Cu/PVC 1Cx2.5mm2", "m", 200),
+             # bẫy (15.12.2026): mục "Phần thiết bị" trơn (thiết bị sân chơi) KHÔNG dựng khung; mục cấp thoát nước cảnh quan:
+             # "Lỗ thoát nước hông" = FDRD, "Hệ thống tưới" = IRRIGATION (trước đây để trống mã -> #N/A)
+             ("E.3", "EQUIPMENT", "Phần thiết bị", None, None),
+             (None, "Spring rider PGE-1", "Thú nhún – PGE-1", "pcs", 2),
+             ("E.4", "LANDSCAPE WATER SUPPLY AND DRAINAGE", "HỆ THỐNG CẤP THOÁT NƯỚC CẢNH QUAN", None, None),
+             (None, "Weep hole WH", "Lỗ thoát nước hông WH", "vị trí", 6),
+             (None, "Irrigation system", "Hệ thống tưới", "lot", 1),
              ("F", "ADDITIONAL WORKS", "CÔNG TÁC BỔ SUNG", None, None),
              (None, "Site cleaning", "Vệ sinh công trường", "lot", 1)]
     r6, secs = 11, []
