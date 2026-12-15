@@ -1195,6 +1195,58 @@ def build_rate_sheet(wb, cfg):
     ws.print_area = f"A1:V{last}"
     LOG["info"].append(f"RATE: {len(rows)} dòng mô tả duy nhất (từ {sum(e['n'] for e in rows)} dòng BILL)")
 
+# ============================================================ an toàn khi ghi vào Excel
+# Hàm Excel đời mới phải lưu kèm tiền tố "_xlfn." trong file xlsx. File xuất từ Google Sheets (VD dự án thứ ba, alias TGI)
+# lưu "CONCAT(" trơn: Excel MỞ file thì bỏ qua được, nhưng lệnh add-in chèn sheet (insertWorksheetsFromBase64) báo
+# "internal error" và LibreOffice/Excel tính ra #NAME?. Chốt 15.12.2026: luôn thêm tiền tố trước khi lưu.
+XLFN = ("CONCAT", "TEXTJOIN", "IFS", "MAXIFS", "MINIFS", "SWITCH", "XLOOKUP", "XMATCH", "IFNA", "XOR", "DAYS", "ISOWEEKNUM",
+        "CEILING.MATH", "FLOOR.MATH", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P", "PERCENTILE.INC", "PERCENTILE.EXC",
+        "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "AGGREGATE", "NUMBERVALUE", "FORMULATEXT",
+        "SHEET", "SHEETS", "UNICHAR", "UNICODE", "CONFIDENCE.NORM", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV")
+XLFN_DYN = ("FILTER", "UNIQUE", "SORT", "SORTBY", "SEQUENCE", "RANDARRAY", "LET", "LAMBDA")   # mảng động: _xlfn._xlws. / _xlfn.
+_XLFN_RX = re.compile(r'("[^"]*")|(?<![\w.])(' + "|".join(re.escape(f) for f in sorted(XLFN + XLFN_DYN, key=len, reverse=True))
+                      + r')\(', re.I)
+
+
+def add_xlfn(f):
+    """Thêm '_xlfn.' cho hàm đời mới còn thiếu (bỏ qua chuỗi trong ngoặc kép và hàm đã có tiền tố)."""
+    def rep(m):
+        if m.group(1):
+            return m.group(1)
+        nm = m.group(2).upper()
+        pre = "_xlfn._xlws." if nm in ("FILTER", "SORT") else "_xlfn."
+        return f"{pre}{nm}("
+    return _XLFN_RX.sub(rep, f)
+
+
+def excel_safe(wb):
+    """Làm sạch những thứ Excel chấp nhận khi MỞ file nhưng làm lệnh chèn sheet của add-in thất bại."""
+    n_fn = n_cf = 0
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if isinstance(v, str) and v.startswith("="):
+                    nv = add_xlfn(v)
+                    if nv != v:
+                        c.value, n_fn = nv, n_fn + 1
+        # định dạng có điều kiện có công thức hỏng (#REF!) – không bao giờ chạy đúng, bỏ để Excel không từ chối
+        from openpyxl.formatting.formatting import ConditionalFormattingList
+        old, new, dropped = ws.conditional_formatting, ConditionalFormattingList(), 0
+        for rng in old:
+            for rule in rng.rules:
+                if any("#REF!" in str(x) for x in (rule.formula or [])):
+                    dropped += 1
+                else:
+                    new.add(str(rng.sqref), rule)
+        if dropped:
+            ws.conditional_formatting, n_cf = new, n_cf + dropped
+    if n_fn:
+        LOG["info"].append(f"Thêm tiền tố _xlfn. cho {n_fn} công thức dùng hàm Excel đời mới (CONCAT, TEXTJOIN…) – file xuất từ Google Sheets")
+    if n_cf:
+        LOG["info"].append(f"Bỏ {n_cf} quy tắc định dạng có điều kiện có công thức hỏng (#REF!)")
+
+
 # ============================================================ main
 def main(cfg_path):
     """cfg_path: đường dẫn cfg.json HOẶC dict cấu hình (Add-in gọi trực tiếp). Trả về báo cáo (dict) và ghi <output>_log.json."""
@@ -1317,6 +1369,7 @@ def main(cfg_path):
     for w_ in wb.worksheets:
         w_.sheet_view.tabSelected = w_ is wb.worksheets[0]
     wb.calculation.fullCalcOnLoad = True
+    excel_safe(wb)
     wb.save(cfg["output"])
 
     tot = Counter()
@@ -1326,6 +1379,7 @@ def main(cfg_path):
     rep = {"sheets": {s: {k: (dict(v) if isinstance(v, Counter) else v) for k, v in st.items()} for s, st in stats.items()},
            "total": dict(tot), "workspace_start": L(start), "total_rows": totrow,
            "log": {k: list(v) for k, v in LOG.items()},
+           "sheet_order": list(wb.sheetnames),           # add-in: chèn lại TỪNG sheet khi chèn cả file một lần thất bại
            # defined name cấp workbook của file kết quả – add-in dùng khi "ghi khung vào file đang mở"
            # (insertWorksheetsFromBase64 chỉ chép sheet, không chép name cấp workbook)
            "names": [[n, d.attr_text] for n, d in wb.defined_names.items()

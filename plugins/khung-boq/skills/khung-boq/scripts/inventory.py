@@ -95,6 +95,33 @@ def has_sheet_links(ws, min_row=7):
                for row in ws.iter_rows(min_row=min_row, max_row=min(ws.max_row, 200)) for c in row)
 
 
+def _sub_header(ws, r_sub, cols):
+    """Hàng tiêu đề phụ dưới ĐƠN GIÁ / THÀNH TIỀN (VT / NC / [Hao hụt | Vận chuyển] / Tổng).
+    Form có CẢ nhóm Đơn giá VÀ nhóm Thành tiền chia cột con (VD dự án thứ ba – alias TGI: Đơn giá VT|NC|HH|Tổng, Thành tiền
+    VT|NC|HH|Tổng): chỉ lấy VT/NC/Tổng ĐƠN GIÁ ở BÊN TRÁI cột Thành tiền; cột "Tổng" của nhóm Thành tiền = cột Thành tiền
+    chính (amt). Trước 15.12.2026 các chữ lặp lại ghi đè nhau -> lấy nhầm cột thành tiền làm đơn giá -> tham chiếu vòng #VALUE!.
+    "Hao hụt / Wastage" của nhóm Đơn giá được cộng vào Tổng như Vận chuyển (trans). Trả True nếu có hàng phụ."""
+    a0 = CI(cols["amt"]) if cols.get("amt") else 10 ** 6
+    sub = False
+    for c in ws[r_sub]:
+        v = norm(c.value) if c.value is not None and not (isinstance(c.value, str) and c.value.startswith("=")) else ""
+        if not v:
+            continue
+        if c.column >= a0:                                   # nhóm THÀNH TIỀN: chỉ lấy cột Tổng làm cột thành tiền chính
+            if v.startswith("tong") or "total" in v:
+                cols["amt"] = L(c.column); sub = True
+            elif v.startswith(("vat tu", "nhan cong", "hao hut")) or "material" in v or "labo" in v:
+                sub = True
+            continue
+        if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
+        elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column); sub = True
+        elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
+        elif "transport" in v or v.startswith("van chuyen") or v.startswith("hao hut") or "wastage" in v:
+            cols["trans"] = L(c.column); sub = True
+        elif _field_of(v) == "qtyw": cols.setdefault("qtyw", L(c.column))
+    return sub
+
+
 def detect_layout_strict(ws):
     """Tìm dòng tiêu đề & các cột chuẩn (mẫu CĐT phổ biến)."""
     for r in range(1, 16):
@@ -117,16 +144,7 @@ def detect_layout_strict(ws):
                     cols.setdefault("amt", L(c))
                 elif "ghi chu" in v or v == "note":
                     cols.setdefault("note", L(c))
-            sub = {c.column: norm(c.value) for c in ws[r + 1] if c.value is not None}
-            for c, v in sub.items():
-                if v.startswith("vat tu") or "material" in v:
-                    cols["mat"] = L(c)
-                elif v.startswith("nhan cong") or "labor" in v:
-                    cols["lab"] = L(c)
-                elif v.startswith("tong") or "total" in v:
-                    cols["tot"] = L(c)
-                elif "transport" in v or v.startswith("van chuyen"):
-                    cols["trans"] = L(c)
+            _sub_header(ws, r + 1, cols)
             first = r + 2
             if any(re.fullmatch(r"\[?\d\]?|\(\d\)", norm(c.value)) for c in ws[r + 2] if c.value is not None):
                 first = r + 3
@@ -211,15 +229,7 @@ def detect_layout_loose(ws):
             cols, r0 = merged, r0 - 1
             if "_qty_parts" in best[2]: cols["_qty_parts"] = best[2]["_qty_parts"]
     # hàng phụ ngay dưới (VT/NC/Tổng)
-    sub = False
-    if best:
-        for c in ws[r0 + 1]:
-            v = norm(c.value) if c.value is not None else ""
-            if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
-            elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column); sub = True
-            elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
-            elif "transport" in v or v.startswith("van chuyen"): cols["trans"] = L(c.column); sub = True
-            elif v and _field_of(v) == "qtyw": cols.setdefault("qtyw", L(c.column))
+    sub = _sub_header(ws, r0 + 1, cols) if best else False
     # suy từ nội dung nếu thiếu
     start = r0 + (2 if sub else 1)          # hàng tiêu đề phụ (MATERIAL/LABOUR/TOTAL) không phải dòng dữ liệu
     if "unit" not in cols or "desc" not in cols:

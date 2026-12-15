@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.30)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.31)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -31,6 +31,7 @@
 | 1.0.28 | Mã người dùng chốt (ưu tiên cao nhất, `_user_rules`): công tắc SSSO, cáp ELV CABE, bơm CTN PPUMP, bơm PCCC FPUMP, quạt FAN, quạt tạo áp/hút khói **FANEI** (thay SMFAN), van cấp nước PCCC FVAL, van PICV **PICVVAL** (mã mới) |
 | 1.0.29 | Sửa luật v1.0.28 dò chữ ở bất kỳ đâu trong mô tả (công tắc/ổ cắm/cáp/quạt/bơm) → chỉ dòng BẮT ĐẦU bằng thiết bị đó; module/giám sát = FA; mục XLNT = WTS; trọn gói hồ bơi = SWIMMING. Phát hiện khi so khung dự án thứ hai (alias EHL) với khung nộp chính thức |
 | 1.0.30 | Cảnh quan: lỗ thoát nước hông = FDRD, hệ thống tưới = IRRIGATION (hết #N/A); mục "Phần thiết bị" trơn trong sheet gộp/PART không dựng khung (thiết bị sân chơi) |
+| 1.0.31 | Dự án thứ ba (alias TGI, file xuất từ Google Sheets): add-in báo "Ghi vào file KHÔNG thành công – internal error". Nguyên nhân: (1) CONCAT thiếu _xlfn. -> thêm tiền tố + bỏ CF #REF! (excel_safe); (2) form Đơn giá/Thành tiền 4 cột có HAO HỤT bị dò lệch -> tham chiếu vòng hàng nghìn ô #VALUE! (sửa _sub_header); (3) add-in tự chèn lại từng sheet khi chèn cả file lỗi. Phép thử [7] form hao hụt + bẫy CONCAT/CF |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):

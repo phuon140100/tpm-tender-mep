@@ -313,9 +313,32 @@ async function writeInPlace() {
     // 1) đổi tên sheet cũ (không xóa) để tên mới không trùng
     old.forEach((o) => { o.w.name = o.tmp; });
     await ctx.sync();
-    try {
-      wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end });
+    // xóa mọi sheet đã chèn (không phải sheet cũ ~TPMOLD) – dùng khi chèn lỗi
+    const dropInserted = async () => {
+      wss.load("items/name"); await ctx.sync();
+      wss.items.filter((w) => !w.name.startsWith("~TPMOLD")).forEach((w) => w.delete());
       await ctx.sync();
+    };
+    try {
+      try {
+        wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end });
+        await ctx.sync();
+      } catch (eAll) {
+        // Chèn cả file một lần thất bại ("internal error"…) -> chèn lại TỪNG sheet theo thứ tự để không phụ thuộc giới hạn
+        // một lệnh của Excel và chỉ ra đúng sheet gây lỗi (chốt 15.12.2026 – lỗi file xuất từ Google Sheets)
+        console.warn("chèn cả file lỗi, chèn từng sheet", eAll);
+        await dropInserted();
+        const order = (S.result.report && S.result.report.sheet_order) || [];
+        if (!order.length) throw eAll;
+        for (const nm of order) {
+          try {
+            wb.insertWorksheetsFromBase64(data, { positionType: Excel.WorksheetPositionType.end, sheetNamesToInsert: [nm] });
+            await ctx.sync();
+          } catch (e1) {
+            throw new Error(`Excel không nhận sheet "${nm}" (${e1.message || e1})`);
+          }
+        }
+      }
       // 2) kiểm tra: sheet MEP có tiêu đề vùng làm việc "UNIT RATE SELECTED"
       wss.load("items/name"); await ctx.sync();
       const have = new Set(wss.items.map((w) => w.name));
@@ -327,9 +350,7 @@ async function writeInPlace() {
     } catch (e) {
       // khôi phục: xóa phần đã chèn, trả tên sheet cũ
       try {
-        wss.load("items/name"); await ctx.sync();
-        wss.items.filter((w) => !w.name.startsWith("~TPMOLD")).forEach((w) => w.delete());
-        await ctx.sync();
+        await dropInserted();
         old.forEach((o) => { o.w.name = o.name; }); await ctx.sync();
       } catch (e2) { console.error("khôi phục", e2); }
       throw new Error("Ghi vào file KHÔNG thành công, file đang mở giữ nguyên. Chi tiết: " + (e.message || e) + ". Dùng \"Mở thành file mới\".");

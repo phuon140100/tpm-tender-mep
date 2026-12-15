@@ -356,6 +356,12 @@ def main_multi(out):
     t6 = r6 + 1
     ex[f"C{t6}"], ex[f"L{t6}"] = "TOTAL CARRIED TO SUMMARY", f"=SUBTOTAL(9,L11:L{t6 - 1})"
     sm["B22"], sm["C22"], sm["E22"] = "VI", "BILL NO.6 - INFRASTRUCTURE", f"=+'B6 Land&Ext'!L{t6}"
+    # bẫy (15.12.2026): file xuất từ Google Sheets – hàm CONCAT THIẾU tiền tố _xlfn. + định dạng có điều kiện công thức #REF!
+    # -> add-in ghi vào file đang mở báo "internal error"; khung phải thêm _xlfn. và bỏ quy tắc hỏng
+    from openpyxl.formatting.rule import FormulaRule
+    sm["H30"] = '=CONCAT("BILL"," ",B22,"-CONCAT(x)")'
+    sm.conditional_formatting.add("C14:C22", FormulaRule(formula=["#REF!=54"], fill=PatternFill("solid", fgColor="FFFF00")))
+    sm.conditional_formatting.add("E14:E22", FormulaRule(formula=["$E14<0"], fill=PatternFill("solid", fgColor="FF0000")))
     # bẫy (15.12.2026): nhiều sheet MEP chung 1 tiêu đề "HỆ THỐNG CƠ ĐIỆN / MEP SYSTEM", hệ chỉ nằm ở TÊN SHEET
     # -> phải nhận ELV theo tên sheet, không được thành E vì chữ "điện" trong "cơ điện"
     ev = wb.create_sheet("B10.3.2-ELV")
@@ -382,6 +388,43 @@ def main_multi(out):
     sm.merge_cells("E8:E9")
     sm["E8"].fill = PatternFill("solid", fgColor="FFFF0000")
     sm["C29"], sm["E29"] = "TOTAL FOR BASE TENDER", "=SUBTOTAL(9,E10:E28)"
+    wb.save(out)
+
+
+def main_waste(out):
+    """Bẫy (15.12.2026 – dự án thứ ba, file xuất từ Google Sheets): form có Đơn giá VT|NC|HAO HỤT|TỔNG và Thành tiền
+    VT|NC|HAO HỤT|TỔNG. Trước đây chữ lặp lại ghi đè nhau -> lấy cột THÀNH TIỀN làm đơn giá -> tham chiếu vòng #VALUE!.
+    Kèm hàm CONCAT thiếu _xlfn. ở cột STT như file thật."""
+    wb = openpyxl.Workbook()
+    sm = wb.active
+    sm.title = "SUM-MEP"
+    sm["B5"], sm["B7"], sm["C7"], sm["D7"] = "BẢNG TỔNG HỢP CƠ ĐIỆN", "STT", "HẠNG MỤC", "THÀNH TIỀN"
+    ws = wb.create_sheet("EL")
+    ws["A4"] = "BIỂU HỆ THỐNG ĐIỆN"
+    for c, v in {"A": "STT", "B": "DIỄN GIẢI", "C": "ĐVT", "D": "KHỐI LƯỢNG", "E": "ĐƠN GIÁ", "I": "THÀNH TIỀN (VNĐ)", "M": "GHI CHÚ"}.items():
+        ws[f"{c}6"] = v
+    ws.merge_cells("E6:H6"); ws.merge_cells("I6:L6")
+    for c in "ABCDM":
+        ws.merge_cells(f"{c}6:{c}7")
+    for c, v in zip("EFGHIJKL", ["VẬT TƯ", "NHÂN CÔNG", "HAO HỤT", "TỔNG"] * 2):
+        ws[f"{c}7"] = v
+    for i, c in enumerate("ABCDEFGHIJKLM"):
+        ws[f"{c}8"] = f"[{i + 1}]"
+    rows = [("A", "HỆ THỐNG TRUNG THẾ", None, None), (None, "Cáp 3C-70mm2 Cu/XLPE/PVC/DSTA/PVC-24KV", "m", 230),
+            (None, "Đầu cáp ngầm trung thế Tplug 3Cx70mm2 - 24kV", "bộ", 8), (None, "Vật tư phụ", "lô", 1),
+            ("B", "HỆ THỐNG CHIẾU SÁNG", None, None), (None, "Đèn LED âm trần 12W", "bộ", 40)]
+    r = 9
+    for stt, desc, unit, qty in rows:
+        ws[f"A{r}"] = stt if stt else f'=CONCAT("1",".",COUNTA($C$9:C{r}))'
+        ws[f"B{r}"] = desc
+        if unit:
+            ws[f"C{r}"], ws[f"D{r}"] = unit, qty
+            ws[f"H{r}"] = f"=SUM(E{r}:G{r})"
+            for a, b in zip("IJKL", "EFGH"):
+                ws[f"{a}{r}"] = f"=+$D{r}*{b}{r}"
+        r += 1
+    ws[f"B{r}"], ws[f"L{r}"] = "TỔNG CỘNG", f"=SUBTOTAL(9,L9:L{r - 1})"
+    sm["B8"], sm["C8"], sm["D8"] = "1", "HỆ THỐNG ĐIỆN", f"=EL!L{r}"
     wb.save(out)
 
 

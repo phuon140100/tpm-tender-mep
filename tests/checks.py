@@ -2,6 +2,7 @@
 """Các phép kiểm tra hồi quy cho khung-boq + điền-giá (chạy trong Pyodide qua tests/run.mjs).
 Mỗi hàm ném AssertionError khi sai. Thêm phép thử MỚI ở đây mỗi khi sửa một lỗi – không xóa phép thử cũ."""
 import json
+import re
 
 import openpyxl
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
@@ -328,6 +329,23 @@ def check_scan_multi(scan):
     return "scan form nhiều hệ OK (MEP/AUTO, tiêu đề 2 hàng hàng 9–10, KL nhà thầu G, Vận chuyển J, mô tả C+D)"
 
 
+def check_frame_waste(path):
+    """Form Đơn giá VT|NC|HAO HỤT|TỔNG + Thành tiền VT|NC|HAO HỤT|TỔNG (sau khi chèn KL WEC ở E):
+    đơn giá F..I, thành tiền J..M, THÀNH TIỀN WEC chèn sau cột TỔNG thành tiền (N); Tổng đơn giá cộng cả hao hụt;
+    không công thức nào trong vùng thành tiền trỏ ngược thành vòng; CONCAT có _xlfn."""
+    wb = openpyxl.load_workbook(path)
+    ws = wb["EL"]
+    assert "WEC" in str(ws["E6"].value) and "WEC" in str(ws["N6"].value), (ws["E6"].value, ws["N6"].value)
+    r = next(rr for rr in range(9, 30) if str(ws[f"B{rr}"].value).startswith("Cáp 3C-70mm2"))
+    assert str(ws[f"F{r}"].value).startswith("=ROUND(") and str(ws[f"G{r}"].value).startswith("=ROUND("), (ws[f"F{r}"].value, ws[f"G{r}"].value)
+    assert ws[f"I{r}"].value == f"=F{r}+G{r}+H{r}", ("Tổng đơn giá phải cộng VT+NC+Hao hụt", ws[f"I{r}"].value)
+    assert ws[f"M{r}"].value == f"=D{r}*I{r}" and ws[f"N{r}"].value == f"=E{r}*I{r}", (ws[f"M{r}"].value, ws[f"N{r}"].value)
+    for c in "JKL":                                          # thành tiền VT/NC/HH của CĐT giữ nguyên, trỏ đơn giá
+        assert re.fullmatch(rf"=\+\$D{r}\*[FGH]{r}", str(ws[f"{c}{r}"].value)), (c, ws[f"{c}{r}"].value)
+    assert str(ws[f"A{r}"].value).startswith("=_xlfn.CONCAT("), ws[f"A{r}"].value
+    return "form Đơn giá/Thành tiền 4 cột (có Hao hụt) OK: đơn giá F–I, thành tiền tổng M, WEC N, không vòng"
+
+
 def check_autocode_ver01():
     """Luật gán mã chốt 15.12.2026 theo khung làm giá chính thức (MIS VER 01) – mô tả giả lập, không phải số liệu dự án."""
     from autocode import suggest as S
@@ -483,6 +501,17 @@ def check_frame_multi(path, report):
     assert sm["F8"].value and "WEC" in sm["F8"].value and sm["F20"].value == f"='B5 MEP'!L{tot}", (sm["F8"].value, sm["F20"].value)
     # tiêu đề Amount CĐT gộp E8:E9 -> tiêu đề THÀNH TIỀN WEC gộp F8:F9, cùng nền (lỗi 15.12.2026: F9 trắng)
     assert "F8:F9" in {str(m) for m in sm.merged_cells.ranges}, "tiêu đề WEC ở Summary phải gộp như cột THÀNH TIỀN"
+    # (15.12.2026) file xuất từ Google Sheets: hàm CONCAT phải có tiền tố _xlfn. (thiếu -> add-in ghi vào file đang mở báo
+    # "internal error", tính ra #NAME?); chữ "CONCAT(" trong chuỗi giữ nguyên; định dạng có điều kiện #REF! bị bỏ, quy tắc tốt giữ
+    fx = [c.value for row in sm.iter_rows() for c in row if isinstance(c.value, str) and "CONCAT" in c.value]
+    assert fx and all(v.startswith("=_xlfn.CONCAT(") and '"-CONCAT(x)"' in v for v in fx), fx
+    for w_ in wb.worksheets:
+        for c in (c for row in w_.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("=")):
+            assert not re.search(r"(?<![\w.])(CONCAT|TEXTJOIN|IFS|XLOOKUP)\(", re.sub(r'"[^"]*"', '""', c.value)), \
+                (w_.title, c.coordinate, c.value)
+    cfr = [str(f) for rng in sm.conditional_formatting for rule in rng.rules for f in (rule.formula or [])]
+    assert not any("#REF!" in f for f in cfr) and any("$E14<0" in f for f in cfr), cfr
+    assert any("_xlfn" in x for x in report["log"]["info"]), report["log"]["info"]
     assert sm["F8"].fill.fgColor.rgb.endswith("FF0000"), sm["F8"].fill.fgColor.rgb
     warns = (report.get("log") or {}).get("warn") or []
     assert not any("THÀNH TIỀN" in w for w in warns), warns

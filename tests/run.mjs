@@ -162,6 +162,29 @@ async function main() {
     }
   } catch (e) { bad("form nhiều hệ", e); }
 
+  console.log("\n[7] Form Đơn giá & Thành tiền chia VT|NC|HAO HỤT|TỔNG (file xuất từ Google Sheets)");
+  try {
+    await call(`make_fixture.main_waste("/work/fixture_waste.xlsx")`);
+    const fx = py.FS.readFile("/work/fixture_waste.xlsx");
+    await writeFile(path.join(OUT, "fixture_waste.xlsx"), fx);
+    const scanW = await scanWorkbook(py, fx);
+    const { cfg, errors } = makeCfg(scanW, { project_name: "THỬ HAO HỤT", revision_label: "R1", rate_sheet: false, roles: defaultRoles(scanW), factors: {} });
+    if (!cfg) throw new Error("makeCfg: " + errors.join("; "));
+    py.FS.writeFile("/work/input.xlsx", fx);
+    const built = await buildFrame(py, cfg);
+    const f = path.join(OUT, "khung_WASTE.xlsx");
+    await writeFile(f, built.bytes);
+    await toPy(f, "/work/k_W.xlsx");
+    ok(await call(`checks.check_frame_waste("/work/k_W.xlsx")`));
+    if (SOFFICE) {
+      const rc = recalc(f);
+      await toPy(rc, "/work/k_W_v.xlsx");
+      const errs = JSON.parse(await call(`import json; json.dumps(checks.errors_in("/work/k_W_v.xlsx"))`));
+      if (errs.length) throw new Error("Lỗi công thức: " + errs.slice(0, 10).join(", "));
+      ok("form hao hụt: tính lại không lỗi công thức (không vòng, không #NAME?)");
+    }
+  } catch (e) { bad("form hao hụt", e); }
+
   console.log("\n[6] Luật gán mã theo khung làm giá chính thức (MIS VER 01)");
   try {
     ok(await call(`checks.check_autocode_ver01()`));
