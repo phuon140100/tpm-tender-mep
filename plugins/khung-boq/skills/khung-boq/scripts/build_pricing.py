@@ -821,7 +821,29 @@ def part_total(ws, lay, tot):
         return
     end_default = (tot - 1) if tot else ws.max_row
     rr = [(a, b if b is not None else end_default) for a, b in runs]
-    row = tot or (ws.max_row + 2)
+    # NGUYÊN TẮC (người dùng chốt 15.12.2026): CHỈ TRỎ vào ô tổng CÓ SẴN của form, không tự tạo ô khi không cần.
+    # (1) form có dòng tổng riêng phần MEP ("Tổng phần D – MEP", "Cộng phần MEP"…: SUBTOTAL/SUM cột Thành tiền cộng từ
+    #     đầu mục MEP) -> trỏ Thành tiền / Thành tiền WEC của dòng đó
+    if len(rr) == 1:
+        a0, b0 = rr[0]
+        for r in range(a0, min(b0 + 4, (tot or ws.max_row + 1))):
+            v, dv = str(ws[f"{lay.amt}{r}"].value or ""), norm_txt(ws[f"{lay.desc}{r}"].value or "")
+            mo = re.search(r"(?:SUBTOTAL\(\s*9\s*,|SUM\()\s*\$?[A-Z]+\$?(\d+)\s*:", v, re.I)
+            if mo and abs(int(mo.group(1)) - a0) <= 2 and re.search(r"^\W*(tong|cong|total|sub ?total)\b", dv) and r != tot:
+                lay.part_cells = (f"{lay.amtw}{r}", f"{lay.amt}{r}")
+                LOG["info"].append(f"{ws.title}: chỉ dựng khung mục MEP (dòng {a0}–{b0}); INDEX trỏ dòng tổng phần MEP của form "
+                                   f"({lay.part_cells[0]} WEC / {lay.part_cells[1]} CĐT)")
+                return
+    # (2) có dòng TỔNG CỘNG + cột Thành tiền WEC chèn thêm -> trỏ ô của dòng TỔNG CỘNG (xem dưới)
+    # (3) form không chèn cột (MEP + xây dựng chung 1 cột) & không có dòng tổng phần MEP -> mới tạo ô TỔNG PHẦN MEP riêng
+    if tot and not lay.own_qw:
+        # Có dòng TỔNG CỘNG + cột Thành tiền WEC chèn thêm: KHÔNG tạo ô "TỔNG PHẦN MEP" riêng (người dùng chốt 15.12.2026) –
+        # INDEX trỏ thẳng ô Thành tiền / Thành tiền WEC của dòng tổng (cột WEC chỉ có công thức ở dòng MEP nên = tổng phần MEP).
+        # Form KHÔNG chèn cột (MEP và xây dựng chung 1 cột Thành tiền) vẫn cần ô riêng để tách phần MEP.
+        lay.part_cells = None
+        LOG["info"].append(f"{ws.title}: chỉ dựng khung {len(rr)} mục MEP (dòng " + ", ".join(f"{a}–{b}" for a, b in rr) + ")")
+        return
+    row = tot or (ws.max_row + 2)                 # form không chèn cột / không có dòng tổng: vẫn cần ô tổng riêng phần MEP
     W = lay.w
     fw = "+".join(f"SUBTOTAL(9,{lay.amtw}{a}:{lay.amtw}{b})" for a, b in rr)
     fc = "+".join(f"SUBTOTAL(9,{lay.amt}{a}:{lay.amt}{b})" for a, b in rr)
@@ -862,6 +884,11 @@ def fix_total_wec(ws, lay, first, tot):
     style_like(ws[f"{lay.amtw}{tot}"], ws[f"{lay.amt}{tot}"])
     ws[f"{lay.amtw}{tot}"].font = to_blue(ws[f"{lay.amtw}{tot}"].font)
     av = ws[f"{lay.amt}{tot}"].value
+    if av in (None, "") and not lay.own_qw:
+        # form CĐT để trống ô tổng Thành tiền (alias TLDA): điền SUBTOTAL để INDEX đối soát được (trước đây tạo ô riêng)
+        ws[f"{lay.amt}{tot}"] = f"=SUBTOTAL(9,{lay.amt}{first}:{lay.amt}{tot - 1})"
+        ws[f"{lay.amt}{tot}"].number_format = ws[f"{lay.amtw}{tot}"].number_format
+        return
     mo = re.match(rf"^=\s*(?:SUBTOTAL\(\s*9\s*,|SUM\()\s*\$?{lay.amt}\$?(\d+)\s*:\s*\$?{lay.amt}\$?(\d+)\s*\)\s*$", str(av or ""), re.I)
     if not mo:
         return

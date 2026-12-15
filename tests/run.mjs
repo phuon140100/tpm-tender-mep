@@ -207,15 +207,41 @@ mg = {str(m) for m in ws.merged_cells.ranges}
 fl = lambda a: (ws[a].fill.fgColor.rgb if ws[a].fill.fill_type else None)
 rF = next(r for r in range(7, 30) if ws[f"A{r}"].value == "F")
 rS = next(r for r in range(7, 40) if ws[f"B{r}"].value == "THÀNH TIỀN SAU THUẾ")
-json.dumps({"pa": ws.print_area, "rS": rS, "freeze": ws.freeze_panes,"G": "G3:G5" in mg, "N": "N3:N5" in mg, "N3b": bool(ws["N3"].font.b), "N3fill": fl("N3"),
+rT = next(r for r in range(7, 40) if ws[f"B{r}"].value == "TỔNG CỘNG TRƯỚC THUẾ")
+extra = [c.coordinate for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "TỔNG PHẦN MEP" in c.value]
+ix = openpyxl.load_workbook("/work/output.xlsx")["INDEX"]
+refs = [str(c.value) for row in ix.iter_rows() for c in row if isinstance(c.value, str) and ws.title in c.value]
+json.dumps({"extra": extra, "refs": refs, "rT": rT, "M": ws[f"M{rT}"].value, "pa": ws.print_area, "rS": rS,"freeze": ws.freeze_panes,"G": "G3:G5" in mg, "N": "N3:N5" in mg, "N3b": bool(ws["N3"].font.b), "N3fill": fl("N3"),
             "F3fill": fl("F3"), "GF": fl(f"G{rF}"), "NF": fl(f"N{rF}"), "FF": fl(f"F{rF}")})`);
     const f = JSON.parse(fmt);
     if (+f.freeze.replace(/[A-Z]+/, "") < 6) throw new Error("freeze cắt đôi tiêu đề 3 hàng: " + f.freeze);
     if (!f.G || !f.N) throw new Error("cột KL WEC / Thành tiền WEC chưa gộp đủ 3 hàng tiêu đề: " + fmt);
     if (!f.N3b || f.N3fill !== f.F3fill) throw new Error("tiêu đề THÀNH TIỀN WEC không cùng định dạng tiêu đề: " + fmt);
     if (f.GF !== f.FF || f.NF !== f.FF) throw new Error("dòng mục lớn ngoài MEP: cột WEC bị trắng: " + fmt);
+    // người dùng chốt 15.12.2026: không tạo ô "TỔNG PHẦN MEP" riêng – INDEX trỏ thẳng ô Thành tiền (M) / Thành tiền WEC (N) dòng tổng
+    if (f.extra.length) throw new Error("không được tạo ô TỔNG PHẦN MEP riêng: " + f.extra.join(","));
+    if (!f.refs.some((x) => x.endsWith(`!N${f.rT}`)) || !f.refs.some((x) => x.endsWith(`!M${f.rT}`))) throw new Error("INDEX phải trỏ N/M dòng tổng: " + f.refs.join(" | "));
+    if (!String(f.M).startsWith("=SUBTOTAL(9,M")) throw new Error("ô tổng Thành tiền CĐT để trống phải được điền SUBTOTAL: " + f.M);
     if (+String(f.pa).match(/(\d+)$/)[1] < f.rS) throw new Error("vùng in cắt mất dòng THUẾ VAT / SAU THUẾ: " + f.pa + " (bảng tới dòng " + f.rS + ")");
     ok("trình bày: tiêu đề gộp 3 hàng nguyên vẹn, freeze dưới tiêu đề, cột WEC đúng định dạng dòng");
+    ok("INDEX trỏ thẳng ô Thành tiền / Thành tiền WEC của dòng TỔNG CỘNG – không tạo ô TỔNG PHẦN MEP");
+    // biến thể có sẵn dòng "Cộng phần MEP": INDEX trỏ vào đúng dòng đó (chọn ô linh hoạt theo form)
+    await call(`make_fixture.main_ncmtc("/work/fixture_ncmtc2.xlsx", mep_sub=True)`);
+    const fx2 = py.FS.readFile("/work/fixture_ncmtc2.xlsx");
+    const sc2 = await scanWorkbook(py, fx2);
+    const c2 = makeCfg(sc2, { project_name: "THỬ", revision_label: "R1", rate_sheet: false, roles: defaultRoles(sc2), factors: {} });
+    py.FS.writeFile("/work/input.xlsx", fx2);
+    await buildFrame(py, c2.cfg);
+    const g = JSON.parse(await py.runPythonAsync(`
+import openpyxl, json
+wb = openpyxl.load_workbook("/work/output.xlsx"); ws = wb.worksheets[0]
+rC = next(r for r in range(7, 40) if ws[f"B{r}"].value == "Cộng phần MEP")
+refs = [str(c.value) for row in wb["INDEX"].iter_rows() for c in row if isinstance(c.value, str) and ws.title in c.value]
+extra = [c.coordinate for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "TỔNG PHẦN MEP" in c.value]
+json.dumps({"rC": rC, "refs": refs, "extra": extra, "N": ws[f"N{rC}"].value})`));
+    if (g.extra.length || !g.refs.some((x) => x.endsWith(`!N${g.rC}`)) || !g.refs.some((x) => x.endsWith(`!M${g.rC}`)))
+      throw new Error("form có dòng 'Cộng phần MEP': INDEX phải trỏ N/M dòng đó: " + JSON.stringify(g));
+    ok("form có sẵn dòng 'Cộng phần MEP' -> INDEX trỏ vào dòng đó (" + g.N + ")");
   } catch (e) { bad("NC + MTC", e); }
 
   console.log("\n[9] Tiêu đề cột lạ: suy theo công thức / vị trí, báo rõ cột thiếu, cho chọn cột tay");

@@ -429,7 +429,7 @@ def main_waste(out):
     wb.save(out)
 
 
-def main_ncmtc(out):
+def main_ncmtc(out, mep_sub=False):
     """Bẫy (15.12.2026 – alias TLDA): cột nhân công ghi "NC + MTC" (nhân công + máy thi công); 1 sheet duy nhất có mục
     "PHẦN MEP" gộp nhiều hệ. Trước đây không nhận cột nhân công -> "Chưa có sheet MEP nào để dựng khung"."""
     wb = openpyxl.Workbook()
@@ -452,6 +452,9 @@ def main_ncmtc(out):
             ("F", "Chi phí thiết kế", "Gói", 1)]
     r = 7
     for stt, desc, unit, qty in rows:
+        if mep_sub and stt == "F":          # biến thể: form có sẵn dòng tổng riêng phần MEP -> INDEX phải trỏ vào dòng này
+            ws[f"B{r}"], ws[f"L{r}"] = "Cộng phần MEP", f"=SUBTOTAL(9,L7:L{r - 1})"
+            r += 1
         ws[f"A{r}"], ws[f"B{r}"] = stt, desc
         if unit:
             ws[f"E{r}"], ws[f"F{r}"] = unit, qty

@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.43)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.44)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -44,6 +44,7 @@
 | 1.0.41 | Người dùng duyệt BURGLAR: thiết bị trong nhóm báo trộm -> BURGLAR (cáp/ống/vật tư phụ giữ mã riêng). 6 BOQ thật: chỉ 18 dòng nhóm báo trộm alias PKU đổi mã |
 | 1.0.42 | Sửa trình bày (alias TLDA): tiêu đề gộp 3 hàng không bị freeze cắt đôi, cột WEC gộp đủ hàng + cùng định dạng tiêu đề, dòng mục lớn ngoài MEP không trắng ở cột WEC. Phép thử [8] mở rộng. 5 BOQ khác không đổi |
 | 1.0.43 | Vùng in (form không đặt sẵn) gồm cả các dòng liền sau dòng tổng: THUẾ VAT, SAU THUẾ (alias TLDA), dòng ghi chú (EHL). Phép thử [8] kiểm vùng in |
+| 1.0.44 | Người dùng chốt: INDEX/Summary trỏ ô tổng CÓ SẴN (dòng tổng phần MEP của form > dòng TỔNG CỘNG), không tạo ô 'TỔNG PHẦN MEP' khi form có chèn cột WEC. Còn tạo ô riêng chỉ ở form không chèn cột (alias PKU). Ô tổng CĐT trống -> SUBTOTAL |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
