@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import copy
+import unicodedata
 from collections import Counter, defaultdict
 
 import openpyxl
@@ -574,7 +575,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             if dv and not ws[f"{U}{r}"].value and not str(dv).startswith("="):
                 hx = f"{dv} {dv2 or ''}".strip()
                 if len(str(dv)) >= 150:
-                    hx = re.split(r"(?i)\s*(\(|bao gồm|including|include|kèm theo|c/w\b)", str(dv), maxsplit=1)[0][:120]
+                    hx = re.split(r"(?i)\s*(\(|bao gồm|including|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120]
                 heads_ctx = [hx] + heads_ctx[:3]
                 head_row = r
             if not own:
@@ -1204,7 +1205,9 @@ XLFN = ("CONCAT", "TEXTJOIN", "IFS", "MAXIFS", "MINIFS", "SWITCH", "XLOOKUP", "X
         "QUARTILE.INC", "QUARTILE.EXC", "RANK.EQ", "RANK.AVG", "MODE.SNGL", "AGGREGATE", "NUMBERVALUE", "FORMULATEXT",
         "SHEET", "SHEETS", "UNICHAR", "UNICODE", "CONFIDENCE.NORM", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV")
 XLFN_DYN = ("FILTER", "UNIQUE", "SORT", "SORTBY", "SEQUENCE", "RANDARRAY", "LET", "LAMBDA")   # mảng động: _xlfn._xlws. / _xlfn.
-_XLFN_RX = re.compile(r'("[^"]*")|(?<![\w.])(' + "|".join(re.escape(f) for f in sorted(XLFN + XLFN_DYN, key=len, reverse=True))
+# "_xludf." = Excel đã coi hàm là hàm người dùng KHÔNG tồn tại (gặp 15.12.2026: file Google Sheets mở trong Excel rồi
+# "Dùng file đang mở" -> Excel trả về '_xludf.CONCAT(' -> #NAME?). Hàm thật có trong danh sách -> đổi về '_xlfn.'.
+_XLFN_RX = re.compile(r'("[^"]*")|(?:(?<![\w.])_xludf\.|(?<![\w.]))(' + "|".join(re.escape(f) for f in sorted(XLFN + XLFN_DYN, key=len, reverse=True))
                       + r')\(', re.I)
 
 

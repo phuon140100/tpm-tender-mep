@@ -360,6 +360,7 @@ def main_multi(out):
     # -> add-in ghi vào file đang mở báo "internal error"; khung phải thêm _xlfn. và bỏ quy tắc hỏng
     from openpyxl.formatting.rule import FormulaRule
     sm["H30"] = '=CONCAT("BILL"," ",B22,"-CONCAT(x)")'
+    sm["H31"] = '=_xludf.CONCAT("BILL"," ",B21,"-CONCAT(x)")'   # bẫy: Excel đã đổi thành hàm "người dùng" (#NAME?)
     sm.conditional_formatting.add("C14:C22", FormulaRule(formula=["#REF!=54"], fill=PatternFill("solid", fgColor="FFFF00")))
     sm.conditional_formatting.add("E14:E22", FormulaRule(formula=["$E14<0"], fill=PatternFill("solid", fgColor="FF0000")))
     # bẫy (15.12.2026): nhiều sheet MEP chung 1 tiêu đề "HỆ THỐNG CƠ ĐIỆN / MEP SYSTEM", hệ chỉ nằm ở TÊN SHEET
