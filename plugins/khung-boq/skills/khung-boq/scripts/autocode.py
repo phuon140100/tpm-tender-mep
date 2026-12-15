@@ -215,7 +215,7 @@ OVERRIDES = {
         (r"box gio|plenum", "AIRPBOX"),
         (r"(\bfd\b|\bfsd\b|\bmfd\b|chong chay|ngan chay).*van gio|van gio.*(chong chay|ngan chay)|\b(fd|fsd|mfd)\b", "MFD"),
         (r"van gio|damper|\bvcd\b", "VCD"),
-        (r"quat.*(hut khoi|tang ap|su co)|(hut khoi|tang ap).*quat|\b(seaf|sef|paf|spf)\b", "SMFAN"),
+        (r"quat.*(hut khoi|tang ap|su co)|(hut khoi|tang ap).*quat|\b(seaf|sef|paf|spf)\b", "FANEI"),
         (r"\bchiller\b|may lam lanh nuoc", "CHAIRC"),
         (r"thap giai nhiet|cooling tower", "TOWER"),
         (r"bom nuoc lanh|bom giai nhiet|bom chiller", "CHPUMP"),
@@ -320,6 +320,55 @@ def _ctx_adjust(system, t, code, contexts, section):
     return code
 
 
+# ---- Luật người dùng chốt 15.12.2026 (ưu tiên CAO NHẤT, sau mọi luật khác) ----
+_FAN = re.compile(r"\bquat\b|\bfans?\b|^\W*(s?eaf|faf|s?ef|seaf|paf|spf|ppf|saf|tef|kef|cf|jf)\b")
+_FAN_NOT = re.compile(r"fan ?coil|\bfcu\b|rack|enclosure|\bddc\b|panel|tuu (dien|dieu khien)|\bmccp?\b|^\W*cp-|switch"
+                      r"|cong tac|dong co quat|bien tan|\bvfd\b|cap (nguon|dien)|^cable")
+_FANEI = re.compile(r"hut khoi|tang ap|su co|smoke|pressuri[sz]|fire[ -]?rated|\d{3} ?(°|do ?)c\b"
+                    r"|^\W*(seaf|sef|paf|spf|ppf)\b|\b(seaf|sef|paf|spf|ppf)-")
+_PUMP = re.compile(r"\bbom\b|\bpumps?\b")
+_PUMP_NOT = re.compile(r"phong bom|traam bom|tram bom|pump (station|room)|den bao|indicator|plinth|\bbe (do|may|bom)"
+                       r"|^\W*(cuon voi|hose reel)|bom (dau|nhien lieu)|oil pump|fuel|cach nhiet|insulat")
+_PUMP_NOFIRE = re.compile(r"nuoc thai|thoat nuoc|sewage|waste|drain|submersible|\bchim\b|sinh hoat|domestic|ngung")
+_PUMP_FIRE = re.compile(r"chua chay|pccc|\bfire\b|sprinkler|jockey|\bbu ap\b|\befp\b|hose reel")
+_SW_NOT = re.compile(r"ap (suat|luc)|dong chay|muc nuoc|\bphao\b|cach ly|pressure|flow|level|float|isolat|door|hanh trinh"
+                     r"|giam ap|chenh ap|differential|hop chua|switch box")
+_ELV_CAB = re.compile(r"\bcap\b|\bcables?\b|\bday (tin hieu|loa|dien)\b")
+_ELV_CAB_NOT = re.compile(r"\b(thang|mang|khay|ong|hop|tuu|kep|dau|giac|nep)\b cap|tray|ladder|trunking|conduit|connector"
+                          r"|termination|patch|\bodf\b|\bcable (tie|gland|mana)|quan ly cap|^(ong|thang|mang|khay)\b|cap quang tuu")
+_VALVE = re.compile(r"\bvan\b|\bvalves?\b|y loc|ro loc|strainer|khop noi mem|flexible joint")
+_VALVE_NOT = re.compile(r"van gio|damper|\bho van\b|valve (chamber|pit)|^\W*(bom|pump)|\bq ?=")
+_FIRE_CTX = re.compile(r"chua chay|pccc|\bfire\b|sprinkler|hydrant|\bfh\b")
+_GAS_CTX = re.compile(r"aerosol|fm ?200|novec|\bco2\b|inergen|chua chay (bang )?khi|khi sach|clean agent")
+
+
+def _user_rules(system, desc, t, code, contexts, section):
+    """Chốt 15.12.2026 (người dùng): công tắc = SSSO; cáp hệ ELV = CABE; bơm CTN = PPUMP; bơm PCCC = FPUMP;
+    quạt thông gió = FAN; quạt tạo áp / hút khói = FANEI; van cấp nước PCCC = FVAL; van PICV = PICVVAL."""
+    raw = unicodedata.normalize("NFC", str(desc or "")).lower()
+    ctx = " | ".join(norm(c) for c in (list(contexts or [])[:2] + [section or ""]))
+    if re.search(r"\bpicv\b|pressure independent", t):
+        return "PICVVAL"
+    if (re.search(r"công\s*tắc", raw) or re.search(r"\b\d ?gang\b|light(ing)? switch|switch \d ?way|\d ?way switch"
+                                                   r"|wall switch|switch socket", t)) and not _SW_NOT.search(t):
+        return "SSSO"
+    if _FAN.search(t) and not _FAN_NOT.search(t):
+        return "FANEI" if _FANEI.search(t) else "FAN"        # quạt EAF phòng bơm ở sheet PCCC vẫn là FAN
+    if _PUMP.search(t) and not _PUMP_NOT.search(t) and system != "E" and code not in ("SWIMMING", "GEN", "WTS"):
+        if system == "F" or _PUMP_FIRE.search(t) or (_PUMP_FIRE.search(ctx) and not _PUMP_NOFIRE.search(t)):
+            return "FPUMP"
+        if system == "MVAC":
+            return "CHPUMP"                                  # bơm nước lạnh/giải nhiệt/bù nước Chiller
+        return "PPUMP"
+    if system == "ELV" and _ELV_CAB.search(t) and not _ELV_CAB_NOT.search(t):
+        return "CABE"
+    if _VALVE.search(t) and not _VALVE_NOT.search(t) and system not in ("MVAC", "E", "ELV") \
+            and code in (None, "PVAL", "AEROSOL", "FVAL"):              # chỉ dòng VAN (không đổi cuộn vòi, chi phí…)
+        if (system == "F" or _FIRE_CTX.search(t) or _FIRE_CTX.search(ctx)) and not (_GAS_CTX.search(t) or _GAS_CTX.search(ctx)):
+            return "FVAL"
+    return code
+
+
 def suggest(system, desc, contexts=(), section=None):
     """Gán mã (đã đổi sang chuẩn mới + địa phương hóa theo hệ). None = chưa gán."""
     t = norm(desc)
@@ -333,4 +382,5 @@ def suggest(system, desc, contexts=(), section=None):
             break
     if code is None:
         code = _final(system, _suggest(system, desc, contexts))
-    return _ctx_adjust(system, t, code, contexts, section)
+    code = _ctx_adjust(system, t, code, contexts, section)
+    return _user_rules(system, desc, t, code, contexts, section)

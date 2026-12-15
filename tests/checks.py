@@ -371,7 +371,7 @@ def check_autocode_ver01():
         ("MVAC", "0.58mm", ["Đường ống gió - AHU"], "", "DUCT"),
         ("MVAC", "0.58mm", ["Đường ống gió - inox 304"], "", "MINOX"),
         ("MVAC", "Chi phí điền gas bổ sung", [], "", "TCM"),
-        ("MVAC", "SEAF-02-TF, 6900L/S@300Pa", [], "", "SMFAN"),
+        ("MVAC", "SEAF-02-TF, 6900L/S@300Pa", [], "", "FANEI"),   # chủ repo đổi SMFAN -> FANEI (15.12.2026)
         ("MVAC", "Hệ thống thoát nước ngưng từ AHU", [], "", "CONP"),
         ("F", "Q1 = 40 (l/s), H1= 700 (kPa)", ["Bơm điện chữa cháy "], "", "FPUMP"),
         ("F", "Họng tiếp nước / Fire Department Connection", [], "", "FEQUIP"),
@@ -382,10 +382,37 @@ def check_autocode_ver01():
         ("F", "Hộp van xả cặn / Drain valve box", [], "", "FVAL"),
         ("F", "Ống HDPE PN16 - DN150", [], "", "HDPEP"),
     ]
+    # Mã người dùng chốt 15.12.2026 (ưu tiên cao nhất)
+    cases += [
+        ("E", "Công Tắc 1 Chiều - 2 Hạt / 2 Gang - 1 Way Lighting Switch", [], "", "SSSO"),
+        ("MVAC", "Công tắc điều khiển quạt", [], "", "SSSO"),
+        ("E", "Công tác đào lấp đất / Excavation and backfilling", [], "", "DDE"),   # "công TÁC" không phải công tắc
+        ("P", "Công tắc áp suất / Pressure Switch", [], "", "PVAL"),
+        ("ELV", "Switch 24 Port UTP", [], "", "TEL"),                                # switch mạng giữ TEL
+        ("ELV", "Cáp nguồn 3x2.5mm2 cho camera", [], "", "CABE"),
+        ("ELV", "Cáp quang Singlemode 8 Core", [], "", "CABE"),
+        ("ELV", "Thang cáp ELV 400x100", [], "", "TRAY"),
+        ("P", "SP-11/12-BF, Q = 18m³/h, H = 10m", ["Bơm nước thải"], "", "PPUMP"),
+        ("MIX", "Bơm chìm nước thải SP-01, Q=1m3/h", ["HỆ THỐNG CHỮA CHÁY"], "", "PPUMP"),
+        ("P", "Cụm Bơm EFP-01,02, Q= 30L/s, H=500 kPA", ["Bơm chữa cháy"], "", "FPUMP"),
+        ("F", "FP-01; 02 - Electrical Fire Pump for sprinkler/hose reel system", [], "", "FPUMP"),
+        ("F", "JP-01 Jockey pump Q=4m3/h", [], "", "FPUMP"),
+        ("MVAC", "EAF-01-BF, 927L/S@200Pa", [], "", "FAN"),
+        ("MVAC", "Quạt hút khói SEF-01, chịu nhiệt 300°C", [], "", "FANEI"),
+        ("MVAC", "PAF-01-BF, 6200L/S@400Pa", [], "", "FANEI"),
+        ("F", "EAF-BOH-GF-PUM-01; Axial fan", [], "", "FAN"),                       # quạt thông gió ở sheet PCCC
+        ("E", "MCCP-SEAF-TF", [], "", "DB"),                                         # tủ quạt vẫn là tủ điện
+        ("P", "Van cổng DN100", ["HỆ THỐNG CẤP NƯỚC CHỮA CHÁY"], "", "FVAL"),
+        ("F", "Van xả khí kèm van chặn / Air Release Valve", ["Đường ống chữa cháy vách tường"], "", "FVAL"),
+        ("P", "Van cổng DN100", ["HỆ THỐNG CẤP NƯỚC SINH HOẠT"], "", "PVAL"),
+        ("MVAC", "Van PICV DN25 kèm bộ điều khiển", [], "", "PICVVAL"),
+    ]
     bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
     assert not bad, bad
     from codelib import LIB
     assert any(x[0] == "C" and x[1] == "LEED" for x in LIB), "thư viện mã phải có LEED"
+    for c in ("FANEI", "PICVVAL"):
+        assert any(x[0] == "C" and x[1] == c for x in LIB), f"thư viện mã phải có {c}"
     return f"gán mã theo khung MIS VER 01 OK ({len(cases)} trường hợp)"
 
 
