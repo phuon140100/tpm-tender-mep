@@ -509,6 +509,30 @@ def main_struct(out):
                 elif name == "F3":
                     ws[f"H{r}"] = f"=F{r}*G{r}"
             r += 1
+    # F4 (15.12.2026, BOQ BNM): dòng QUY CÁCH CON chỉ ghi kích thước nằm dưới tiêu đề nhóm song ngữ (EN rồi VN, không ĐVT)
+    # hoặc dưới một dòng hạng mục có tên vật tư -> phải lấy mã của dòng cha ngay phía trên
+    ws = wb.create_sheet("F4")
+    ws["A1"] = "BẢNG KHỐI LƯỢNG HỆ THỐNG CẤP THOÁT NƯỚC"
+    for c, v in {"A": "STT", "B": "Nội dung công việc", "E": "Đơn vị", "F": "Khối lượng", "G": "Đơn giá", "J": "Thành tiền"}.items():
+        ws[f"{c}3"] = v
+    ws.merge_cells("G3:I3")
+    for c, v in zip("GHI", ["Vật tư", "Nhân công", "Tổng"]):
+        ws[f"{c}4"] = v
+    rows = [("I", "Phần cấp nước", None, None), (1, "Ống nước PPR D25 PN10", "m", 16), (2, "D32", "m", 8), (None, None, None, None),
+            (None, "Exhaust air grille (EAG)", None, None), (None, "Miệng gió thải", None, None), (5, "500x300", "cái", 2),
+            (None, "Flanged socket MJ", None, None), (None, "Mối nối MJ", None, None), (6, "DN110", "cái", 2),
+            (None, "Air duct (GI sheet Z180) included hanger, support and accessories", None, None),
+            (None, "Ống gió (Z180) bao gồm giá đỡ ty treo và vật tư phụ", None, None), (7, "0.58mm thickness", "m2", 30),
+            (None, "Odor control cap", None, None), (None, "Chụp lọc xử lý khử mùi", None, None), (8, "DN100", "cái", 1),
+            (None, "Flanged gate valve", None, None), (None, "Van cổng mặt bích", None, None),
+            (3, "DN50", "cái", 4), (4, "DN65", "cái", 2)]
+    r = 6
+    for stt, desc, unit, qty in rows:
+        ws[f"A{r}"], ws[f"B{r}"] = stt, desc
+        if unit:
+            ws[f"E{r}"], ws[f"F{r}"] = unit, qty
+            ws[f"I{r}"], ws[f"J{r}"] = f"=G{r}+H{r}", f"=F{r}*I{r}"
+        r += 1
     wb.save(out)
 
 

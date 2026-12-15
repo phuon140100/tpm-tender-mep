@@ -273,6 +273,26 @@ json.dumps({"rC": rC, "refs": refs, "extra": extra, "N": ws[f"N{rC}"].value})`))
     const built = await buildFrame(py, cfg);
     if (built.report.total.items !== 3) throw new Error("F1 dựng khung: " + built.report.total.items + " dòng (mong 3)");
     ok("sheet có tiêu đề lạ vẫn dựng khung được (3 dòng)");
+    // F4: dòng quy cách con lấy mã dòng cha (người dùng duyệt 15.12.2026)
+    const c4 = cfgmod.makeCfg(sc, { ...base, roles: { F4: { role: "MEP", code: "P" } } });
+    if (!c4.cfg) throw new Error("F4 không dựng được: " + c4.errors.join(" | "));
+    py.FS.writeFile("/work/input.xlsx", fx);
+    await buildFrame(py, c4.cfg);
+    const res4 = await call(`
+import openpyxl, json
+from autocode import suggest
+ws = openpyxl.load_workbook("/work/output.xlsx")["F4"]
+cc = next(c for r in range(1, 12) for c in range(1, ws.max_column + 1) if str(ws.cell(r, c).value or "").strip().upper().startswith("CODE1"))
+got = {str(ws.cell(r, 2).value): ws.cell(r, cc).value for r in range(6, 30) if ws.cell(r, 5).value}
+json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng mặt bích", []), "ppr": got.get("Ống nước PPR D25 PN10")})`);
+    const r4 = JSON.parse(res4), g = r4.got;
+    if (!r4.valve || g.DN50 !== r4.valve || g.DN65 !== r4.valve) throw new Error("DN50/DN65 phải lấy mã tiêu đề cha " + r4.valve + ": " + JSON.stringify(g));
+    if (!r4.ppr || g.D32 !== r4.ppr) throw new Error("D32 phải lấy mã dòng ống PPR phía trên: " + JSON.stringify(g));
+    if (g["500x300"] !== "AIRG") throw new Error("miệng gió trong sheet cấp thoát nước vẫn phải theo hệ của tiêu đề (AIRG): " + JSON.stringify(g));
+    if (g.DN110) throw new Error("'Flanged socket MJ' ra mã khác hệ (" + g.DN110 + ") – phải để trống cho người dùng chọn");
+    if (g["0.58mm thickness"] !== "DUCT") throw new Error("ống gió 'bao gồm giá đỡ, vật tư phụ' phải là DUCT (không phải vật tư phụ): " + JSON.stringify(g));
+    if (g.DN100) throw new Error("'Odor control cap' (chụp khử mùi) không phải cáp: " + g.DN100);
+    ok(`dòng quy cách con lấy mã dòng cha (DN50/DN65 -> ${r4.valve}, D32 -> ${r4.ppr}, miệng gió -> AIRG; mã khác hệ để trống)`);
   } catch (e) { bad("suy cột theo cấu trúc", e); }
 
   console.log("\n[6] Luật gán mã theo khung làm giá chính thức (MIS VER 01)");

@@ -22,9 +22,20 @@ from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.worksheet.properties import PageSetupProperties
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from autocode import suggest  # noqa: E402
+from autocode import suggest, is_spec_only, item_system  # noqa: E402
 from codelib import LIB       # noqa: E402
 from inventory import SYS_KW, sys_of, norm as norm_txt   # noqa: E402  (nhận hệ theo mục cho sheet gộp nhiều hệ)
+
+# hệ của từng mã theo thư viện INDEX – dùng khi dòng quy cách con lấy mã dòng cha (chỉ nhận mã đúng hệ)
+CODE_SYS = {x[1]: x[3] for x in LIB if x[0] == "C"}
+CODE_SYS_OK = {"E", "ELV", "P", "MVAC", "F"}
+
+
+def code_fits(code, system):
+    cs = CODE_SYS.get(code)
+    if not cs or system not in CODE_SYS_OK:
+        return True                                   # không rõ hệ -> không chặn
+    return cs == system or (system == "E" and cs == "MV")
 
 def set_freeze(ws, cell):
     """Đặt freeze panes AN TOÀN cho Excel (chốt 14.12.2026).
@@ -517,6 +528,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
 
     heads_ctx = []
     head_row = None
+    par_txt, last_item = [], None          # dòng cha của dòng quy cách con (tiêu đề nhóm / dòng hạng mục gần nhất)
     own = lay.own_qw
     st["sys_count"] = None
     part = system == "PART"                  # sheet KHÔNG phải MEP nhưng có MỤC MEP bên trong: chỉ dựng khung các mục MEP
@@ -607,6 +619,10 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 if len(str(dv)) >= 150:
                     hx = re.split(r"(?i)\s*(\(|bao gồm|including|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120]
                 heads_ctx = [hx] + heads_ctx[:3]
+                # dòng cha của các dòng quy cách con: tiêu đề liền nhau (song ngữ EN rồi VN hai dòng) gộp làm một
+                # chỉ lấy TÊN hạng mục (bỏ "bao gồm giá đỡ, vật tư phụ…" – không thì "ống gió" thành vật tư phụ SUBM)
+                hp = re.split(r"(?i)\s*(\(|bao gồm|including|included|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120] or hx
+                par_txt = (par_txt + [hp]) if head_row == r - 1 else [hp]
                 head_row = r
             if not own:
                 style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
@@ -672,6 +688,36 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 code = INSUL_MAP.get(code, code)
             if code.startswith("SUB"):
                 insul = False                    # dòng vật tư phụ khép lại nhóm
+        auto_on = cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])
+        spec = bool(dvx) and is_spec_only(dvx)
+        if spec and not fc and not code and auto_on:
+            # dòng QUY CÁCH CON CHƯA CÓ MÃ ("600 x 600mm", "DN110", "0.58mm thickness") -> mã của dòng cha NGAY PHÍA TRÊN:
+            # tiêu đề nhóm (không ĐVT) hoặc dòng hạng mục có tên vật tư, dòng nào gần hơn (người dùng duyệt 15.12.2026).
+            # Tiêu đề cha: dò mã theo HỆ CỦA CHÍNH TIÊU ĐỀ (ống gió/miệng gió trong sheet Điện vẫn là Điều hòa) và chỉ nhận mã
+            # đúng hệ đó (VD "Flanged socket MJ" -> SSSO hệ Điện, sai với ống nước -> không gán, để người dùng chọn).
+            pcode = None
+            if head_row and (not last_item or head_row > last_item[0]):
+                ptxt = " ".join(par_txt)
+                hs = item_system(ptxt) or sys_of(norm_txt(ptxt))
+                psys = hs if hs in CODE_SYS_OK else row_sys
+                pcode = suggest(psys, ptxt, heads_ctx[len(par_txt):], section)
+                # mã CÁP chỉ khi tiêu đề nói rõ là cáp ("Odor control cap" = chụp khử mùi, không phải cáp)
+                if pcode and pcode.startswith("CAB") and not re.search(r"cable|\bcap (dien|dong|dieu khien|tin hieu|quang|ngam|nguon|chong chay)|day dien",
+                                                                       norm_txt(ptxt)):
+                    LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – tiêu đề cha không phải cáp ({pcode}), để trống")
+                    pcode = None
+                if pcode and not code_fits(pcode, psys):
+                    LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – mã dòng cha {pcode} khác hệ {psys}, để trống")
+                    pcode = None
+                if pcode and insul:
+                    pcode = INSUL_MAP.get(pcode, pcode)
+            elif last_item:
+                pcode = last_item[1]
+            if pcode:
+                LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" lấy mã dòng cha -> {pcode}")
+                code = pcode
+        if not spec:
+            last_item = (r, code)
         if san_sec and not fc and code != "FDRD" and not (code or "").startswith("SUB") and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
             code = "SANT"                        # mục thiết bị vệ sinh: mọi dòng (xí, lavabo, vòi, gương, tay vịn, bàn đá, vách WC…) = SANT; phễu thu giữ FDRD
         RN = RATE_REG["name"]

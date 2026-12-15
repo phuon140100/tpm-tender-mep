@@ -485,6 +485,36 @@ def _earth_by_text(t, code):
     return code
 
 
+# Dòng QUY CÁCH CON: mô tả chỉ có kích thước / độ dày / DN / ký hiệu, không có tên vật tư
+# ("600 x 600mm", "DN110", "0.58mm thickness", "EAG-300 x 300", "800 x 300 c/w IS") -> lấy mã của dòng cha ngay phía trên
+# (người dùng duyệt 15.12.2026, BOQ BNM). Dòng có tên vật tư ("Temperature sensor", "Cable, conduits…") KHÔNG thuộc luật này.
+_SIZE = r"(dn|d|ø|φ|phi|od|size|co|kich thuoc|kt)?\s*[=:]?\s*\d+([.,]\d+)?(\s*[x×*/]\s*\d+([.,]\d+)?)*\s*(mm2|mm|cm|m2|m|inch|\"|a|kw|kva|l/s|m3/h)?"
+_SPEC_FILL = r"(day|thick(ness)?|c/w|is|i\.s|w/|loai|type|vuong|tron|dia|chieu day|day ton)"
+_SPEC_ONLY = re.compile(rf"^\W*([a-z]{{1,4}}(-[a-z]{{1,4}})*\s*-\s*)?({_SIZE}|{_SPEC_FILL})(\W+({_SIZE}|{_SPEC_FILL}))*\W*$")
+
+
+# hệ theo TÊN VẬT TƯ trong tiêu đề nhóm (ống gió, miệng gió… nằm trong sheet Điện/CTN vẫn là Điều hòa – BOQ BNM)
+_ITEM_SYS = [
+    (r"\bong gio\b|mieng gio|cua (lay |thai |)gio|van gio|\bair duct\b|\bduct(work)?\b|\bgrill(e)?\b|louver|diffuser|\bdamper\b", "MVAC"),
+]
+
+
+def item_system(desc):
+    t = norm(desc)
+    for rx, s in _ITEM_SYS:
+        if re.search(rx, t):
+            return s
+    return None
+
+
+def is_spec_only(desc):
+    """True khi mô tả chỉ là quy cách (kích thước…) của dòng cha – xem _SPEC_ONLY."""
+    t = norm(desc)
+    if not t or not re.search(r"\d", t) or re.fullmatch(r"\W*\d+([.,]\d+)?\W*", t):   # số trơn ("1") không phải quy cách
+        return False
+    return bool(_SPEC_ONLY.match(t))
+
+
 def suggest(system, desc, contexts=(), section=None):
     """Gán mã (đã đổi sang chuẩn mới + địa phương hóa theo hệ). None = chưa gán."""
     code = _suggest_core(system, desc, contexts, section)

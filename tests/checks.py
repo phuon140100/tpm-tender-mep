@@ -521,6 +521,13 @@ def check_autocode_ver01():
     cases += [(s, nfd(d), [nfd(c) for c in ctx], nfd(sec or ""), want) for s, d, ctx, sec, want in cases]
     bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
     assert not bad, bad
+    # dòng quy cách con (chỉ kích thước) -> lấy mã dòng cha (người dùng duyệt 15.12.2026, BOQ BNM)
+    from autocode import is_spec_only
+    spec_yes = ["0.58mm thickness", "EAG-300 x 300", "EAG-EC-1200 x 1000", "600 x 600 c/w IS", "2000 x 800mm", "500x300", "DN110", "Ø110", "Dày 0.58mm"]
+    spec_no = ["Temperature sensor", "Cable, conduits, junction boxes", "Ống PPR DN20", "Quạt hướng trục 1000 m3/h", "Tủ điện DB-1",
+               "Cáp 4x16mm2 Cu/XLPE", "Van DN50", "1", "Ống gió 0.58mm"]
+    wrong = [s for s in spec_yes if not is_spec_only(s)] + [s for s in spec_no if is_spec_only(s)]
+    assert not wrong, ("nhận diện dòng quy cách con sai", wrong)
     from codelib import LIB
     assert any(x[0] == "C" and x[1] == "LEED" for x in LIB), "thư viện mã phải có LEED"
     for c in ("FANEI", "PICVVAL"):
