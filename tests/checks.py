@@ -350,6 +350,7 @@ def check_frame_waste(path):
 def check_autocode_ver01():
     """Luật gán mã chốt 15.12.2026 theo khung làm giá chính thức (MIS VER 01) – mô tả giả lập, không phải số liệu dự án."""
     from autocode import suggest as S
+    from codelib import LIB as LIB_
     cases = [
         # (hệ, mô tả, ngữ cảnh gần nhất trước, mục chữ, mã mong đợi)
         ("E", "1x3C-240 mm2 Cu/XLPE/DSTA/PVC-24kV", [], "", "MVCAB"),
@@ -450,6 +451,35 @@ def check_autocode_ver01():
     ]
     # (15.12.2026) chữ có dấu TÁCH RỜI (NFD – file xuất Google Sheets) phải cho CÙNG mã như chữ dựng sẵn (NFC): mọi trường
     # hợp ở trên chạy lại ở dạng NFD; thêm tủ điện chỉ nhận ra nhờ tiêu đề "TỦ ĐIỆN" (trước đây ra GEN/EAR theo tiêu đề cũ)
+    # 17 mục người dùng DUYỆT 15.12.2026 (đối chiếu khung alias TGI; mục 7 "GI D20" = CONDGI theo người dùng)
+    cases += [
+        ("F", "Đầu dò nhiệt gia tăng - loại cổ điển", ["Thiết bị báo cháy"], "Thiết bị báo cháy", "FA"),
+        ("F", "Đầu Dò Khói Lắp Dưới Trần - Loại Địa Chỉ", ["Thiết bị báo cháy"], "Thiết bị báo cháy", "FA"),
+        ("E", "Bồn dầu DO 1000L cho máy phát", ["HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "", "GEN"),          # dầu DO vẫn GEN
+        ("E", "3C-70mm2 Cu/XLPE/PVC/DSTA/PVC-24KV (từ MVSG.A đến MVSG.C)", ["ĐƯỜNG DÂY TRUNG THẾ 24kV"], "HỆ THỐNG TRUNG THẾ", "MVCAB"),
+        ("E", "Đào và tái lắp đường đất", ["ĐƯỜNG DÂY TRUNG THẾ 24kV"], "HỆ THỐNG TRUNG THẾ", "DDE"),
+        ("E", "Chuyển hướng Elbow 2000A", ["AL-2000A 3P+N+E - Từ MBA đến MSB", "HỆ THỐNG THANH DẪN (BUSWAY)"], "", "BUSWAY"),
+        ("E", "Thanh nối linh động Flexible link 2000A", ["AL-2000A 3P+N+E", "HỆ THỐNG THANH DẪN (BUSWAY)"], "", "BUSWAY"),
+        ("E", "Giá đỡ nằm ngang Horizone hanger 2000A", ["AL-2000A 3P+N+E - Từ MFD", "AL-2000A - Từ MBA", "HỆ THỐNG THANH DẪN (BUSWAY)"], "", "BUSWAY"),
+        ("E", "Đấu nối với tủ điện", ["Busway 1600A", "HỆ THỐNG BUSWAY"], "", "DB"),                    # tủ trong mục busway vẫn DB
+        ("E", "SEAF.B.2", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
+        ("E", "Thanh nối đất các tủ rack ELV", ["Hệ thống tiếp địa an toàn điện nhẹ"], "", "EAR"),
+        ("E", "GI D20", ["Ống luồn cáp", "Cấp Nguồn Thiết Bị"], "", "CONDGI"),
+        ("ELV", "Wifi Controller", ["HỆ THỐNG ĐIỆN THOẠI, MẠNG DỮ LIỆU"], "", "TEL"),
+        ("F", "Ống ghen cứng chống cháy luồn dây D20", ["Ống ghen, dây tín hiệu", "Thiết bị báo cháy"], "", "FCONDPVC"),
+        ("P", "Bệ quán tính", ["Bơm tăng áp", "Phòng bơm tầng hầm"], "", "PCIV"),
+        ("P", "Bồn INOX 3m3", ["Cụm Bồn INOX 3m3", "Mặt bằng chung"], "", "TANK"),
+        ("P", "Thử áp hệ thống", ["CHI PHÍ KHÁC", "Ống uPVC PN9"], "", "TCP"),
+        ("MVAC", "Thử kín ống đồng", ["Vật tư khác", "Phần điều khiển"], "", "TCM"),
+        ("MVAC", "Ø6.4/Ø12.7 kèm cách nhiệt", ["Ống đồng", "Ống đồng và ống nước ngưng"], "", "COPP"),
+        ("MVAC", "Ống uPVC DN27 thoát nước ngưng, kèm cách nhiệt", ["Ống nước ngưng", "Ống đồng"], "", "CONP"),
+        ("MVAC", "Nối mềm cho quạt (Loại chống cháy )", ["Quạt thông gió, hút khói, tạo áp"], "", "FDUCT"),
+        ("MVAC", "Quạt hút WC EAF-01 kèm ống gió mềm", ["HỆ THỐNG THÔNG GIÓ"], "", "FAN"),              # quạt kèm ống mềm vẫn FAN
+        ("MVAC", "1800x500", ["Van chặn lửa có động cơ (MFD) EI90", "Van gió một chiều (NRD)"], "", "MFD"),
+        ("MVAC", "Ống gió dày 0.75mm", ["Loại chống cháy EI60", "Ống gió thải (EAD)"], "", "DUCTEI"),
+        ("MVAC", "Ống gió dày 0.75mm", ["Loại thường, không chống cháy", "Loại chống cháy EI30"], "", "DUCT"),
+    ]
+    assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
     cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),
               ("E", "FCC.L1", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "PHẦN TRƯỜNG HỌC", "Hệ thống tiếp địa an toàn điện nhẹ"], "", "DB")]
     nfd = lambda x: unicodedata.normalize("NFD", x)
