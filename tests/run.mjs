@@ -280,6 +280,24 @@ json.dumps({"rC": rC, "refs": refs, "extra": extra, "N": ws[f"N{rC}"].value})`))
     ok(await call(`checks.check_autocode_ver01()`));
   } catch (e) { bad("gán mã VER 01", e); }
 
+  console.log("\n[10] Giao diện add-in – chống lỗi ngầm (15.12.2026)");
+  try {
+    const wk = await readFile(path.join(ROOT, "addin/js/worker.mjs"), "utf8");
+    const code = wk.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+    const iOn = code.indexOf("self.onmessage"), iImp = code.indexOf("await import(");
+    if (iOn < 0 || iImp < 0 || iOn > iImp) throw new Error("worker phải nhận lệnh (self.onmessage) TRƯỚC khi await import – không thì lệnh init gửi sớm bị rơi, 4 phút sau worker bị tắt giữa lúc dựng khung");
+    if (!/early\.splice\(0\)\.forEach/.test(wk)) throw new Error("worker phải xử lý lại các lệnh đến sớm");
+    ok("worker nhận lệnh ngay từ đầu, không rơi lệnh khởi động");
+    const app = await readFile(path.join(ROOT, "addin/js/app.mjs"), "utf8");
+    const lb = app.slice(app.indexOf("async function loadBoq"), app.indexOf("$(\"k-file\").onchange"));
+    if (lb.indexOf("S.bytes = bytes") < lb.indexOf('py("scan"')) throw new Error("loadBoq phải quét xong mới nhận file (file hỏng không được thay file đang làm)");
+    if (!/k-step2.*classList\.add\("hidden"\)/s.test(lb.slice(0, lb.indexOf("S.bytes = bytes")))) throw new Error("quét lỗi phải ẩn bước 2–4");
+    if (!/function friendly\(/.test(app) || !/BadZipFile/.test(app)) throw new Error("lỗi Python phải được dịch ra lời dễ hiểu (không hiện traceback)");
+    if (!/cmd === "init" && waiting\.size/.test(app)) throw new Error("init quá hạn không được tắt worker đang dựng khung");
+    if (!/lockIn\(true\)/.test(app)) throw new Error("đang dựng khung phải khóa nút chọn file");
+    ok("file hỏng: báo lời dễ hiểu, không giữ trạng thái file cũ; khóa chọn file khi đang dựng");
+  } catch (e) { bad("giao diện add-in", e); }
+
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
   process.exit(failed ? 1 : 0);
 }

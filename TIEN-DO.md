@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.46)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.47)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -47,6 +47,7 @@
 | 1.0.44 | Người dùng chốt: INDEX/Summary trỏ ô tổng CÓ SẴN (dòng tổng phần MEP của form > dòng TỔNG CỘNG), không tạo ô 'TỔNG PHẦN MEP' khi form có chèn cột WEC. Còn tạo ô riêng chỉ ở form không chèn cột (alias PKU). Ô tổng CĐT trống -> SUBTOTAL |
 | 1.0.45 | Bỏ hẳn ô TỔNG PHẦN MEP (cả form không chèn cột, alias PKU) – trỏ dòng TỔNG CỘNG; đã đối chiếu 4 khung mẫu đều trỏ dòng tổng có sẵn |
 | 1.0.46 | Người dùng chốt: cát lấp = mã đào đất của hệ (DDE/DDP/DDF), hệ theo chữ trong dòng rồi mới theo mục. TLDA 'Cát lấp hệ thống MEP chờ' -> DDE. 6 BOQ thật không đổi mã dòng nào khác |
+| 1.0.47 | Giao diện tối giản kiểu Fluent/Windows 11; chú thích ẩn sau nút (i), Hướng dẫn dạng mục bấm mở. Sửa lỗi ngầm: worker rơi lệnh init -> 4 phút sau tự tắt giữa lúc dựng khung; file hỏng hiện traceback và thay mất file đang làm; khóa chọn file khi đang dựng. Thử chuỗi 6 BOQ thật trong pane: OK |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):

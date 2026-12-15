@@ -33,18 +33,18 @@
   <!-- ===================== TẠO KHUNG (skill khung-boq) ===================== -->
   <main id="tab-khung" class="pane">
     <section class="card" id="k-step1">
-      <h2><span class="n">1</span> File BOQ của Chủ đầu tư</h2>
-      <p class="muted">Add-in đọc file và dựng khung làm giá MEP. Kết quả: <b>ghi thẳng vào file đang mở</b> (khi dùng "Dùng file đang mở") hoặc mở thành <b>file mới</b>. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</p>
+      <h2><span class="n">1</span> File BOQ của Chủ đầu tư<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Add-in đọc file và dựng khung làm giá MEP. <b>Dùng file đang mở</b>: khung ghi thẳng vào file đang mở (lấy bản đã Lưu gần nhất – nhớ Ctrl+S trước). <b>Chọn file BOQ</b>: kết quả mở thành file mới. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</div>
       <div class="row">
         <label class="btn primary">Chọn file BOQ…<input type="file" id="k-file" accept=".xlsx,.xlsm" hidden></label>
         <button class="btn" id="k-useopen">Dùng file đang mở</button>
       </div>
-      <p class="hint">"Dùng file đang mở" lấy bản đã <b>Lưu</b> gần nhất – nhớ Ctrl+S trước.</p>
       <div id="k-fileinfo" class="muted"></div>
     </section>
 
     <section class="card hidden" id="k-step2">
-      <h2><span class="n">2</span> Thông tin dự án &amp; hệ số</h2>
+      <h2><span class="n">2</span> Dự án &amp; hệ số<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Tên dự án, nhãn lần nộp hiện trên sheet INDEX. Hệ số mặc định lấy theo setup ban đầu; chọn "Nhập khác" để sửa. GFA để tính đơn giá đồng/m² (không bắt buộc).</div>
       <div class="grid2">
         <label>Tên dự án (trên INDEX)<input id="k-project" placeholder="VD: 2701 - TÊN DỰ ÁN"></label>
         <label>Nhãn lần nộp<input id="k-rev" placeholder="R1 (dd/mm/yyyy)"></label>
@@ -53,29 +53,30 @@
       </div>
       <div class="sub">Hệ số</div>
       <div class="row">
-        <label class="radio"><input type="radio" name="k-fac" value="default" checked> Mặc định (để nguyên như setup ban đầu)</label>
+        <label class="radio"><input type="radio" name="k-fac" value="default" checked> Mặc định</label>
         <label class="radio"><input type="radio" name="k-fac" value="custom"> Nhập khác</label>
       </div>
       <div id="k-factors" class="grid3"></div>
     </section>
 
     <section class="card hidden" id="k-step3">
-      <h2><span class="n">3</span> Xác nhận sheet</h2>
-      <p class="muted s3-hint">Add-in đã đề xuất sẵn. Đổi vai trò ở ô bên phải; bấm ▸ để chỉnh mã hệ. Chỉ xóa sheet bạn chọn "Xóa sheet".</p>
+      <h2><span class="n">3</span> Xác nhận sheet<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Add-in đã đề xuất sẵn vai trò từng sheet. Đổi ở ô bên phải; bấm ▸ để chỉnh mã hệ hoặc gõ chữ cái cột khi add-in chưa nhận đủ cột. Chỉ sheet bạn chọn "Xóa sheet" mới bị xóa.</div>
       <div id="k-sheets" class="sheetlist"></div>
       <div id="k-sheetwarn" class="warn hidden"></div>
     </section>
 
     <section class="card hidden" id="k-step4">
-      <h2><span class="n">4</span> Tùy chọn dựng khung</h2>
-      <div class="sub req">Dự án này có cần sheet RATE không? <span class="badge">bắt buộc</span></div>
+      <h2><span class="n">4</span> Tùy chọn<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help"><b>Sheet RATE</b>: bảng giá dùng chung – nhập giá một lần, mọi dòng BILL cùng mô tả tự lấy giá. Không chọn RATE thì cột FROM RATE SHEET để trống, tự trỏ giá.<br><b>Dọn name</b>: xóa defined name hỏng (#REF, link ngoài) để file nhẹ và không báo lỗi liên kết.</div>
+      <div class="sub req">Cần sheet RATE? <span class="badge">bắt buộc</span></div>
       <div class="row">
-        <label class="radio"><input type="radio" name="k-rate" value="yes"> Có – bảng giá dùng chung, nhập giá một lần</label>
-        <label class="radio"><input type="radio" name="k-rate" value="no"> Không – FROM RATE SHEET để trống, tự trỏ</label>
+        <label class="radio"><input type="radio" name="k-rate" value="yes"> Có</label>
+        <label class="radio"><input type="radio" name="k-rate" value="no"> Không</label>
       </div>
-      <div class="sub">Dọn defined name rác</div>
+      <div class="sub">Dọn defined name</div>
       <div class="row">
-        <label class="radio"><input type="radio" name="k-names" value="broken" checked> Name hỏng (#REF, link ngoài) – khuyến nghị</label>
+        <label class="radio"><input type="radio" name="k-names" value="broken" checked> Name hỏng</label>
         <label class="radio"><input type="radio" name="k-names" value="all_junk"> Mọi name rác</label>
         <label class="radio"><input type="radio" name="k-names" value="none"> Không dọn</label>
       </div>
@@ -84,7 +85,7 @@
         <label>Vị trí INDEX / RATE
           <select id="k-pos"><option value="end">Cuối workbook (mặc định)</option><option value="front">Sau BẢNG TỔNG HỢP</option></select>
         </label>
-        <label>(Không bắt buộc) Đặt tên NCC lên tiêu đề cột SUPP1…7 – mỗi dòng một hệ, VD <code>E: LS, Schneider</code>. Để trống = SUPP1…SUPP7
+        <label>Tên NCC trên cột SUPP1…7 (mỗi dòng một hệ, để trống = SUPP1…7)
           <textarea id="k-supp" rows="3" placeholder="E: LS, Schneider&#10;MVAC: Daikin"></textarea>
         </label>
       </details>
@@ -93,15 +94,14 @@
     </section>
 
     <section class="card hidden" id="k-result">
-      <h2>Kết quả</h2>
+      <h2>Kết quả<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Dựng từ <b>"Dùng file đang mở"</b>: khung đã ghi thẳng vào file đang mở – kiểm tra rồi bấm Lưu. <b>Mở thành file mới</b>: file gốc giữ nguyên; bấm Lưu và chọn thư mục riêng (không đặt vào thư mục dùng chung với NCC).</div>
       <div id="k-summary"></div>
       <div class="row">
         <button class="btn primary hidden" id="k-inplace">Ghi khung vào file đang mở</button>
         <button class="btn primary" id="k-open">Mở thành file mới</button>
         <button class="btn" id="k-download">Tải file về</button>
       </div>
-      <p class="hint">Dựng từ <b>"Dùng file đang mở"</b>: khung được ghi THẲNG vào file đang mở ngay khi dựng xong; bấm Lưu mới ghi ra ổ đĩa.
-        <b>Mở thành file mới</b>: file gốc giữ nguyên, bấm Lưu và chọn thư mục riêng (không đặt vào thư mục dùng chung với NCC).</p>
       <details><summary>Nhật ký chi tiết</summary><div id="k-log" class="log"></div></details>
     </section>
   </main>
@@ -109,8 +109,8 @@
   <!-- ===================== ĐIỀN GIÁ (skill điền-giá) ===================== -->
   <main id="tab-gia" class="pane hidden">
     <section class="card">
-      <h2>Chọn giá vào FROM RATE SHEET</h2>
-      <ul class="rules">
+      <h2>Chọn giá vào FROM RATE SHEET<button class="help-btn" title="Quy tắc chọn giá" aria-label="Quy tắc chọn giá">i</button></h2>
+      <ul class="rules help">
         <li>Dòng thường: <b>MAT rate</b> = tham chiếu thẳng tới ô SUPP có giá <b>cao nhất</b> (VD <code>=T25</code>, hòa giá lấy ô trái nhất); <b>LABOR rate</b> = <code>=SUBC1 LABOR</code>.</li>
         <li>Dòng "Vật tư phụ": <code>=SUMPRODUCT(KL WEC, MAT_SEL)*5%</code> theo nhóm lớn, nhân công <code>=P*25%</code>.</li>
         <li>Không MAX / ROUND / nội suy. Ô đã có công thức khác mẫu: <b>không ghi đè</b>, liệt kê để bạn duyệt.</li>
@@ -134,17 +134,17 @@
   <!-- ===================== HƯỚNG DẪN ===================== -->
   <main id="tab-info" class="pane hidden">
     <section class="card guide">
-      <h2>Hướng dẫn người làm giá (sau khi dựng khung)</h2>
-      <ol>
-        <li><b>INDEX</b> hàng 2: chỉnh hệ số nếu cần; cột BRAND/SELECT chỉnh hãng &amp; kiểu mua theo mã. Nhập GFA ở Q2 để có đơn giá đồng/m².</li>
-        <li><b>RATE</b> (nhập giá một lần): dán báo giá NCC vào NCC1–5 (L:P), thầu phụ vào NTP1–3 (Q:V), rồi ở <b>ĐƠN GIÁ CHỌN</b> (J vật tư, K nhân công) gõ số hoặc trỏ ô (VD <code>=L12</code>). Mọi dòng BILL cùng mô tả tự lấy giá. Muốn hai mô tả dùng chung giá: gõ cùng CODE 2 (và CODE 3). Sai mã: sửa CODE 1 tại RATE. Ô J hồng = có báo giá chưa chọn; ô F hồng = chưa có mã.</li>
-        <li>Báo giá riêng theo dòng: dán vào SUPP1..6 / SUBC1–3 trên BILL. Giá: chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm: xanh dương, đậm, căn phải.</li>
-        <li>Nhập <b>KL WEC</b> (cột ngay sau KL CĐT). Chưa nhập thì Thành tiền WEC = 0.</li>
-        <li>Dòng BILL hiện <code>#N/A</code>: (a) chưa có mã – chọn mã ở RATE cột F; (b) mô tả không còn khớp RATE – thêm dòng cuối RATE (đủ B, W, F, G) và kéo công thức cột X, I.</li>
-        <li>Xem INDEX cuối bảng: Giá nộp, Giá gốc, % LN gộp/thuần; dòng đối soát phải = 0.</li>
-        <li>Nộp lại: copy cột I:J của lần trước → Paste VALUES vào F:G của INDEX; cột CHÊNH LỆCH tự hiện.</li>
-        <li>Xóa sheet không dùng: dựng lại khung và chọn "XÓA" (không xóa tay trong Excel vì để lại <code>#REF!</code>).</li>
-      </ol>
+      <h2>Sau khi dựng khung</h2>
+      <div class="faq">
+        <details><summary>1. Chỉnh hệ số, hãng, GFA ở INDEX</summary><p>Hàng 2: chỉnh hệ số nếu cần; cột BRAND/SELECT chỉnh hãng &amp; kiểu mua theo mã. Nhập GFA ở Q2 để có đơn giá đồng/m².</p></details>
+        <details><summary>2. Nhập giá ở sheet RATE</summary><p>Dán báo giá NCC vào NCC1–5 (L:P), thầu phụ vào NTP1–3 (Q:V), rồi ở <b>ĐƠN GIÁ CHỌN</b> (J vật tư, K nhân công) gõ số hoặc trỏ ô (VD <code>=L12</code>). Mọi dòng BILL cùng mô tả tự lấy giá. Hai mô tả dùng chung giá: gõ cùng CODE 2 (và CODE 3). Sai mã: sửa CODE 1 tại RATE. Ô J hồng = có báo giá chưa chọn; ô F hồng = chưa có mã.</p></details>
+        <details><summary>3. Báo giá riêng theo dòng</summary><p>Dán vào SUPP / SUBC trên BILL. Giá: chữ đen, Arial 10, không đậm, căn phải; nhãn hãng ở dòng tiêu đề nhóm: xanh dương, đậm, căn phải.</p></details>
+        <details><summary>4. Nhập KL WEC</summary><p>Cột ngay sau KL CĐT. Chưa nhập thì Thành tiền WEC = 0.</p></details>
+        <details><summary>5. Dòng báo #N/A</summary><p>(a) Chưa có mã – chọn mã ở RATE cột F (hoặc cột Code1_Sys khi không có RATE); (b) mô tả không còn khớp RATE – thêm dòng cuối RATE (đủ B, W, F, G) và kéo công thức cột X, I.</p></details>
+        <details><summary>6. Kiểm tra INDEX</summary><p>Cuối bảng: Giá nộp, Giá gốc, % LN gộp/thuần; dòng đối soát phải = 0.</p></details>
+        <details><summary>7. Nộp lại lần sau</summary><p>Copy cột I:J của lần trước → Paste VALUES vào F:G của INDEX; cột CHÊNH LỆCH tự hiện.</p></details>
+        <details><summary>8. Xóa sheet không dùng</summary><p>Dựng lại khung và chọn "Xóa sheet" (không xóa tay trong Excel vì để lại <code>#REF!</code>).</p></details>
+      </div>
       <h2>Về add-in</h2>
       <p class="muted" id="about"></p>
     </section>

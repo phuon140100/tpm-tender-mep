@@ -20,7 +20,12 @@ function status(msg, kind = "") {
   el.innerHTML = (kind === "busy" ? '<span class="spin"></span>' : "") + esc(msg) + (kind === "bad" ? ' <span class="x">✕</span>' : "");
   if (kind !== "busy" && kind !== "bad") statusTimer = setTimeout(() => el.classList.add("hidden"), Math.min(9000, 4000 + msg.length * 30));
 }
-document.getElementById("status").onclick = () => { if (!document.getElementById("status").className.includes("busy")) status(""); };
+// nút (i) cạnh tiêu đề thẻ: bật/tắt phần chú thích của thẻ đó (mặc định ẩn – giao diện ít chữ)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".help-btn");
+  if (b) { e.preventDefault(); b.closest(".card").classList.toggle("show-help"); }
+});
+document.getElementById("status").onclick =() => { if (!document.getElementById("status").className.includes("busy")) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
 const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, codes: 240 };   // giây
@@ -57,6 +62,8 @@ function py(cmd, args, transfer = []) {
     stage = "";
     const t = setTimeout(() => {
       waiting.delete(id);
+      // lệnh "init" quá hạn KHÔNG được tắt worker khi đang có việc khác (quét/dựng) – nếu không sẽ làm hỏng việc đó
+      if (cmd === "init" && waiting.size) return rej(new Error("khởi động chậm (vẫn đang xử lý việc khác)"));
       rej(new Error(`Quá ${Math.round(sec / 60)} phút không phản hồi${stage ? " (đang ở bước: " + stage + ")" : ""}. Đã khởi động lại bộ chạy Python – `
         + "bấm lại; nếu vẫn kẹt: đóng/mở lại pane, kiểm tra mạng, hoặc dùng \"Chọn file BOQ…\" (chọn file đã lưu trên máy)."));
       resetWorker("Đã khởi động lại bộ chạy Python.");
@@ -78,9 +85,21 @@ function ask(msg, yes = "Đồng ý", no = "Hủy") {
     $("modal-no").onclick = () => done(false);
   });
 }
+// Lỗi Python trả về cả traceback dài -> chỉ hiện câu cuối, dịch lỗi hay gặp sang lời dễ hiểu (traceback đủ vẫn ở console)
+function friendly(e) {
+  const raw = String((e && e.message) || e || "");
+  if (!/Traceback \(most recent call last\)/.test(raw)) return raw;
+  const last = raw.trim().split(/\n/).filter((l) => l.trim()).pop() || raw;
+  if (/BadZipFile|not a zip file|InvalidFileException/.test(last))
+    return "File không đọc được: không phải file .xlsx hợp lệ (file .xls cũ, file đang khóa mật khẩu hoặc file hỏng). Mở file trong Excel, Lưu thành .xlsx rồi chọn lại.";
+  if (/MemoryError/.test(last)) return "File quá nặng, hết bộ nhớ khi xử lý – đóng bớt file/ứng dụng khác rồi thử lại.";
+  if (/KeyError|IndexError|TypeError|ValueError|AttributeError/.test(last))
+    return "Add-in gặp dạng dữ liệu chưa xử lý được (" + last.replace(/^\w+Error:\s*/, "").slice(0, 120) + "). Gửi file cho người phụ trách add-in để kiểm tra.";
+  return last.slice(0, 300);
+}
 async function guard(label, fn) {
   try { status(label, "busy"); await fn(); }
-  catch (e) { console.error(e); status("Lỗi: " + (e.message || e), "bad"); }
+  catch (e) { console.error(e); status("Lỗi: " + friendly(e), "bad"); }
 }
 
 // ---------------------------------------------------------------- tabs, phiên bản
@@ -127,11 +146,21 @@ function readOpenFile() {
 }
 
 async function loadBoq(bytes, name, fromOpen = false) {
+  // Quét xong mới nhận file (lỗi ngầm 15.12.2026: file hỏng thay mất file cũ trong khi bước 2–4 của file cũ vẫn hiện,
+  // bấm Dựng khung sẽ chạy trên file hỏng). Quét lỗi -> ẩn bước 2–4, không giữ trạng thái nửa vời.
+  $("k-result").classList.add("hidden");
+  status("Đang quét file (phân loại sheet, nhận cột)…", "busy");
+  let scan;
+  try { scan = await py("scan", { bytes: bytes.slice() }); }
+  catch (e) {
+    S.bytes = null; S.scan = null; S.result = null;
+    ["k-step2", "k-step3", "k-step4"].forEach((id) => $(id).classList.add("hidden"));
+    $("k-fileinfo").innerHTML = `Không đọc được: <b>${esc(name)}</b>`;
+    throw e;
+  }
   S.bytes = bytes; S.fileName = name; S.result = null; S.fromOpen = fromOpen;   // fromOpen: được phép ghi khung thẳng vào file đang mở
   $("k-fileinfo").innerHTML = `Đang dùng: <b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)`;
-  ["k-result"].forEach((id) => $(id).classList.add("hidden"));
-  status("Đang quét file (phân loại sheet, nhận cột)…", "busy");
-  S.scan = await py("scan", { bytes: bytes.slice() });
+  S.scan = scan;
   S.roles = defaultRoles(S.scan);
   renderFactors();
   renderSheets();
@@ -159,13 +188,22 @@ $("k-useopen").onclick = () => guard("Đang đọc file đang mở…", async ()
 function renderFactors() {
   const f = S.scan.cfg.factors, custom = document.querySelector('input[name="k-fac"]:checked').value === "custom";
   const lab = (t) => { const [a, b] = String(t).split("|"); return `<b>${esc(a)}</b><small>${esc(b || " ")}</small>`; };
+  $("k-factors").className = custom ? "grid3" : "";
+  if (!custom) {                       // mặc định: chỉ hiện gọn giá trị (không cần 6 ô nhập bị khóa)
+    $("k-factors").innerHTML = `<div class="facs">${Object.entries(f).map(([k, v]) =>
+      `<span>${esc(String(FACTOR_LABELS[k] || k).split("|")[0])}<b>${esc(v)}</b></span>`).join("")}`
+      + `<span>Head Office<b>${(S.scan.cfg.head_office * 100).toFixed(1)}%</b></span></div>`
+      + `<input id="k-ho" type="hidden" value="${(S.scan.cfg.head_office * 100).toFixed(1)}">`;
+    return;
+  }
   $("k-factors").innerHTML = Object.entries(f).map(([k, v]) =>
     `<label class="fac">${lab(FACTOR_LABELS[k] || k)}<input data-f="${k}" type="number" step="any" value="${v}" ${custom ? "" : "disabled"}></label>`).join("")
     + `<label class="fac">${lab("Head Office|% chi phí VP")}<input id="k-ho" type="number" step="any" value="${(S.scan.cfg.head_office * 100).toFixed(1)}" ${custom ? "" : "disabled"}></label>`;
 }
 document.querySelectorAll('input[name="k-fac"]').forEach((r) => r.onchange = () => S.scan && renderFactors());
 
-const ROLE_OPTS = [["MEP", "Dựng khung"], ["MEP_NOCODE", "Dựng – không gán mã"], ["SUMMARY", "Tổng hợp"], ["KEEP", "Giữ nguyên"], ["DELETE", "Xóa sheet"]];
+const COL_SHORT = { qty: "KL", mat: "Vật tư", lab: "Nhân công", tot: "Tổng", amt: "T.tiền" };
+const ROLE_OPTS =[["MEP", "Dựng khung"], ["MEP_NOCODE", "Dựng – không gán mã"], ["SUMMARY", "Tổng hợp"], ["KEEP", "Giữ nguyên"], ["DELETE", "Xóa sheet"]];
 // Bước 3: nhóm theo vai trò, mỗi sheet 1 dòng gọn; chi tiết (mã hệ, mã chung, mục MEP) mở khi bấm ▸
 // sheet MEP add-in chưa xác định đủ cột -> nhóm "Cần chọn cột" luôn hiện (không vùi trong "Giữ nguyên" đang thu gọn)
 const needCols = (s, rr) => /MEP/.test(s.kind) && !!(s.cols && s.cols.unit) && missingCols(s, rr).length > 0;
@@ -199,7 +237,7 @@ function renderSheets() {
     let meta = "";
     if (isMep) meta = s.system === "PART" || code === "PART" ? `Chỉ mục MEP: ${esc(shortReason(s))}` : code === "AUTO" ? "Nhiều hệ – tự nhận theo mục" : esc(SYSN[code] || code);
     else if (title && fold(title) !== fold(s.sheet)) meta = esc(title.slice(0, 90));
-    const flags = (cand && miss.length ? `<span class="flag" title="Bấm ▸ rồi gõ chữ cái cột">thiếu cột ${esc(miss.map((k) => COL_LABELS[k]).join(", "))}</span>` : "")
+    const flags = (cand && miss.length ? `<span class="flag" title="Thiếu cột ${esc(miss.map((k) => COL_LABELS[k]).join(", "))} – bấm ▸ rồi gõ chữ cái cột">thiếu cột ${esc(miss.map((k) => COL_SHORT[k]).join(", "))}</span>` : "")
       + (cand && !miss.length && (s.guessed || []).length && !(r.cols && Object.keys(r.cols).length)
         ? `<span class="flag ok" title="Chữ tiêu đề không rõ – add-in suy theo công thức/vị trí cột: ${esc(s.guessed.map((k) => COL_LABELS[k] || k).join(", "))}. Bấm ▸ để xem.">đã suy cột</span>` : "")
       + (DELETE_HINT.test(fold(s.title + " " + s.sheet)) && r.role !== "DELETE" ? `<span class="flag" title="Dự án trước từng xóa sheet loại này">gợi ý xóa</span>` : "")
@@ -208,8 +246,8 @@ function renderSheets() {
     const open = canOpen && S.open[s.sheet];
     const ec = effectiveCols(s, r);
     const colEdit = cand ? `<div class="sr-cols">
-          <div class="sr-cols-h">Cột của sheet (hàng tiêu đề ${esc(s.header_row || "?")}) – sai/thiếu thì gõ chữ cái cột:</div>
-          ${FRAME_KEYS.map((k) => `<label class="${ec[k] ? "" : "miss"}">${esc(COL_LABELS[k])}<input data-i="${i}" data-col="${k}" maxlength="3" value="${esc(ec[k] || "")}" placeholder="?"></label>`).join("")}
+          <div class="sr-cols-h">Cột (tiêu đề hàng ${esc(s.header_row || "?")}) – gõ chữ cái nếu sai/thiếu</div>
+          ${FRAME_KEYS.map((k) => `<label class="${ec[k] ? "" : "miss"}" title="${esc(COL_LABELS[k])}">${esc(COL_SHORT[k])}<input data-i="${i}" data-col="${k}" maxlength="3" value="${esc(ec[k] || "")}" placeholder="?"></label>`).join("")}
         </div>` : "";
     const detail = open ? `<div class="sr-detail">
         ${s.reason && s.system === "PART" ? `<ul class="sr-full">${s.reason.split(/;\s*/).filter(Boolean).map((x) => `<li>${esc(niceSec(x))}</li>`).join("")}</ul>` : ""}
@@ -256,10 +294,12 @@ function renderSheets() {
   const kinds = S.scan.layout_kinds;
   const w = [];
   if (mixed.length) w.push(`<b>${mixed.map((s) => esc(s.sheet)).join(", ")}</b>: dựng khung không tự gán mã – dòng chưa có mã sẽ báo #N/A tới khi bạn gán.`);
-  if ((S.scan.notes || []).length) w.push("<b>Add-in tự xử lý khi dựng khung:</b><br>• " + S.scan.notes.map(esc).join("<br>• "));
-  if (kinds > 1) w.push(`Các sheet MEP có ${kinds} kiểu bố cục cột khác nhau – mỗi sheet được dựng theo đúng cột của chính nó; hãy kiểm tra kỹ kết quả.`);
-  $("k-sheetwarn").innerHTML = w.join("<br><br>");
-  $("k-sheetwarn").classList.toggle("hidden", !w.length);
+  // thông tin (add-in tự xử lý, nhiều kiểu bố cục) gói gọn – bấm mới xem; chỉ việc CẦN người dùng làm mới hiện thẳng
+  const info = (S.scan.notes || []).map(esc);
+  if (kinds > 1) info.push(`Các sheet MEP có ${kinds} kiểu bố cục cột – mỗi sheet dựng theo đúng cột của chính nó.`);
+  const infoHtml = info.length ? `<details class="notes"><summary>Add-in tự xử lý ${info.length} mục</summary><div>• ${info.join("<br>• ")}</div></details>` : "";
+  $("k-sheetwarn").innerHTML = w.join("<br><br>") + (w.length && infoHtml ? "<br>" : "") + infoHtml;
+  $("k-sheetwarn").className = w.length ? "warn" : (info.length ? "" : "hidden");
 }
 
 function answers() {
@@ -300,6 +340,8 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   $("k-result").classList.add("hidden");                       // ẩn kết quả lần trước để không nhầm
   const btn = $("k-build"), label = btn.textContent, t0 = Date.now();
   btn.disabled = true;                                         // chống bấm nhiều lần; nút hiện tiến trình ngay tại chỗ bấm
+  const lockIn = (on) => { $("k-file").disabled = on; $("k-useopen").disabled = on; $("k-file").parentElement.classList.toggle("disabled", on); };
+  lockIn(true);                                                // đang dựng: không cho đổi file giữa chừng (tránh kết quả lẫn file)
   const tick = setInterval(() => { btn.innerHTML = `<span class="spin"></span>Đang dựng khung… ${Math.round((Date.now() - t0) / 1000)} giây`; }, 500);
   try {
     const r = await py("build", { bytes: S.bytes.slice(), cfg });
@@ -313,6 +355,7 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
     renderResult((Date.now() - t0) / 1000, inplace);
   } finally {
     clearInterval(tick);
+    lockIn(false);
     btn.disabled = false;
     btn.textContent = label;
   }

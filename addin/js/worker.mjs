@@ -1,4 +1,8 @@
 // Web Worker: chạy Python (Pyodide) tách khỏi giao diện để Excel không bị treo khi dựng khung file lớn.
+// Nhận lệnh NGAY từ đầu (lỗi ngầm 15.12.2026): trước đây gán onmessage sau `await import(...)` -> lệnh "init" gửi lúc
+// mở pane bị rơi khi mạng chậm; 4 phút sau giao diện tưởng treo, tắt worker và làm hỏng lần dựng khung đang chạy.
+const early = [];
+self.onmessage = (ev) => { early.push(ev); };
 const { boot, scanWorkbook, buildFrame, planPrices, codeList, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
 
 const ROOT = new URL("../../", import.meta.url);           // gốc repo trên GitHub Pages
@@ -49,3 +53,4 @@ self.onmessage = async (ev) => {
     self.postMessage({ type: "done", id, ok: false, error: String(e && e.message || e) });
   }
 };
+early.splice(0).forEach((ev) => self.onmessage(ev));   // lệnh đến trước khi nạp xong mã
