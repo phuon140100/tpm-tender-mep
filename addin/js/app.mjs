@@ -485,6 +485,9 @@ async function widenPane() {
     if (!tp || !tp.setWidth || !Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) return;
     // ~1/4 màn hình (khoảng 460px): đủ xem trọn bố cục mà không chiếm chỗ làm việc trên bảng tính (chốt 15.12.2026 – 660px quá rộng)
     const target = Math.max(400, Math.min(460, Math.round((window.screen.availWidth || 1600) * 0.26)));
+    // 1.0.23 đã đặt 660px và Excel nhớ bề rộng đó -> thu về một lần; sau đó tôn trọng bề rộng người dùng tự kéo
+    let fixed = false; try { fixed = localStorage.getItem("tpm_w_fix") === "1"; localStorage.setItem("tpm_w_fix", "1"); } catch { fixed = true; }
+    if (!fixed && window.innerWidth > target + 60) { try { await tp.setWidth(target); } catch { /* bỏ qua */ } return; }
     if (window.innerWidth >= target - 20) return;
     for (const w of [target, 420, 400]) {
       if (w <= window.innerWidth) break;
