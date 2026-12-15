@@ -162,6 +162,11 @@ async function main() {
     }
   } catch (e) { bad("form nhiều hệ", e); }
 
+  console.log("\n[6] Luật gán mã theo khung làm giá chính thức (MIS VER 01)");
+  try {
+    ok(await call(`checks.check_autocode_ver01()`));
+  } catch (e) { bad("gán mã VER 01", e); }
+
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
   process.exit(failed ? 1 : 0);
 }

@@ -261,10 +261,21 @@ def main_multi(out):
         (None, "DN100", "DN100", "m", 40),                                      # bẫy: mô tả chỉ có cỡ
         ("SUB", "Gate valve", "Van cổng", None, None),
         (None, "DN100", "DN100", "pcs", 4),                                     # cùng "DN100" nhưng là VAN -> dòng RATE riêng
+        # bẫy (15.12.2026): nhóm "Bọc cách nhiệt" -> ống bên dưới là PINSU tới dòng vật tư phụ; nhóm ống sau đó lại là PPRP
+        ("SUB", "Heat insulation", "Bọc cách nhiệt", None, None),
+        (None, "PPR - PN20 - DN25 - 13mm", "PPR - PN20 - DN25 - dày 13mm", "m", 30),
+        (None, "Accessories and all necessary fittings", "Vật tư phụ và tất cả các phụ kiện cần thiết", "lot", 1),
+        ("SUB", "Hot water pipes", "Ống nước nóng", None, None),
+        (None, "PPR - PN20 - DN32", "PPR - PN20 - DN32", "m", 12),
         ("B.4", "FIRE PROTECTION SYSTEM", "HỆ THỐNG PHÒNG CHÁY CHỮA CHÁY", None, None),
         (None, "Portable fire extinguisher 4kg", "Bình chữa cháy xách tay 4kg", "pcs", 20),
         (None, "Concrete plinth for pumps", "Bệ bê tông cho bơm", "lot", 1),   # bẫy: Thành tiền "Excluded" -> không dựng khung
         (None, "ATS module (future)", "Tủ ATS (tương lai)", "set", 1),          # bẫy: "Rate only" -> dựng đơn giá, không cộng tổng
+        # bẫy (15.12.2026): tiêu đề hệ có STT CÔNG THỨC nhưng bắt đầu "HỆ THỐNG…" -> đổi hệ (ĐHKK), dòng sau là MVAC
+        ("SUB", "HỆ THỐNG ĐIỀU HÒA THÔNG GIÓ / AIR CONDITIONING AND VENTILATION SYSTEM", "", None, None),
+        (None, "Wall mounted fan EAF-02", "Quạt gắn tường EAF-02", "pcs", 2),
+        # bẫy (15.12.2026): ĐVT "lưu ý" = ghi chú của CĐT, không phải hạng mục
+        (None, "The Contractor shall not amend the descriptions", "Nhà thầu không được chỉnh sửa mô tả", "lưu ý", None),
     ]
     r, heads = 11, []
     for stt, en, vi, unit, qty in rows:

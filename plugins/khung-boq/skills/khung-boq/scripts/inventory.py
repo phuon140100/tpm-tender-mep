@@ -25,7 +25,7 @@ def norm(s):
 SYS_KW = [  # (regex trên tiêu đề sheet không dấu, mã hệ)
     (r"thong tin lien lac|dien nhe|elv|\bict\b|an ninh|camera|telecom|vien thong|extra low voltage", "ELV"),
     (r"phong chay|chua chay|pccc|fire|bao chay", "F"),
-    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b|thiet bi ve sinh|sanitary|\bp ?& ?d\b|drainage|water supply|sewage|xu ly nuoc thai|\blpg\b|khi gas", "P"),
+    (r"cap thoat nuoc|thoat nuoc|cap nuoc|plumbing|\btbvs\b|thiet bi ve sinh|sanitary|\bp ?& ?d\b|drainage|water supply|sewage|xu ly nuoc thai|\blpg\b|khi gas|tuoi (co|cay)|irrigation|ho boi|swimming pool", "P"),
     (r"dieu hoa|thong gio|hvac|acmv|hut khoi|air.?condition|ventilation", "MVAC"),
     (r"phan thiet bi|thang may|lift|elevator", "EQ"),
     (r"he thong dien|\bdien\b|electrical|chieu sang|trung the|ha the", "E"),

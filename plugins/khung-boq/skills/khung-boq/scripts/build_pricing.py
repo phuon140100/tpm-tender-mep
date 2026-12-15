@@ -336,7 +336,7 @@ def is_item_row(ws, r, first, lay):
     if r < first:
         return False
     unit = ws[f"{lay.unit}{r}"].value
-    if unit is None or (isinstance(unit, str) and (unit.strip() in ("", "…", "...") or re.match(r"(?i)\s*(note|ghi ch)", unit))):
+    if unit is None or (isinstance(unit, str) and (unit.strip() in ("", "…", "...") or re.match(r"(?i)\s*(note|ghi ch|lưu ý|luu y)", unit))):   # ĐVT "lưu ý" = ghi chú CĐT (15.12.2026)
         return False
     amt = ws[f"{lay.amt}{r}"].value
     if is_excluded(amt):
@@ -376,6 +376,14 @@ CIVIL_HEAD = re.compile(
     r"formwork|reinforce|finishing works|\brc works\b|ket cau|btct|hang rao|\bfence\b|\bmuong\b|\bditch\b|be may|"
     r"plinth|\bbe (nuoc|tu hoai|ngam|chua)|bon dau|oil tank|septic|water tank|hoan thien (mai|ho ga)|mai che|canopy|"
     r"nha bao ve|guardhouse|cong thoat nuoc|\brc pipe")
+
+
+# Nhóm "Bọc cách nhiệt / Ống bọc tiêu âm / Bọc bảo vệ chống UV / Công tác cách nhiệt": các dòng ống bên dưới (thường chỉ ghi
+# quy cách "PPR - PN20 - DN15", "∅6.4 - dày 19mm") là CÔNG TÁC BỌC -> mã cách nhiệt, tới dòng vật tư phụ hoặc mục chữ kế tiếp
+# (chốt 15.12.2026 theo khung MIS VER 01)
+INSUL_RX = re.compile(r"^(cong tac |ong )?(boc )?(cach nhiet|tieu am|bao ve)|^(heat|thermal|acoustic)( pipe)? insulat")
+INSUL_MAP = {c: "PINSU" for c in ("PPRP", "uPVCP", "HDPEP", "PINOX", "PGANG", "PSTK", "CPVCP", "PP")}
+INSUL_MAP.update({"COPP": "COPINSU", "CONP": "CONINSU", "DUCT": "DUCTINSU"})
 
 
 def head_level(code):
@@ -498,10 +506,19 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     top_code = top_code_fn(ws, lay, first, last)
     lay.part_runs, run0, run_n = [], None, 0  # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP; run_n = số hạng mục
     part_stack = []                          # sheet PART: [(cấp, hệ | "CIVIL" | None, mục TBVS?)] các tiêu đề mục đang mở
+    section = ""                             # tiêu đề MỤC có STT chữ (A, B.2, c…) đang chứa dòng -> ngữ cảnh gán mã
+    insul = False                            # đang trong nhóm "Bọc cách nhiệt / tiêu âm / bảo vệ chống UV" (tới dòng vật tư phụ)
     for r in range(first, last + 1):
         av = ws[f"{AMT}{r}"].value
         dv = ws[f"{D}{r}"].value
         dv2 = ws[f"{lay.desc2}{r}"].value if lay.desc2 else None
+        if dv and not is_item_row(ws, r, first, lay):
+            if head_level(ws[f"{lay.stt}{r}"].value) or top_code(ws[f"{lay.stt}{r}"].value):
+                section, insul = f"{dv} {dv2 or ''}".strip(), False
+            if INSUL_RX.search(norm_txt(f"{dv} {dv2 or ''}")):
+                insul = True
+            elif str(dv).strip() == str(dv).strip().upper() and re.search(r"[A-ZĐ]", str(dv)):
+                insul = False                    # tiêu đề CHỮ IN cùng cấp (VD "ỐNG THOÁT BẾP" sau "ỐNG BỌC TIÊU ÂM") khép nhóm
         if multi and not is_item_row(ws, r, first, lay):
             code_ = ws[f"{lay.stt}{r}"].value
             ht = re.sub(r"dien (tich|giai)|mat dien", " ", norm_txt(f"{dv or ''} {dv2 or ''}"))
@@ -514,12 +531,19 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             elif top_code(code_):
                 cur_sys = None                   # mục lớn A/B/C/D: bắt đầu phần mới -> chờ tiêu đề hệ
                 san_sec = False
-            if not lvl and ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()):
-                for rx, c_ in SYS_KW:
-                    if re.search(rx, ht):
-                        cur_sys = c_
-                        san_sec = bool(SAN_RX.search(ht))
-                        break
+            # tiêu đề hệ có STT là CÔNG THỨC nhưng bắt đầu bằng "HỆ THỐNG… / HẠ TẦNG…" (VD sheet "Int MEP": "HỆ THỐNG ĐIỀU HÒA
+            # THÔNG GIÓ") cũng đổi hệ; tiêu đề phụ kiểu "Cable for ACMV system" vẫn không đổi (chốt 15.12.2026)
+            sys_head = bool(re.match(r"(he thong|ha tang|thiet bi ve sinh)\b", ht.strip()))
+            if not lvl and ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()
+                                   or sys_head):
+                if re.search(r"\bdien\s*(,|va|&)\s*dien nhe", ht):
+                    cur_sys, san_sec = "E", False        # "HỆ THỐNG ĐIỆN, ĐIỆN NHẸ" -> hệ Điện
+                else:
+                    for rx, c_ in SYS_KW:
+                        if re.search(rx, ht):
+                            cur_sys = c_
+                            san_sec = bool(SAN_RX.search(ht))
+                            break
         if part:                                 # ghi lại đoạn mục MEP
             if cur_sys and run0 is None:
                 run0, run_n = r, 0
@@ -539,8 +563,14 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 head_row = r
             continue
         if not is_item_row(ws, r, first, lay):
-            if dv and not ws[f"{U}{r}"].value and len(str(dv)) < 150 and not str(dv).startswith("="):
-                heads_ctx = [f"{dv} {dv2 or ''}".strip()] + heads_ctx[:3]
+            # tiêu đề nhóm dài (VD "Bơm điện chữa cháy (bao gồm van khóa, van 1 chiều, …)" ngay trên dòng "Q1 = 40 l/s") vẫn
+            # là ngữ cảnh: chỉ lấy TÊN hạng mục – phần trước "bao gồm / including / kèm theo / (" (phần liệt kê phía sau làm
+            # sai mã, VD "Hệ thống chống sét bao gồm kim thu, …, ống luồn") (chốt 15.12.2026 – trước đây bỏ qua tiêu đề > 150 ký tự)
+            if dv and not ws[f"{U}{r}"].value and not str(dv).startswith("="):
+                hx = f"{dv} {dv2 or ''}".strip()
+                if len(str(dv)) >= 150:
+                    hx = re.split(r"(?i)\s*(\(|bao gồm|including|include|kèm theo|c/w\b)", str(dv), maxsplit=1)[0][:120]
+                heads_ctx = [hx] + heads_ctx[:3]
                 head_row = r
             if not own:
                 style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
@@ -597,8 +627,13 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         ws[f"{W['LAB_SEL']}{r}"] = f"={W['LAB_SRC']}{r}*${P['PRE']}$2"
         fc = cfg.get("force_code", {}).get(ws.title)
         dvx = f"{dv or ''} {dv2 or ''}".strip()          # form song ngữ: dò mã trên cả mô tả EN + VN
-        code = fc if fc else (suggest(row_sys, dvx, heads_ctx) if (cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])) else None)
-        if san_sec and not fc and code != "FDRD" and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
+        code = fc if fc else (suggest(row_sys, dvx, heads_ctx, section) if (cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])) else None)
+        if not fc and code:
+            if insul:                            # nhóm bọc cách nhiệt/tiêu âm/chống UV: ống -> mã cách nhiệt tương ứng
+                code = INSUL_MAP.get(code, code)
+            if code.startswith("SUB"):
+                insul = False                    # dòng vật tư phụ khép lại nhóm
+        if san_sec and not fc and code != "FDRD" and not (code or "").startswith("SUB") and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
             code = "SANT"                        # mục thiết bị vệ sinh: mọi dòng (xí, lavabo, vòi, gương, tay vịn, bàn đá, vách WC…) = SANT; phễu thu giữ FDRD
         RN = RATE_REG["name"]
         if cfg.get("rate_sheet", True):

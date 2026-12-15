@@ -172,6 +172,7 @@ LIB = [
     ('C', 'GAS', 'Hệ thống khí ga', 'C', None, 'PRE', 'Prelim'),
     ('C', 'SOLAR', 'Hệ thống năng lượng mặt trời', 'C', None, 'PRE', 'Prelim'),
     ('C', 'EVC', 'Hệ thống trạm xạc', 'C', None, 'PRE', 'Prelim'),
+    ('C', 'LEED', 'Tiêu chuẩn LEED', 'C', None, 'PRE', 'Prelim'),      # thêm 15.12.2026 theo INDEX khung MIS VER 01
     ('C', 'WTS', 'Hệ thống xử lý nước thải', 'C', None, 'PRE', 'Prelim'),
     ('C', 'WARRE', 'Bảo hành hệ thống E', 'C', None, 'PRE', 'Prelim'),
     ('C', 'WARRP', 'Bảo hành hệ thống P', 'C', None, 'PRE', 'Prelim'),

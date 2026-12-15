@@ -29,13 +29,17 @@ def norm(s):
 
 
 COMMON_FIRST = [
-    (r"vat tu phu|phu kien can thiet|phu kien (ong|duong ong|lap dat)|^phu kien\b|bang keo|dau cosse", "SUB"),
+    # Vật tư phụ (dòng BƠM / hệ thống cấp dầu "kèm van, nối mềm… và phụ kiện cần thiết" KHÔNG phải vật tư phụ – xem NOT_SUB)
+    (r"vat tu phu|phu kien can thiet|phu kien (ong|duong ong|lap dat)|^phu kien\b|bang keo|dau cosse|vat tu can thiet"
+     r"|necessary materials for completion", "SUB"),
     (r"kiem tra.*(dua vao hoat dong|ban giao)|\bt&c\b|testing|commissioning|van hanh va bao tri", "TC"),
     (r"chong chay lan|firestop", "FFIRE"),
     (r"sleeve|\bong lot\b", "SLEE"),
-    (r"chong tham co ong|cat duc|tram tret", "CIV"),
+    (r"chong tham co ong|cat duc|tram tret|tru be tong|concrete pedestal|\bho van\b|mong tru|pole foundation", "CIV"),   # "Hố van" = CIV, "Hộp van" = van
     (r"dao lap|dao dat|dao va dap|dao.*dap dat", "DD"),
 ]
+# Dòng THIẾT BỊ CHÍNH có nhắc "phụ kiện cần thiết" (bơm Q=…, hệ thống cấp dầu) không phải vật tư phụ (chốt 15.12.2026, MIS VER 01)
+NOT_SUB = re.compile(r"^(cung caap (va lap dat )?)?(\w+ )?(bom|pump)\b|\bq ?= ?\d.*\bh ?= ?\d|^he thong caap dau|bon dau ngam")
 SUFFIX = {
     "SUB": {"E": "SUBE", "ELV": "SUBELV", "P": "SUBP", "MVAC": "SUBM", "F": "SUBF", "EQ": "SUBP"},
     "TC": {"E": "TCE", "ELV": "TCELV", "P": "TCP", "MVAC": "TCM", "F": "TCF", "EQ": "TCP"},
@@ -47,16 +51,22 @@ SUFFIX = {
 
 RULES = {
     "E": [
+        (r"\bmvs[bg]\b|\bmvs[bg]-|\brmu\b|tuu trung the", "MVPANEL"),   # tủ trung thế MVSB/MVSG/RMU (kể cả tên có "EVN")
+        (r"kiosk|tram hop bo", "MVKIOS"),
         (r"dau noi.*(luoi|dien luc)|mua dien|\bevn\b|thoa thuan dau noi|xin phep", "MVFEE"),
         (r"dau (do|diesel)|bon dau|caap dau|muc dau|ong xa khoi|ong thoat khoi|po tieu am", "GEN"),
-        (r"\bbe (do|may)\b", "ECIV"),              # bệ máy hệ điện hạ thế (chốt 14.12.2026)
+        (r"muong cap.*trung the|trung the.*muong cap|medium voltage cable trench", "MVCIV"),
+        (r"\bbe (do|may)\b|\bho ga\b|manhole|muong cap|cable trench", "ECIV"),   # bệ máy, hố ga điện (chốt 14/15.12.2026)
         (r"chi phi|thu nghiem|kiem dinh|khao sat|so do don tuyen|ban chi dan|bien bao|bang ten", "TCE"),
-        (r"cap trung the|dau cap.*trung the|hop noi cap", "MVCAB"),
-        (r"trung the|22kv|24kv|\brmu\b|\blbs\b", "MVPANEL"),
-        (r"may bien ap|\bmba\b|transformer", "TRANS"),
+        (r"cap trung the|dau cap.*trung the|hop noi cap|(\dc|mm2).*(24 ?kv|22 ?kv)", "MVCAB"),   # DSTA hạ thế vẫn là cáp thường
+        (r"may bien ap|\bmba\b|transformer", "TRANS"),           # trước MVPANEL: "Máy biến áp 22KV/0.4KV" là TRANS
+        (r"trung the|22kv|24kv|\blbs\b", "MVPANEL"),
         (r"may phat|generator|\bats\b", "GEN"),
         (r"busway|thanh dan", "BUSWAY"),
         (r"isolator|cong tac cach ly", "ISOLATOR"),
+        (r"sac xe|ev charg", "EV"),                              # trước DB ("EV charging" không phải tủ EV-)
+        (r"knx (lighting )?controller|lighting controller", "DB"),   # bộ điều khiển chiếu sáng KNX nối tủ
+        (r"\bloa\b|loudspeaker", "PA"),                          # loa trong mục "HỆ THỐNG ĐIỆN, ĐIỆN NHẸ"
         (r"cong tac|o cam|socket|mat na|\bpdu\b", "SSSO"),
         (r"dong ho dien|cong to|kwh", "EM"),
         (r"\bden\b|\bled\b|downlight|batten|\bexit\b|chieu sang|luminaire", "LGT"),
@@ -66,7 +76,7 @@ RULES = {
         (r"\bong mem (loi )?thep|\bong thep|\bong gi\b|\bgi\.?\d|\bimc\b|\bemt\b|\bong stk", "ESTK"),
         (r"hdpe|ong xoan|gan xoan", "CONDHDPE"),
         (r"\bong (dien|luon|pvc|mem|ruot ga)|ruot ga|box cho|hop cho|hop noi|hop chia", "CONDPVC"),
-        (r"chong set|tiep dia|noi dat|coc (dong|thep|tiep)|kim thu|thanh noi|earth|dong tran", "EAR"),
+        (r"chong set|tiep dia|noi dat|coc (dong|thep|tiep)|kim thu|thanh noi|earth|dong tran|han hoa nhiet|exothermic", "EAR"),
         (r"(?<![\d.,])(1[6-9]|[2-9]\d|\d{3}) ?mm2|\d+c ?[-x ]? ?(?<![\d.,])(1[6-9]|[2-9]\d|\d{3})\b", "CABB"),   # cáp >=16mm2, kể cả "Cu/XLPE/PVC/FR 3C-25mm2" không có chữ "cáp"
         (r"\b\d+x\d+c\b|\b(cxv|cxfr|cvv|cvfr|cxe)\b", "CABS"),
         (r"\bcap\b|\bcu/|day dien|mm2|\bcv\b|\bcxv\b", "CABS"),
@@ -76,11 +86,12 @@ RULES = {
     "ELV": [
         (r"\bloa\b|am thanh|speaker|\bpa\b|amply|khuech dai cong suat|tien khuech dai|micro|phat nhac", "PA"),
         (r"kiem soat ra vao|access control|dau doc the|khoa tu|\bacs\b|mo cua|exit button|controller", "ACS"),
-        (r"bao chay|dau bao|smoke|nut nhan|nut an|chuong|\bcoi\b|den bao|den chi thi|\bfacp\b|^module|dien tro (giam sat )?cuoi|dien thoai pccc|nguon phu", "FA"),
+        (r"bao chay|dau bao|smoke|nut nhan|nut an|chuong|\bcoi\b|den bao|den chi thi|\bfacp\b|^module|dien tro (giam sat )?cuoi"
+         r"|dien thoai (pccc|cuu hoa)|fireman telephone|nguon phu", "FA"),
         (r"camera|cctv|dau ghi|\bnvr\b|o cung|man hinh", "CCTV"),
         (r"bai xe|barrier|kiem soat xe|parking|vong tu|go giam toc|gio cao su|thanh chan|khai bao the", "CARP"),
         (r"\bbms\b|building management|\bddc\b", "BMS"),
-        (r"\bibs\b|khuech dai song|di dong|anten", "IBS"),
+        (r"\bibs\b|khuech dai song|di dong|anten|\bpoi\b|coupler|trich cong suat|splitter|bo chia \d+ duong", "IBS"),
         (r"bao dong khan|emergency alarm|goi y ta|thong bao khan|hop kinh khan", "EAS"),
         (r"\bcap (caap )?nguon", "CABS"),
         (r"cap quang|cap maang|cat ?6|cat ?5|\butp\b|dong truc|cap tin hieu|cap dien thoai|\bpair\b|cap chong (chay|nhieu)", "CABE"),
@@ -91,12 +102,14 @@ RULES = {
     "P": [
         (r"xu ly nuoc thai|\bxlnt\b", "XLNT"),
         (r"bich chan|te thong hoi|thong hoi co luoi", "SUBP"),   # phụ kiện đường ống (mã tạm, cần soát)
-        (r"\bbom\b|pump|dia chong xoay|cum bom", "PPUMP"),
+        # "Cung cấp lắp đặt hoàn thiện hệ thống hồ bơi gồm bơm lọc…" = SWIMMING, trước BƠM
+        (r"(lap dat|cung caap).{0,30}(he thong )?ho boi|^he thong ho boi|swimming pool (system|equipment)", "SWIMMING"),
+        (r"\bbom\b|pump|dia chong xoay|cum bom|\bq ?=.*\bh ?=", "PPUMP"),   # dòng chỉ ghi "SP-11/12, Q=18m3/h, H=10m"
         (r"bon nuoc|be nuoc|binh tich ap|\btank\b|muc nuoc", "TANK"),
         (r"may nuoc nong|binh nong lanh|heat pump|bom nhiet|water heater", "HEATER"),
         (r"lavabo|bon cau|xi bet|tieu nam|\bvoi\b|sen tam|huong sen|guong|thiet bi ve sinh|chau rua|p-trap|nut nhan xa"
          r"|sanitary|wash ?basin|water closet|urinal|faucet|\bmirror|grab ?bar|soap dispenser|paper (holder|dispenser)|hand dryer|bidet|lavator", "SANT"),
-        (r"pheu thu|pheu thoat|ranh thu|thong tac|cleanout|floor drain|cau chan rac|roof drain|nap thu|muong thu", "FDRD"),
+        (r"pheu thu|pheu thoat|ranh thu|thong tac|cleanout|floor drain|cau chan rac|roof drain|nap thu|muong thu|chup thong hoi|vent cap", "FDRD"),
         (r"dong ho nuoc|water meter", "WM"),
         (r"\bvan\b|valve|y loc|ro loc|khop noi mem|dong ho (do )?ap|cong tac (ap suat|dong chay)", "PVAL"),
         (r"cach nhiet|cach am|bao on", "PINSU"),
@@ -118,7 +131,7 @@ RULES = {
         (r"\bpau\b", "PAU"),
         (r"\bquat\b|\bfan\b|\bjet\b", "FAN"),
         (r"van gio|damper|\bvcd\b|\bfd\b|\bfsd\b|\bmfd\b|\bnrd\b|van (1|mot) chieu|van chan lua", "DAMPER"),
-        (r"mieng (gio|hut|caap|thoi|thai)|louver|grille|diffuser|\b(rag|sag|eag|fal|eal)\b|cua gio|lam gio|mu gio|chup gio", "AIRG"),
+        (r"mieng (gio|hut|caap|thoi|thai)|louver|grille|diffuser|\b(rag|sag|eag|fal|eal|dl)\b|cua gio|lam gio|mu gio|chup gio", "AIRG"),
         (r"\bloc\b|filter", "FILLTER"),
         (r"\bong (gio )?mem\b(?!.*(pvc|ruot|thep))|flexible", "FDUCT"),
         (r"ong gio.*(ei|chong chay)|\bei ?\d{2,3}\b", "DUCTEI"),
@@ -139,6 +152,11 @@ RULES = {
         (r"^module|^dien tro", "FA"),
         (r"^quat\b", "FAN"),
         (r"\bcap (caap )?nguon", "CABS"),
+        # họng tiếp nước (FDC), trụ cấp nước chữa cháy, tủ dụng cụ phá dỡ = FEQUIP; bình giãn nở cụm bơm = FPUMP;
+        # sơn lót/băng quấn chống ăn mòn ống = FSTK (chốt 15.12.2026 theo khung MIS VER 01)
+        (r"hong tiep|\bfdc\b|fire department connection|dung cu pha|break glass|tru (caap nuoc )?chua chay|fire hydrant", "FEQUIP"),
+        (r"binh gian no|expansion tank", "FPUMP"),
+        (r"chong an mon|premcote|son lot", "FSTK"),
         (r"xa khi|chua chay khi|sol\W*khi|aerosol", "AEROSOL"),
         (r"\bbom\b|pump|jockey", "FPUMP"),
         (r"sprinkler|dau phun|drencher", "SPK"),
@@ -174,6 +192,8 @@ _COMMON = [(re.compile(p), c) for p, c in COMMON_FIRST]
 OVERRIDES = {
     "E": [
         (r"(trung the.*(dau noi|xin phep))|((dau noi|xin phep).*trung the)", "MVFEE"),
+        (r"\bmvsb\b|\brmu\b", "MVPANEL"),                      # "TỦ MVSB-EVN-TH (RMU 1)" là tủ, không phải phí EVN
+        (r"\bmccp?\b", "DB"),                                    # tủ MCCP (chỉ hệ Điện; sheet PCCC giữ theo ngữ cảnh)
         (r"dau noi.*(luoi|dien luc)|mua dien|\bevn\b|thoa thuan dau noi|xin phep", "EFEE"),
     ],
     "P": [
@@ -182,11 +202,20 @@ OVERRIDES = {
         (r"\bong (thep|stk)|ma kem|\bgi\b", "PSTK"),
     ],
     "MVAC": [
-        (r"\blouver\b|cua gio ngoai troi", "LOUVER"),
+        # chốt 15.12.2026 theo khung MIS VER 01
+        (r"^(bo dieu khien|thermostat)|gateway|bacnet|^bo chia ga|branch kit", "MEQUIP"),
+        (r"^ong dong\b", "COPP"),
+        (r"cach nhiet.*ngung", "CONINSU"),
+        (r"^(he thong )?(ong )?(thoat )?nuoc ngung|^condensate", "CONP"),
+        (r"dien gas|nap gas|gas bo sung|gas charging", "TCM"),
+        (r"^\d+([.,]\d+)? ?mm$", "DUCT"),                       # dòng chỉ có độ dày tôn ống gió "0.58mm"
+        (r"^son (bao ve|chong)", "SUBM"),
+        (r"^ac-", "AIRC"),                                       # máy PAC AC-CP-01
+        (r"\blouver\b|cua gio ngoai troi|\b(fal|eal)\b.*(con trung|insect)", "LOUVER"),   # FAL/EAL có lưới chắn côn trùng
         (r"box gio|plenum", "AIRPBOX"),
         (r"(\bfd\b|\bfsd\b|\bmfd\b|chong chay|ngan chay).*van gio|van gio.*(chong chay|ngan chay)|\b(fd|fsd|mfd)\b", "MFD"),
         (r"van gio|damper|\bvcd\b", "VCD"),
-        (r"quat.*(hut khoi|tang ap|su co)|(hut khoi|tang ap).*quat", "SMFAN"),
+        (r"quat.*(hut khoi|tang ap|su co)|(hut khoi|tang ap).*quat|\b(seaf|sef|paf|spf)\b", "SMFAN"),
         (r"\bchiller\b|may lam lanh nuoc", "CHAIRC"),
         (r"thap giai nhiet|cooling tower", "TOWER"),
         (r"bom nuoc lanh|bom giai nhiet|bom chiller", "CHPUMP"),
@@ -198,10 +227,29 @@ OVERRIDES = {
         (r"tru chua chay|hong nuoc ngoai nha|\bfhydr", "FHYDR"),
         (r"binh chua chay|binh bot|xe day chua chay|binh co2|\bpfex", "PFEX"),
         (r"tuu chua chay|hop chua chay|cuon voi|vong chua chay|lang phun|\bfhc\b|voi chua chay|\bfcabinet", "FCABINET"),
-        (r"\bhdpe\b", "FHDPE"),
+        (r"\bhdpe\b", "HDPEP"),                                 # ống HDPE cấp nước chữa cháy = HDPEP (VER 01)
         (r"\bong gi\b|\bgi ?\d", "FGI"),
     ],
+    "ELV": [   # chốt 15.12.2026 theo khung MIS VER 01 – chỉ dò trên MÔ TẢ DÒNG (không dò tiêu đề nhóm)
+        (r"(o cam|socket)\W+hdmi|hdmi socket|rj45|o cam (maang|dien thoai)|(data|telephone) (socket|outlet)", "TEL"),
+        (r"poi_|\bpoi\b|ket hop song", "IBS"),
+        (r"dau do (nhiet|ap|do am)|temperature|humidity|pressure sensor", "BMS"),   # đầu dò BMS (chỉ hệ ELV)
+        (r"o cam|socket|outlet", "SSSO"),                       # ổ cắm điện khác trong hệ ELV
+        (r"(switch|chuyen mach).*cctv|cctv.*(switch|chuyen mach)", "CCTV"),
+        # thiết bị mạng/viễn thông = TEL, không phải cáp CABE dù mô tả có chữ UTP
+        (r"patch ?panel|bang phoi day|\bswitch\b|chuyen mach|\bpdu\b|media converter|chuyen doi quang|\bsfp\b"
+         r"|tuu cap quang|fiber distribution|\bodf\b", "TEL"),
+    ],
 }
+# Luật dùng cho MỌI hệ, chạy trước tất cả (chốt 15.12.2026 theo khung MIS VER 01)
+GLOBAL = [
+    (r"duct bank", "ESTK"),
+    (r"(water supply|stormwater|wastewater|sewage)( infrastructure)? connection cost"
+     r"|(chi phi|phi) dau noi.{0,20}(caap nuoc|nuoc mua|nuoc thai)", "PFEE"),
+    (r"fire.?fighting infrastructure|ha tang pccc", "FFEE"),
+    (r"giay phep dau noi|utility connection permit", "MVFEE"),
+]
+_G = [(re.compile(p), c) for p, c in GLOBAL]
 RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
           "DUCT INOX": "MINOX", "GIM": "CHWP", "EV": "EVC", "LPG": "GAS", "MVHDPE": "MVCONDHDPE", "FOAM": "FM200"}
 LOCAL = {  # mã dùng chung -> mã riêng theo hệ (chỉ khi sheet không phải hệ E)
@@ -209,6 +257,7 @@ LOCAL = {  # mã dùng chung -> mã riêng theo hệ (chỉ khi sheet không ph�
     "CONDHDPE": {"ELV": "ELVCONDHDPE", "P": "PCONDHDPE", "MVAC": "MCONDHDPE", "F": "FCONDHDPE", "EQ": "PCONDHDPE"},
     "CABS": {"ELV": "CABE", "P": "CABP", "MVAC": "CABM", "F": "CABF", "EQ": "CABP"},
     "CABB": {"ELV": "CABE", "P": "CABP", "MVAC": "CABM", "F": "CABF", "EQ": "CABP"},
+    "CABE": {"F": "CABF"},                                   # cáp tín hiệu trong hệ PCCC = CABF (VER 01)
     "TRAY": {"MVAC": "MTRAY"},
     "ESTK": {"P": "PSTK", "F": "FSTK", "MVAC": "CHWP", "EQ": "PSTK"},
 }
@@ -226,6 +275,8 @@ def _suggest(system, desc, contexts=()):
     """system: E/ELV/P/MVAC/F/EQ; contexts: tiêu đề nhóm, GẦN NHẤT TRƯỚC."""
     t = norm(desc)
     for rx, code in _COMMON:
+        if code == "SUB" and NOT_SUB.search(t):
+            continue
         if rx.search(t):
             if system == "MIX":
                 return None   # sheet lẫn MEP: không đoán mã chung, để gán tay
@@ -243,10 +294,43 @@ def _suggest(system, desc, contexts=()):
     return None
 
 
-def suggest(system, desc, contexts=()):
+def _ctx_adjust(system, t, code, contexts, section):
+    """Chỉnh mã theo NGỮ CẢNH (chốt 15.12.2026 theo khung MIS VER 01).
+    contexts: tiêu đề nhóm gần nhất trước; section: tiêu đề MỤC có STT chữ (A, B.2, C…) đang chứa dòng."""
+    c0 = norm(contexts[0]) if contexts else ""
+    sec = norm(section)
+    if system in ("E", "MIX") and "leed" in sec and code not in ("EVC", "SOLAR"):
+        return "LEED"                                        # mục "YÊU CẦU LEED": mọi dòng (trừ trạm sạc, điện mặt trời)
+    if system == "E" and code in ("SUBE", "TCE") and re.search(r"may phat|generator", sec):
+        return "GEN"                                         # mục máy phát: vật tư phụ, chi phí khác = GEN
+    if system == "E" and code == "SUBE" and re.search(r"trung the|medium voltage", c0):
+        return "MVSUB"                                       # vật tư phụ ngay dưới nhóm cáp/tủ trung thế
+    if system == "MVAC" and code == "DUCT" and re.search(r"inox|stainless|\bsus\b", c0):
+        return "MINOX"                                       # "0.58mm" dưới nhóm "Đường ống gió - inox 304"
+    if system == "MVAC" and re.search(r"\bpau\b", t):
+        return "PAU"                                         # "ODU-01-PAU.01…", "Bộ kit kết nối PAU với ODU"
+    if system == "MVAC" and re.search(r"\bodu\b|dan nong", t) and not re.search(r"\bahu\b", t):
+        if "cum ahu" in c0:
+            return "AHU"                                     # dàn nóng thuộc cụm AHU = AHU; cụm PAU/FCU = FCU
+        if re.search(r"cum (pau|fcu)", c0):
+            return "FCU"
+    if system in ("P", "MIX") and re.search(r"tuoi (co|cay)|irrigation", sec) and not re.search(r"\bbom\b|pump", t) \
+            and not (code or "").startswith("SUB"):
+        return "IRRIGATION"                                  # mục hệ thống tưới: mọi dòng trừ bơm, vật tư phụ
+    return code
+
+
+def suggest(system, desc, contexts=(), section=None):
     """Gán mã (đã đổi sang chuẩn mới + địa phương hóa theo hệ). None = chưa gán."""
     t = norm(desc)
-    for rx, code in _O.get(system, []):
+    for rx, code in _G:
         if rx.search(t):
             return code
-    return _final(system, _suggest(system, desc, contexts))
+    code = None
+    for rx, c in _O.get(system, []):
+        if rx.search(t):
+            code = c
+            break
+    if code is None:
+        code = _final(system, _suggest(system, desc, contexts))
+    return _ctx_adjust(system, t, code, contexts, section)

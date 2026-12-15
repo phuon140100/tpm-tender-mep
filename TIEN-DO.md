@@ -5,11 +5,14 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.26)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.27)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
-- MIS v1.0.26 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 314/322, Elec 680/695, ELV 204/224,
-  PL 238/292, ACMV 552/671, FF-FA 214/230, Int MEP 108/195, Ext MEP 82/139 (phần lệch còn lại là chọn mã chi tiết – xem Việc dở).
+- MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
+  PL 282/292, ACMV 667/671, FF-FA 230/230, Int MEP 178/195, Ext MEP 132/139 (v1.0.26: 2.395 dòng → v1.0.27: 2.728/2.875).
+  Phần lệch còn lại là chỗ VER 01 tự mâu thuẫn (ghi ở SKILL.md mục "Luật gán mã chốt 15.12.2026").
+- BNM/PKU dựng lại bằng v1.0.27: 0 lỗi công thức; mã đổi so với v1.0.26 đều theo hướng VER 01 (cáp 24kV → MVCAB, hố ga/móng → ECIV,
+  bơm → PPUMP, cáp tín hiệu PCCC → CABF, đầu dò BMS, thermostat → MEQUIP…).
   Người dùng đã tự dựng khung PKU trong Excel thật bằng v1.0.25: 0 lỗi công thức, 1.741 dòng hạng mục đều có mã, không ghi đè ô gốc.
 - Đã đối chiếu với file làm bằng skill (BNM): sheet P&D, Fire khớp 100% số dòng hạng mục.
 
@@ -23,19 +26,16 @@
 | 1.0.22 | Bước 3 add-in: nhóm theo vai trò, mỗi sheet 1 dòng, bấm ▸ mở mã hệ |
 | 1.0.23–25 | Pane tự rộng ~460px (≈1/4 màn hình) khi mở; thu 1 lần nếu đang rộng hơn, sau đó giữ bề rộng người dùng kéo |
 | 1.0.26 | Bỏ cụm "cơ điện/MEP" chung khi dò hệ, hệ theo tên sheet (ELV/PL/ACMV/FF-FA…); sheet PART theo **phân cấp mục**, mục xây dựng không dựng khung; tiêu đề THÀNH TIỀN WEC ở Summary gộp hàng như cột CĐT |
+| 1.0.27 | **Gán mã theo khung MIS VER 01** (người dùng yêu cầu): ~35 luật mới (xem SKILL.md), nhóm bọc cách nhiệt → PINSU/COPINSU/CONINSU, ngữ cảnh mục (máy phát → GEN, LEED, tưới → IRRIGATION), mã LEED vào thư viện, tiêu đề "HỆ THỐNG…" STT công thức đổi hệ, ĐVT "lưu ý" không dựng khung |
 
 ## Việc dở / ý tưởng tiếp theo
-- v1.0.26 đã push, `npm test` 22/22. Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
-- Mã chi tiết còn lệch so với VER 01 (do `autocode.py`, chưa sửa – cần người dùng chốt mã nào đúng):
-  PL: ống có bọc cách nhiệt → VER 01 dùng PINSU (add-in PPRP/uPVCP); bơm tuần hoàn nóng → PPUMP (add-in SUBP).
-  ACMV: louver FAL → LOUVER (add-in AIRG); ODU/dàn nóng → FCU/AHU (add-in AIRC); cách nhiệt ống đồng/nước ngưng → COPINSU/CONINSU.
-  ELV: patch panel/PDU → TEL; đầu dò BMS → BMS. FF-FA: cáp tín hiệu báo cháy → CABF. Int MEP: tưới cây → IRRIGATION;
-  115 dòng "chưa rõ hệ" ở Int MEP (tiêu đề mục không khớp từ khóa hệ).
-- Lifts: add-in dựng 3 dòng, VER 01 có 2 dòng – chưa soi.
+- v1.0.27 đã push, `npm test` 23/23. Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
+- Lifts: add-in dựng 3 dòng, VER 01 có 2 dòng (mô tả khác nhau) – chưa soi.
+- Cách so mã với file chuẩn: script so theo mô tả (Code1_Sys hàng 9) – viết lại khi cần, không commit file thật.
 
 ## Nhật ký phiên
 - 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
-- 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary.
+- 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary. v1.0.27 – đổi luật gán mã theo VER 01.
 
 ## Môi trường thử trên máy chủ repo (không có trong repo)
 - File BOQ thật + kết quả thử nằm ở thư mục `THU-ADDIN` **cạnh** thư mục repo (ngoài git). Không bao giờ chép vào repo.

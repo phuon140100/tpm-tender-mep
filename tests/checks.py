@@ -328,6 +328,67 @@ def check_scan_multi(scan):
     return "scan form nhiều hệ OK (MEP/AUTO, tiêu đề 2 hàng hàng 9–10, KL nhà thầu G, Vận chuyển J, mô tả C+D)"
 
 
+def check_autocode_ver01():
+    """Luật gán mã chốt 15.12.2026 theo khung làm giá chính thức (MIS VER 01) – mô tả giả lập, không phải số liệu dự án."""
+    from autocode import suggest as S
+    cases = [
+        # (hệ, mô tả, ngữ cảnh gần nhất trước, mục chữ, mã mong đợi)
+        ("E", "1x3C-240 mm2 Cu/XLPE/DSTA/PVC-24kV", [], "", "MVCAB"),
+        ("E", "4Cx10mm2 Cu/XLPE/DSTA/PVC", [], "", "CABS"),                      # DSTA hạ thế vẫn là cáp thường
+        ("E", "Máy biến áp phân phối 1600kVA 22KV/0.4KV loại khô", [], "", "TRANS"),
+        ("E", "TỦ MVSB-EVN-TH (RMU 1)", [], "", "MVPANEL"),
+        ("E", "Kiosk compact substation enclosure", [], "", "MVKIOS"),
+        ("E", "Vật tư phụ và tất cả các phụ kiện cần thiết", ["Cáp trung thế đến máy biến áp"], "", "MVSUB"),
+        ("E", "Chi phí khác", ["Cáp từ máy phát"], "MÁY PHÁT ĐIỆN & HỆ THỐNG PHỤ TRỢ", "GEN"),
+        ("E", "Hệ thống cấp dầu bao gồm bồn dầu ngầm, bơm và phụ kiện cần thiết", [], "", "GEN"),
+        ("E", "Trang bị cảm biến chuyển động tắt đèn", [], "YÊU CẦU LEED", "LEED"),
+        ("E", "Cung cấp hai trạm sạc xe điện / Provide two EV charging stations", [], "YÊU CẦU LEED", "EVC"),
+        ("E", "Hố ga điển hình loại MH-E1", [], "", "ECIV"),
+        ("E", "Móng trụ đèn 400x400x1500", [], "", "ECIV"),
+        ("E", "Mối hàn hóa nhiệt / Exothermic weld", [], "", "EAR"),
+        ("E", "Duct bank hoặc ống lồng bê tông cốt thép", [], "", "ESTK"),
+        ("E", "MCCP-XLNT-GF", [], "", "DB"),
+        ("ELV", "Bảng phối dây mạng 24 cổng UTP / Patch Panel 24 Port UTP", [], "", "TEL"),
+        ("ELV", "Bộ chuyển mạch PoE 24 cổng UTP / Switch PoE 24 Port", [], "", "TEL"),
+        ("ELV", "Cáp HDMI / HDMI Cable", [], "", "CABE"),
+        ("ELV", "Ổ cắm HDMI gắn tường", [], "", "TEL"),
+        ("ELV", "Đầu dò nhiệt độ ống gió / Duct Air Temperature", [], "", "BMS"),
+        ("ELV", "Bộ chia 2 đường / 2 Ways Splitter", [], "", "IBS"),
+        ("P", "PPR - PN10 - DN25", [], "", "PPRP"),
+        ("P", "Bơm chìm nước thải SP-01, Q=11m3/h, H=7m kèm cụm van, nối mềm và tất cả phụ kiện cần thiết", [], "", "PPUMP"),
+        ("P", "SP-11/12-BF, Q = 18m³/h, H = 10m kèm cụm van", [], "", "PPUMP"),
+        ("P", "Cung cấp lắp đặt hoàn thiện hệ thống hồ bơi, bao gồm bơm lọc tuần hoàn", [], "", "SWIMMING"),
+        ("P", "Chụp thông hơi DN50 / Vent cap DN50", [], "", "FDRD"),
+        ("P", "Van điện từ 2\"", ["HỆ THỐNG TƯỚI CỎ"], "HỆ THỐNG TƯỚI CỎ / IRRIGATION SYSTEM", "IRRIGATION"),
+        ("P", "Bơm tưới cỏ IP-01", ["HỆ THỐNG TƯỚI CỎ"], "HỆ THỐNG TƯỚI CỎ / IRRIGATION SYSTEM", "PPUMP"),
+        ("P", "Water supply infrastructure connection cost", [], "", "PFEE"),
+        ("MVAC", "FAL 2000x500 kèm lưới chắn côn trùng", [], "", "LOUVER"),
+        ("MVAC", "EAL 250x250", [], "", "AIRG"),
+        ("MVAC", "ODU-1F-01, 123kW", ["CỤM AHU 1.1"], "", "AHU"),
+        ("MVAC", "ODU-01-BF, 168 kW", ["CỤM FCU 1"], "", "FCU"),
+        ("MVAC", "ODU-01-PAU.01-CT-4F-A, 90kW", ["CỤM PAU 3.1"], "", "PAU"),
+        ("MVAC", "Bộ điều khiển trung tâm bao gồm lập trình", [], "", "MEQUIP"),
+        ("MVAC", "0.58mm", ["Đường ống gió - AHU"], "", "DUCT"),
+        ("MVAC", "0.58mm", ["Đường ống gió - inox 304"], "", "MINOX"),
+        ("MVAC", "Chi phí điền gas bổ sung", [], "", "TCM"),
+        ("MVAC", "SEAF-02-TF, 6900L/S@300Pa", [], "", "SMFAN"),
+        ("MVAC", "Hệ thống thoát nước ngưng từ AHU", [], "", "CONP"),
+        ("F", "Q1 = 40 (l/s), H1= 700 (kPa)", ["Bơm điện chữa cháy "], "", "FPUMP"),
+        ("F", "Họng tiếp nước / Fire Department Connection", [], "", "FEQUIP"),
+        ("F", "Cáp tín hiệu 1x2C-1.5mm² CU/PVC/FR", [], "", "CABF"),
+        ("F", "Tủ điện thoại cứu hỏa kèm điện thoại", [], "", "FA"),
+        ("F", "Bình giãn nở 200L / Expansion tank", [], "", "FPUMP"),
+        ("F", "Hố van xả cặn / Drain valve chamber", [], "", "FCIV"),
+        ("F", "Hộp van xả cặn / Drain valve box", [], "", "FVAL"),
+        ("F", "Ống HDPE PN16 - DN150", [], "", "HDPEP"),
+    ]
+    bad = [(s, d, want, S(s, d, ctx, sec)) for s, d, ctx, sec, want in cases if S(s, d, ctx, sec) != want]
+    assert not bad, bad
+    from codelib import LIB
+    assert any(x[0] == "C" and x[1] == "LEED" for x in LIB), "thư viện mã phải có LEED"
+    return f"gán mã theo khung MIS VER 01 OK ({len(cases)} trường hợp)"
+
+
 def check_frame_multi(path, report):
     wb = openpyxl.load_workbook(path)
     ws = wb["B5 MEP"]
@@ -356,6 +417,14 @@ def check_frame_multi(path, report):
     assert sysd.get("Fan coil unit FCU-01") == "MVAC" and sysd.get("PPR pipe PN10 DN25") == "P", sysd
     assert sysd.get("Portable fire extinguisher 4kg") == "F", sysd
     assert sysd.get("IP dome camera 4MP") == "ELV", ("sheet B10.3.2-ELV phải là hệ ELV", sysd.get("IP dome camera 4MP"))
+    # (15.12.2026) nhóm "Bọc cách nhiệt": ống = PINSU, khép ở dòng vật tư phụ; nhóm ống sau lại PPRP.
+    # Tiêu đề "HỆ THỐNG ĐIỀU HÒA…" (STT công thức) đổi hệ -> quạt là MVAC; ĐVT "lưu ý" không dựng khung
+    codes = {rt.cell(i, 2).value: rt.cell(i, 6).value for i in range(6, rt.max_row + 1) if rt.cell(i, 2).value}   # F = mã
+    assert codes.get("PPR - PN20 - DN25 - 13mm") == "PINSU", codes.get("PPR - PN20 - DN25 - 13mm")
+    assert codes.get("PPR - PN20 - DN32") == "PPRP", ("nhóm cách nhiệt phải khép ở dòng vật tư phụ", codes.get("PPR - PN20 - DN32"))
+    assert sysd.get("Wall mounted fan EAF-02") == "MVAC", ("tiêu đề HỆ THỐNG… (STT công thức) phải đổi hệ", sysd.get("Wall mounted fan EAF-02"))
+    rn = next(rr for rr in range(11, ws.max_row + 1) if str(ws[f"C{rr}"].value).startswith("The Contractor shall not"))
+    assert ws[f"H{rn}"].value is None and ws.cell(rn, code_c).value is None, "dòng ĐVT 'lưu ý' không phải hạng mục"
     # mô tả chỉ có cỡ: RATE tách theo nhóm (ống uPVC DN100 ≠ van cổng DN100)
     assert "uPVC pipe – DN100" in sysd and "Gate valve – DN100" in sysd and "DN100" not in sysd, list(sysd)
     tot = max(rr for rr in range(11, ws.max_row + 1) if "SUBTOTAL(9,L11" in str(ws[f"L{rr}"].value))
