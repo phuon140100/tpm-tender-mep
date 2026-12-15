@@ -367,6 +367,9 @@ def text_amount(v):
         and not re.fullmatch(r"[\d.,\s()\-…]+", v.strip()) and "SUBTOTAL" not in v.upper()
 
 
+SAN_RX = re.compile(r"thiet bi ve sinh|sanitary|\btbvs\b")   # tiêu đề mục thiết bị vệ sinh -> mã SANT (chốt 15.12.2026)
+
+
 def top_code_fn(ws, lay, first, last):
     """STT của MỤC LỚN: 1 chữ cái A/B/C… (khi sheet cũng dùng số La Mã II/III/IV cho mục con thì I/V/X là La Mã);
     sheet không có mục chữ cái -> mục lớn là số La Mã."""
@@ -460,6 +463,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     part = system == "PART"                  # sheet KHÔNG phải MEP nhưng có MỤC MEP bên trong: chỉ dựng khung các mục MEP
     multi = system == "AUTO" or part         # sheet gộp nhiều hệ: hệ của từng dòng = hệ của MỤC gần nhất phía trên
     cur_sys = None
+    san_sec = False                          # đang trong MỤC thiết bị vệ sinh (VD "F. SANITARY WARE & ACCESSORIES" ở sheet nội thất)
     sys_count = Counter()
     top_code = top_code_fn(ws, lay, first, last)
     lay.part_runs, run0 = [], None           # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP
@@ -472,10 +476,12 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             ht = re.sub(r"dien (tich|giai)|mat dien", " ", norm_txt(f"{dv or ''} {dv2 or ''}"))
             if top_code(code_):
                 cur_sys = None                   # mục lớn A/B/C/D: bắt đầu phần mới -> chờ tiêu đề hệ
+                san_sec = False
             if ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()):
                 for rx, c_ in SYS_KW:
                     if re.search(rx, ht):
                         cur_sys = c_
+                        san_sec = bool(SAN_RX.search(ht))
                         break
         if part:                                 # ghi lại đoạn mục MEP
             if cur_sys and run0 is None:
@@ -552,6 +558,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         fc = cfg.get("force_code", {}).get(ws.title)
         dvx = f"{dv or ''} {dv2 or ''}".strip()          # form song ngữ: dò mã trên cả mô tả EN + VN
         code = fc if fc else (suggest(row_sys, dvx, heads_ctx) if (cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])) else None)
+        if san_sec and not fc and code != "FDRD" and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
+            code = "SANT"                        # mục thiết bị vệ sinh: mọi dòng (xí, lavabo, vòi, gương, tay vịn, bàn đá, vách WC…) = SANT; phễu thu giữ FDRD
         RN = RATE_REG["name"]
         if cfg.get("rate_sheet", True):
             # CHẾ ĐỘ RATE: dòng BILL -> (mô tả) -> dòng RATE -> mã Code1 + khóa giá (Code1&Code2&Code3) -> đơn giá chọn ở RATE

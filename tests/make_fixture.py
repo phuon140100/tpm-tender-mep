@@ -301,7 +301,11 @@ def main_multi(out):
     rows6 = [("A", "ROAD WORKS", "CÔNG TÁC ĐƯỜNG", None, None), (None, "Asphalt paving 50mm", "Thảm nhựa 50mm", "m2", 300),
              ("B", "STORM DRAINAGE SYSTEM", "HỆ THỐNG THOÁT NƯỚC MƯA", None, None), (None, "uPVC D160", "uPVC D160", "m", 20),
              (None, "Manhole 1000x1000", "Hố ga 1000x1000", "nos", 2),
-             ("C", "LANDSCAPE", "CẢNH QUAN", None, None), (None, "Grass planting", "Trồng cỏ", "m2", 150)]
+             ("C", "LANDSCAPE", "CẢNH QUAN", None, None), (None, "Grass planting", "Trồng cỏ", "m2", 150),
+             # bẫy: mục THIẾT BỊ VỆ SINH trong sheet không MEP -> mọi dòng SANT (tay vịn inox KHÔNG thành ống inox), phễu thu FDRD
+             ("D", "SANITARY WARE & ACCESSORIES", "THIẾT BỊ VỆ SINH & PHỤ KIỆN", None, None),
+             (None, "Water Closet (WC-01)", "Bàn cầu", "set", 4), (None, "Stainless steel safety rail", "Tay vịn inox", "set", 2),
+             (None, "Vanity counter 1200x600", "Bàn đá lavabo", "set", 1), (None, "Floor drain (FD-02)", "Phễu thu sàn", "set", 3)]
     r6, secs = 11, []
     for stt, en, vi, unit, qty in rows6:
         ex[f"B{r6}"] = stt if stt else f'=IF(TRIM($E{r6})="","",MAX($B$11:B{r6 - 1})+1)'

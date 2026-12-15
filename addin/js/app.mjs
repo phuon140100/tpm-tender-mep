@@ -109,8 +109,8 @@ async function loadBoq(bytes, name, fromOpen = false) {
   $("k-project").value = name.replace(/\.xls[xm]?$/i, "").slice(0, 60);
   document.querySelectorAll('input[name="k-rate"]').forEach((r) => { r.checked = false; });
   ["k-step2", "k-step3", "k-step4"].forEach((id) => $(id).classList.remove("hidden"));
-  const n = S.scan.sheets.length, mep = S.scan.sheets.filter((s) => s.kind === "MEP").length;
-  status(`Đã quét ${n} sheet: ${mep} sheet MEP. Kiểm tra bước 2–4 rồi bấm "Dựng khung".`, "ok");
+  const n = S.scan.sheets.length, mep = Object.values(S.roles).filter((r) => r.role === "MEP" || r.role === "MEP_NOCODE").length;
+  status(`Đã quét ${n} sheet: đề xuất dựng khung ${mep} sheet. Kiểm tra bước 2–4 rồi bấm "Dựng khung".`, "ok");
 }
 
 $("k-file").onchange = (e) => {
@@ -141,14 +141,18 @@ function renderSheets() {
     const isMep = r.role === "MEP" || r.role === "MEP_NOCODE";
     const hint = DELETE_HINT.test(fold(s.title + " " + s.sheet)) ? ' <span class="tag" title="Đã từng xóa ở dự án trước">gợi ý xóa</span>' : "";
     const nf = !s.frameable && s.cols && s.cols.unit ? ' <span class="tag KHAC" title="Thiếu cột Vật tư/Nhân công/Tổng">khác bố cục</span>' : "";
-    return `<tr class="${r.role === "DELETE" ? "del" : ""}${!s.frameable ? " nf" : ""}">
-      <td><b>${esc(s.sheet)}</b><div class="muted">${esc((s.title || "").slice(0, 60))}</div>${s.reason ? `<div class="muted">có mục MEP: ${esc(s.reason)}</div>` : ""}</td>
-      <td><span class="tag ${s.kind}">${s.kind}</span>${nf}${hint}</td>
-      <td><select data-i="${i}" data-k="role">${ROLE_OPTS.map(([v, t]) => `<option value="${v}" ${v === r.role ? "selected" : ""} ${(v.startsWith("MEP") && !s.frameable) ? "disabled" : ""}>${t}</option>`).join("")}</select></td>
-      <td>${isMep ? `<select data-i="${i}" data-k="code">${(r.role === "MEP_NOCODE" ? [["MIX", "Lẫn MEP (MIX)"]] : []).concat(SYSTEMS).map(([v, t]) => `<option value="${v}" ${v === (r.code || (r.role === "MEP_NOCODE" ? "MIX" : s.system)) ? "selected" : ""}>${v} · ${t}</option>`).join("")}</select>
-        <input data-i="${i}" data-k="force_code" placeholder="Mã chung (VD WTS)" title="Gán 1 mã cho mọi dòng của sheet (XLNT → WTS, Hồ bơi → SWIMMING)" value="${esc(r.force_code || "")}">` : ""}</td></tr>`;
+    const title = (s.title || "").trim();
+    const sub = title && fold(title) !== fold(s.sheet) ? `<div class="sc-sub">${esc(title.slice(0, 80))}</div>` : "";
+    const codeSel = isMep ? `<div class="sc-code">
+        <label>Mã hệ<select data-i="${i}" data-k="code">${(r.role === "MEP_NOCODE" ? [["MIX", "Lẫn MEP (MIX)"]] : []).concat(SYSTEMS).map(([v, t]) => `<option value="${v}" ${v === (r.code || (r.role === "MEP_NOCODE" ? "MIX" : s.system)) ? "selected" : ""}>${v} · ${t}</option>`).join("")}</select></label>
+        <label>Mã chung <small>(tùy chọn)</small><input data-i="${i}" data-k="force_code" placeholder="VD WTS" title="Gán 1 mã cho mọi dòng của sheet (XLNT → WTS, Hồ bơi → SWIMMING)" value="${esc(r.force_code || "")}"></label></div>` : "";
+    return `<div class="sc ${r.role === "DELETE" ? "del" : ""}${!s.frameable ? " nf" : ""}${isMep ? " mep" : ""}">
+      <div class="sc-head"><b class="sc-name">${esc(s.sheet)}</b><span class="sc-tags"><span class="tag ${s.kind}">${s.kind}</span>${nf}${hint}</span></div>
+      ${sub}${s.reason ? `<div class="sc-reason">Mục MEP: ${esc(s.reason)}</div>` : ""}
+      <label class="sc-role">Vai trò<select data-i="${i}" data-k="role">${ROLE_OPTS.map(([v, t]) => `<option value="${v}" ${v === r.role ? "selected" : ""} ${(v.startsWith("MEP") && !s.frameable) ? "disabled" : ""}>${t}</option>`).join("")}</select></label>
+      ${codeSel}</div>`;
   });
-  $("k-sheets").innerHTML = `<tr><th>Sheet</th><th>Nhận dạng</th><th>Vai trò</th><th>Mã hệ</th></tr>` + rows.join("");
+  $("k-sheets").innerHTML = rows.join("");
   $("k-sheets").querySelectorAll("select,input").forEach((el) => el.onchange = () => {
     const s = S.scan.sheets[+el.dataset.i], r = S.roles[s.sheet] = S.roles[s.sheet] || {};
     r[el.dataset.k] = el.value;

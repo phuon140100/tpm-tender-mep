@@ -370,4 +370,9 @@ def check_frame_multi(path, report):
     t6 = rows["TOTAL CARRIED TO SUMMARY"]
     assert e6[f"O{t6}"].value == "TỔNG PHẦN MEP – WEC" and e6[f"P{t6}"].value.startswith("=SUBTOTAL(9,L"), (e6[f"O{t6}"].value, e6[f"P{t6}"].value)
     assert sm["F22"].value == f"='B6 Land&Ext'!P{t6}", sm["F22"].value
+    cc6 = next(cc for cc in range(14, 45) if str(e6.cell(9, cc).value).startswith("Code1"))
+    for nm, want in (("Water Closet (WC-01)", "SANT"), ("Stainless steel safety rail", "SANT"), ("Vanity counter 1200x600", "SANT"), ("Floor drain (FD-02)", "FDRD")):
+        rt = wb["RATE"]                      # chế độ RATE: mã nằm ở dòng RATE có cùng mô tả (cột F)
+        codes = {str(rt[f"F{rr}"].value) for rr in range(1, rt.max_row + 1) if any(str(x.value).endswith(nm) for x in rt[rr])}
+        assert want in codes, (nm, want, codes)
     return "khung form nhiều hệ OK (không chèn cột, L=N(G)*K, K gồm Vận chuyển, hệ theo mục, dòng tổng bill, Summary 'Amount')"

@@ -94,7 +94,8 @@ RULES = {
         (r"\bbom\b|pump|dia chong xoay|cum bom", "PPUMP"),
         (r"bon nuoc|be nuoc|binh tich ap|\btank\b|muc nuoc", "TANK"),
         (r"may nuoc nong|binh nong lanh|heat pump|bom nhiet|water heater", "HEATER"),
-        (r"lavabo|bon cau|xi bet|tieu nam|\bvoi\b|sen tam|huong sen|guong|thiet bi ve sinh|chau rua|p-trap|nut nhan xa", "SANT"),
+        (r"lavabo|bon cau|xi bet|tieu nam|\bvoi\b|sen tam|huong sen|guong|thiet bi ve sinh|chau rua|p-trap|nut nhan xa"
+         r"|sanitary|wash ?basin|water closet|urinal|faucet|\bmirror|grab ?bar|soap dispenser|paper (holder|dispenser)|hand dryer|bidet|lavator", "SANT"),
         (r"pheu thu|pheu thoat|ranh thu|thong tac|cleanout|floor drain|cau chan rac|roof drain|nap thu|muong thu", "FDRD"),
         (r"dong ho nuoc|water meter", "WM"),
         (r"\bvan\b|valve|y loc|ro loc|khop noi mem|dong ho (do )?ap|cong tac (ap suat|dong chay)", "PVAL"),

@@ -45,6 +45,21 @@ th { background: #f3f5f7; font-weight: 600; position: sticky; top: 0; }
 td select, td input { min-width: 70px; padding: 3px 4px; }
 tr.del td { background: #fff1f0; }
 tr.nf td { color: var(--mut); }
+/* Bước 3 – danh sách sheet dạng thẻ (vừa pane hẹp, không cắt cột) */
+.sheetlist { display: flex; flex-direction: column; gap: 6px; }
+.sc { border: 1px solid var(--line); border-left: 4px solid #cfd6dd; border-radius: 6px; padding: 7px 9px; background: #fff; font-size: 12px; }
+.sc.mep { border-left-color: var(--g); }
+.sc.del { border-left-color: var(--r); background: #fff7f6; }
+.sc.nf { color: var(--mut); }
+.sc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.sc-name { font-size: 13px; word-break: break-word; }
+.sc-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; flex-shrink: 0; max-width: 55%; }
+.sc-sub { color: var(--mut); margin-top: 1px; }
+.sc-reason { margin-top: 3px; padding: 3px 6px; background: var(--g2); color: var(--g); border-radius: 4px; }
+.sc label { display: block; margin-top: 6px; color: var(--mut); font-size: 11px; }
+.sc select, .sc input { font-size: 12px; padding: 4px 6px; }
+.sc-code { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 6px; }
+@media (max-width: 300px) { .sc-code { grid-template-columns: 1fr; } }
 .tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #eef1f4; color: #39434d; white-space: nowrap; }
 .tag.MEP { background: var(--g2); color: var(--g); }
 .tag.TONG_HOP { background: #e9f0fb; color: var(--b); }
@@ -75,3 +90,4 @@ body { padding-bottom: 64px; }   /* chừa chỗ cho thông báo nổi ở đáy
 label.fac b { font-weight: 600; color: #1d2329; font-size: 12.5px; }
 label.fac small { color: #6b7580; font-size: 11px; line-height: 1.25; min-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 label.fac input { margin-top: 3px; }
+@media (max-width: 360px) { .kpi { grid-template-columns: repeat(2, 1fr); } }
