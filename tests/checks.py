@@ -378,12 +378,12 @@ def check_autocode_ver01():
         ("P", "Bơm chìm nước thải SP-01, Q=11m3/h, H=7m kèm cụm van, nối mềm và tất cả phụ kiện cần thiết", [], "", "PPUMP"),
         ("P", "SP-11/12-BF, Q = 18m³/h, H = 10m kèm cụm van", [], "", "PPUMP"),
         ("P", "Cung cấp lắp đặt hoàn thiện hệ thống hồ bơi, bao gồm bơm lọc tuần hoàn", [], "", "SWIMMING"),
-        ("P", "Chụp thông hơi DN50 / Vent cap DN50", [], "", "FDRD"),
+        ("P", "Chụp thông hơi DN50 / Vent cap DN50", [], "", "VCOWL"),   # người dùng chốt 16.12.2026: chụp thông hơi = VCOWL (trước FDRD)
         ("P", "Van điện từ 2\"", ["HỆ THỐNG TƯỚI CỎ"], "HỆ THỐNG TƯỚI CỎ / IRRIGATION SYSTEM", "IRRIGATION"),
         ("P", "Bơm tưới cỏ IP-01", ["HỆ THỐNG TƯỚI CỎ"], "HỆ THỐNG TƯỚI CỎ / IRRIGATION SYSTEM", "PPUMP"),
         ("P", "Water supply infrastructure connection cost", [], "", "PFEE"),
-        ("MVAC", "FAL 2000x500 kèm lưới chắn côn trùng", [], "", "LOUVER"),
-        ("MVAC", "EAL 250x250", [], "", "AIRG"),
+        ("MVAC", "FAL 2000x500 kèm lưới chắn côn trùng", [], "", "LOUV"),   # mã LOUVER đổi tên LOUV (người dùng 16.12.2026)
+        ("MVAC", "EAL 250x250", [], "", "LOUV"),   # người dùng chốt 16.12.2026: louver gió thải (EAL) = LOUV (trước AIRG)
         ("MVAC", "ODU-1F-01, 123kW", ["CỤM AHU 1.1"], "", "AHU"),
         ("MVAC", "ODU-01-BF, 168 kW", ["CỤM FCU 1"], "", "FCU"),
         ("MVAC", "ODU-01-PAU.01-CT-4F-A, 90kW", ["CỤM PAU 3.1"], "", "PAU"),
@@ -515,12 +515,46 @@ def check_autocode_ver01():
         # mã mới người dùng chốt 16.12.2026 (BOQ BNM)
         ("MVAC", "Insect screen", [], "", "ISN"),
         ("MVAC", "Lưới chắn côn trùng", [], "", "ISN"),
-        ("MVAC", "Fresh air louver c/w IS Cửa lấy gió tươi kèm lưới chắn côn trùng", [], "", "LOUVER"),   # kèm lưới vẫn là louver
+        ("MVAC", "Fresh air louver c/w IS Cửa lấy gió tươi kèm lưới chắn côn trùng", [], "", "LOUV"),   # kèm lưới vẫn là louver
         ("P", "Odor control cap Chụp lọc xử lý khử mùi", [], "", "OCC"),
         ("P", "Chụp lọc khử mùi DN100", [], "", "OCC"),
         ("P", "Flanged socket MJ Môí nối MJ", [], "", "FSMJ"),
         ("P", "Mối nối MJ DN110", [], "", "FSMJ"),
+        # 16.12.2026 người dùng chốt: NRD, FMNZ, LOUV, MFD, FCO, VCOWL, WM
+        ("MVAC", "Non-return damper (NRD) 1250x1250", [], "", "NRD"),
+        ("MVAC", "Motorized fire damper 800x400", [], "", "MFD"),
+        ("MVAC", "Exhaust air louver c/w I.S (EAL)", [], "", "LOUV"),
+        ("MVAC", "250x200", ["Fresh air louver (FAL) c/w I.S"], "", "LOUV"),       # kích thước dưới louver (trước: AIRG)
+        ("MVAC", "200x200", ["Insect screen"], "", "ISN"),                          # trước: AIRG/VCD
+        ("MVAC", "1250x1250", ["Non-return damper (NRD)"], "", "NRD"),             # trước: FVAL
+        ("F", "Nozzle 360° Đầu phun FM200, 360°", [], "", "FMNZ"),
+        ("F", "FM200 cylinder type 175L", [], "", "FM200"),
+        ("P", "Floor clean out DN100", [], "", "FCO"),
+        ("P", "Vent cowl with screen DN100", [], "", "VCOWL"),
+        ("P", "Water meter DN50", [], "", "WM"),
+        ("MVAC", "FAG-1000x650 kèm lưới chắn côn trùng FAG-1000x650 with insect screen", ["Miệng gió Air Grilles / Louvers"], "", "AIRG"),
+        ("MVAC", "PRD 1300x400", ["PRD", "Fire damper (FD)"], "", "VCD"),            # van gió xả áp, không phải chặn lửa
     ]
+    from autocode import parent_rule, fallback_code
+    pr = [("F", "Gate valve Van cổng", [], "FVAL"), ("F", "Check Valve Van 1 Chiều", [], "FVAL"), ("P", "Y-Strainer Y lọc", [], "PVAL"),
+          ("F", "Fire hydrant pipe (HDPE) Ống nước chữa cháy", [], "HDPEP"), ("P", "Cold water supply pipe (PPR-PN10)", [], "PPRP"),
+          ("P", "Stormwater pipe (uPVC, PN10)", [], "uPVCP"), ("P", "Wastewater & vent pipe (uPVC, PN8)", [], "uPVCP"),
+          ("MVAC", "Thermal insulation 25mm thickness", ["Drain pipe (uPVC, class D)"], "CONINSU"),
+          ("MVAC", "Thermal insulation 20mm thickness", ["Refrigerant pipe (copper)"], "COPINSU"),
+          ("P", "Insulated for drainage pipe, thick 50mm", [], None),          # cách âm ống nước thải: giữ PINSU (không theo luật cha)
+          ("MVAC", "Ductwork - PAU", [], None),                                # không phải tiêu đề đáng tin -> giữ DUCT theo ngữ cảnh
+          ("F", "Fire water pipe", [], None),                                  # không ghi vật liệu -> giữ mã cũ
+          # soát 6 BOQ thật 16.12.2026: van GIÓ trong hệ điều hòa không phải van nước chiller; vòi nước vệ sinh không theo luật van
+          ("MVAC", "Van chăn lửa có động cơ (MFD) EI90", [], "MFD"), ("MVAC", "Van xả áp (PRD)", [], "VCD"),
+          ("MVAC", "Van điều chỉnh lưu lượng (VCD)", [], "VCD"), ("MVAC", "Pressure independent control valve", [], "PICVVAL"),
+          ("MVAC", "Check valve", [], "CHVAL"), ("MVAC", "Isolating valve", [], "CHVAL"),
+          ("P", "Vòi nước + Van Khóa Water Tap + Isolation Valve", [], None),
+          ("MVAC", "Insect screen (I.S)", [], "ISN"), ("MVAC", "Air duct (GI sheet Z180)", [], "DUCT"), ("P", "Flanged adapter MJ Môí nối MJ", [], "FSMJ")]
+    badp = [(s, h, w, parent_rule(s, h, c)) for s, h, c, w in pr if parent_rule(s, h, c) != w]
+    assert not badp, ("tiêu đề cha đáng tin sai", badp)
+    fb = [("Temperature sensor", "MSENSOR"), ("Cable, conduits, junction boxes, fittings, hangers supports and access", "SUBM"), ("Ống PPR DN20", None)]
+    badf = [(d, w, fallback_code(d)) for d, w in fb if fallback_code(d) != w]
+    assert not badf, ("mã cho dòng chưa có mã sai", badf)
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
     assert not any(x[1] == "ESTK" for x in LIB_), "ESTK đã gộp vào CONDGI – không còn trong thư viện"
     cases += [("E", "LDB.B", ["HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "HỆ THỐNG MÁY PHÁT ĐIỆN DỰ PHÒNG"], "HỆ THỐNG TỦ ĐIỆN HẠ THẾ", "DB"),

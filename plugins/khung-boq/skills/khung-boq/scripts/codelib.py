@@ -76,6 +76,8 @@ LIB = [
     ('C', 'FDRD', 'Phễu thu sàn', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'OCC', 'Chụp lọc xử lý khử mùi', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'FSMJ', 'Mối nối MJ (Flanged socket MJ)', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
+    ('C', 'FCO', 'Cửa/thăm vệ sinh sàn (Floor cleanout)', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
+    ('C', 'VCOWL', 'Chụp thông hơi (Vent cowl)', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'uPVCP', 'uPVC pipe', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PSTK', 'Ống STK', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PINOX', 'Ống inox', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
@@ -109,6 +111,7 @@ LIB = [
     ('C', 'CHEQUIP', 'Thiết bị phụ trợ cho hệ thống Chiller', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'VCD', 'Van gió', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'MFD', 'Van gió chống cháy', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
+    ('C', 'NRD', 'Van gió một chiều (Non-return damper)', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'CHVAL', 'Van cho hệ thống Chiller', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PICVVAL', 'Van PICV (van cân bằng động độc lập áp suất)', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'MSENSOR', 'Cảm biến Sensor', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
@@ -123,7 +126,7 @@ LIB = [
     ('C', 'FDUCT', 'Ống gió mềm', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'AIRG', 'Miệng gió', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'AIRPBOX', 'Box gió', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
-    ('C', 'LOUVER', 'Louver', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
+    ('C', 'LOUV', 'Louver gió thải / gió tươi', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng đổi LOUVER -> LOUV 16.12.2026
     ('C', 'ISN', 'Lưới chắn côn trùng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'COPP', 'Ống đồng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'COPINSU', 'Cách nhiệt ống đồng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
@@ -144,6 +147,7 @@ LIB = [
     ('C', 'CO2S', 'CO2 Systems', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'AEROSOL', 'Aerosol system', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'FM200', 'FM200 system', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
+    ('C', 'FMNZ', 'Đầu phun FM200', 'F', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'FDOOR', 'Cửa sập chống cháy', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PFEX', 'Thiết bị chữa cháy cầm tay', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'FHYDR', 'Trụ chữa cháy', 'F', None, 'PRE*NTP', 'PrelimxNTP'),

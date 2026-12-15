@@ -278,8 +278,6 @@ json.dumps({"rC": rC, "refs": refs, "extra": extra, "N": ws[f"N{rC}"].value})`))
     if (!c4.cfg) throw new Error("F4 không dựng được: " + c4.errors.join(" | "));
     py.FS.writeFile("/work/input.xlsx", fx);
     const b4 = await buildFrame(py, c4.cfg);
-    const dbt = (b4.report.log.doubt || []).filter((x) => x.includes("800x400"));
-    if (!dbt.length || !/LOUVER/.test(dbt[0])) throw new Error("dòng quy cách có mã khác dòng cha phải vào 'Mã cần xem lại': " + JSON.stringify(b4.report.log.doubt));
     const res4 = await call(`
 import openpyxl, json
 from autocode import suggest
@@ -295,7 +293,8 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (g.DN110 !== "FSMJ") throw new Error("'Flanged socket MJ' phải là FSMJ (không phải SSSO): " + g.DN110);
     if (g["0.95mm thickness"] !== "DUCT") throw new Error("'0.95mm thickness' sau dòng quy cách không ĐVT vẫn phải theo tiêu đề ống gió (DUCT): " + g["0.95mm thickness"]);
     if (g["0.58mm thickness"] !== "DUCT") throw new Error("ống gió 'bao gồm giá đỡ, vật tư phụ' phải là DUCT (không phải vật tư phụ): " + JSON.stringify(g));
-    if (!g["800x400"] || g["800x400"] === "LOUVER") throw new Error("dòng đã có mã KHÔNG được tự đổi theo dòng cha (chỉ liệt kê): " + g["800x400"]);
+    // tiêu đề cha đáng tin (louver) -> theo tiêu đề kể cả khi ngữ cảnh xa hơn (van) đã cho mã khác (người dùng duyệt 16.12.2026)
+    if (g["800x400"] !== "LOUV") throw new Error("dòng quy cách dưới louver phải là LOUV: " + g["800x400"]);
     if (g["16A"]) throw new Error("tiêu đề 'ổ cắm' trong sheet cấp thoát nước ra mã khác hệ (" + g["16A"] + ") – phải để trống cho người dùng chọn");
     if (g.DN100 !== "OCC") throw new Error("'Odor control cap' (chụp khử mùi) phải là OCC (không phải cáp): " + g.DN100);
     ok(`dòng quy cách con lấy mã dòng cha (DN50/DN65 -> ${r4.valve}, D32 -> ${r4.ppr}, miệng gió -> AIRG; mã khác hệ để trống)`);

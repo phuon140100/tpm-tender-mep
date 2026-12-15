@@ -169,8 +169,16 @@ RULES = {
         (r"\bahu\b", "AHU"),
         (r"\bpau\b", "PAU"),
         (r"\bquat\b|\bfan\b|\bjet\b", "FAN"),
-        (r"van gio|damper|\bvcd\b|\bfd\b|\bfsd\b|\bmfd\b|\bnrd\b|van (1|mot) chieu|van chan lua", "DAMPER"),
-        (r"mieng (gio|hut|caap|thoi|thai)|louver|grille|diffuser|\b(rag|sag|eag|fal|eal|dl)\b|cua gio|lam gio|mu gio|chup gio", "AIRG"),
+        # người dùng chốt 16.12.2026: lưới chắn côn trùng ISN, van gió một chiều NRD, van chặn lửa MFD, louver LOUV – tách khỏi
+        # VCD/AIRG (trước đây dòng kích thước dưới các tiêu đề này lấy nhầm AIRG/VCD theo ngữ cảnh)
+        (r"^\W*(insect (screen|mesh)|luoi chan con trung)|^\W*\(?i\.?s\)?$", "ISN"),
+        (r"non.?return damper|\bnrd\b|van gio (1|mot) chieu", "NRD"),
+        (r"\bprd\b|pressure relief damper|van (gio )?xa ap", "DAMPER"),          # van gió xả áp (PRD) = VCD, không phải chặn lửa
+        (r"(fire|smoke) damper|\bmfd\b|\bfsd\b|van ch[aă]n lua", "MFD"),
+        (r"van gio|damper|\bvcd\b|\bfd\b|van (1|mot) chieu", "DAMPER"),
+        (r"mieng (gio|hut|caap|thoi|thai)|grille|diffuser|\b(rag|sag|eag|fag|dl)\b", "AIRG"),   # FAG = miệng gió tươi (MIS)
+        (r"louver|\b(fal|eal)\b|cua (lay |thai )?gio (tuoi|thai|ngoai troi)", "LOUV"),
+        (r"cua gio|lam gio|mu gio|chup gio", "AIRG"),
         (r"\bloc\b|filter", "FILLTER"),
         (r"\bong (gio )?mem\b(?!.*(pvc|ruot|thep))|flexible", "FDUCT"),
         (r"ong gio.*(ei|chong chay)|\bei ?\d{2,3}\b", "DUCTEI"),
@@ -257,9 +265,10 @@ OVERRIDES = {
         (r"^\d+([.,]\d+)? ?mm$", "DUCT"),                       # dòng chỉ có độ dày tôn ống gió "0.58mm"
         (r"^son (bao ve|chong)", "SUBM"),
         (r"^ac-", "AIRC"),                                       # máy PAC AC-CP-01
-        (r"\blouver\b|cua gio ngoai troi|\b(fal|eal)\b.*(con trung|insect)", "LOUVER"),   # FAL/EAL có lưới chắn côn trùng
+        (r"\blouver\b|cua gio ngoai troi|\b(fal|eal)\b.*(con trung|insect)", "LOUV"),   # FAL/EAL có lưới chắn côn trùng (mã LOUV – người dùng đổi 16.12.2026)
         (r"box gio|plenum", "AIRPBOX"),
-        (r"(\bfd\b|\bfsd\b|\bmfd\b|chong chay|ngan chay).*van gio|van gio.*(chong chay|ngan chay)|\b(fd|fsd|mfd)\b", "MFD"),
+        (r"non.?return damper|\bnrd\b|van gio (mot|1) chieu", "NRD"),          # người dùng chốt 16.12.2026
+        (r"(\bfd\b|\bfsd\b|\bmfd\b|chong chay|ngan chay).*van gio|van gio.*(chong chay|ngan chay)|\b(fd|fsd|mfd)\b|(fire|smoke) damper|van chan lua", "MFD"),
         (r"van gio|damper|\bvcd\b", "VCD"),
         (r"quat.*(hut khoi|tang ap|su co)|(hut khoi|tang ap).*quat|\b(seaf|sef|paf|spf)\b", "FANEI"),
         (r"\bchiller\b|may lam lanh nuoc", "CHAIRC"),
@@ -269,6 +278,7 @@ OVERRIDES = {
         (r"\bfcu\b|dan trao doi nhiet", "FCU"),
     ],
     "F": [
+        (r"(nozzle|dau phun).*\bfm ?200\b|\bfm ?200\b.*(nozzle|dau phun)", "FMNZ"),   # đầu phun FM200 – người dùng chốt 16.12.2026
         (r"\bfm ?200\b", "FM200"),
         (r"tru chua chay|hong nuoc ngoai nha|\bfhydr", "FHYDR"),
         (r"binh chua chay|binh bot|xe day chua chay|binh co2|\bpfex", "PFEX"),
@@ -302,10 +312,13 @@ GLOBAL = [
     # ("Cửa lấy gió tươi kèm lưới chắn côn trùng" vẫn là LOUVER)
     (r"^\W*(insect (screen|mesh)|luoi chan con trung)", "ISN"),
     (r"odou?r control cap|chup (loc )?(xu ly )?khu mui", "OCC"),
-    (r"flanged socket mj|\bmoi noi (mat bich )?mj\b", "FSMJ"),
+    (r"flanged (socket|adapter) mj|\bmoi noi (mat bich )?mj\b", "FSMJ"),
+    (r"^\W*(floor )?clean ?out|^\W*(nap|cua) (thong tac|thao tac|ve sinh) san", "FCO"),     # người dùng chốt 16.12.2026
+    (r"vent cowl|chup thong hoi", "VCOWL"),                                                   # người dùng chốt 16.12.2026
+    (r"^\W*(water meter|dong ho nuoc)", "WM"),
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
-RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
+RENAME = {"LOUVER": "LOUV", "GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
           "DUCT INOX": "MINOX", "GIM": "CHWP", "EV": "EVC", "LPG": "GAS", "MVHDPE": "MVCONDHDPE", "ESTK": "CONDGI", "FOAM": "FM200"}
 LOCAL = {  # mã dùng chung -> mã riêng theo hệ (chỉ khi sheet không phải hệ E)
     "CONDPVC": {"ELV": "ELVCONDPVC", "P": "PCONDPVC", "MVAC": "MCONDPVC", "F": "FCONDPVC", "EQ": "PCONDPVC"},
@@ -510,6 +523,71 @@ def item_system(desc):
     for rx, s in _ITEM_SYS:
         if re.search(rx, t):
             return s
+    return None
+
+
+# ---- Tiêu đề cha ĐÁNG TIN cho dòng quy cách con (người dùng duyệt 16.12.2026 sau khi soát 6 BOQ thật) ----
+# Dòng quy cách dưới các tiêu đề này lấy mã theo tiêu đề, KỂ CẢ khi đã dò ra mã khác theo ngữ cảnh xa hơn
+# (VD "DN150" dưới "Gate valve" từng ra FSTK ống thép; "250x200" dưới "Fresh air louver" từng ra AIRG).
+_VALVE_HEAD = re.compile(r"\b(gate|check|ball|butterfly|globe|foot|float|safety|deluge|alarm check|balancing|non.?return|"
+                         r"pressure (reducing|relief|regulating)|isol\w*ting)\b.{0,15}valve|\bvalve\b|y.?strainer|automatic air vent"
+                         r"|flexible connector|^\W*van\b(?! gio)|^\W*y loc|^\W*khop noi mem")
+_PIPE_HEAD = re.compile(r"\bpipe|^\W*(duong )?ong\b(?! gio)")
+_MATERIAL = [(r"\bhdpe\b", {"P": "HDPEP", "F": "HDPEP"}), (r"\bcpvc\b", {"P": "CPVCP"}), (r"\bppr\b", {"P": "PPRP"}),
+             (r"\bupvc\b|\bpvc\b", {"P": "uPVCP"}), (r"\bgang\b|cast iron|ductile", {"P": "PGANG"}),
+             (r"\binox\b|stainless", {"P": "PINOX"}),
+             (r"black steel|\bthep\b|\bsteel\b|\bstk\b|\bg\.?i\b|ma kem|galvani", {"P": "PSTK", "F": "FSTK"})]
+_INSUL_HEAD = re.compile(r"insulat|cach nhiet")
+_TRUST_CODES = {"LOUV", "ISN", "NRD", "MFD", "DUCT", "FMNZ", "FSMJ", "FCO", "VCOWL", "WM", "OCC"}
+
+
+def parent_rule(system, heading, contexts=()):
+    """Mã dòng quy cách con theo tiêu đề cha đáng tin (None = không chắc, giữ cách cũ)."""
+    t = norm(heading)
+    if _INSUL_HEAD.search(t):
+        if system != "MVAC":
+            return None
+        for c in contexts:                                # cách nhiệt cho ống nào: theo tiêu đề ống ngay phía trên
+            ct = norm(c)
+            if re.search(r"ngung|condensate|\bdrain", ct):
+                return "CONINSU"
+            if re.search(r"\bong dong\b|copper|refrigerant|\bgas\b", ct):
+                return "COPINSU"
+            if re.search(r"chilled|nuoc lanh|chiller", ct):
+                return "CHINSU"
+            if re.search(r"\bduct|ong gio", ct):
+                return "DUCTINSU"
+        return None
+    if _VALVE_HEAD.search(t):
+        if re.search(r"\btap\b|faucet|voi (nuoc|rua|sen)", t):
+            return None                                   # "Vòi nước + van khóa" (thiết bị vệ sinh) – không theo luật van
+        if system == "MVAC":
+            # van GIÓ / van đặc chủng theo chính tiêu đề ("Van chặn lửa (MFD)", "Van xả áp (PRD)", "Van điều chỉnh lưu lượng
+            # (VCD)", "Pressure independent control valve" = PICV); chỉ van NƯỚC chiller mới là CHVAL
+            c = suggest(system, heading, [])
+            if c in ("MFD", "NRD", "VCD", "PICVVAL", "CHVAL"):
+                return c
+            return "CHVAL" if re.search(r"\bvalve\b|y.?strainer|automatic air vent|flexible connector", t) else None
+        return {"F": "FVAL", "P": "PVAL"}.get(system)
+    if _PIPE_HEAD.search(t):
+        for rx, m in _MATERIAL:
+            if re.search(rx, t):
+                return m.get(system)
+        return None
+    c = suggest(system, heading, [])
+    return c if c in _TRUST_CODES else None
+
+
+# dòng CHƯA có mã: mã gợi ý người dùng duyệt 16.12.2026 (BOQ BNM)
+_FALLBACK = [(r"^\W*(temperature|humidity) sensor|^\W*cam bien nhiet", "MSENSOR"),
+             (r"^\W*cables?,? conduits?,? (and )?junction box", "SUBM")]
+
+
+def fallback_code(desc):
+    t = norm(desc)
+    for rx, c in _FALLBACK:
+        if re.search(rx, t):
+            return c
     return None
 
 

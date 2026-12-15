@@ -22,7 +22,7 @@ from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.worksheet.properties import PageSetupProperties
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from autocode import suggest, is_spec_only, item_system  # noqa: E402
+from autocode import suggest, is_spec_only, item_system, parent_rule, fallback_code  # noqa: E402
 from codelib import LIB       # noqa: E402
 from inventory import SYS_KW, sys_of, norm as norm_txt   # noqa: E402  (nhận hệ theo mục cho sheet gộp nhiều hệ)
 
@@ -621,7 +621,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 heads_ctx = [hx] + heads_ctx[:3]
                 # dòng cha của các dòng quy cách con: tiêu đề liền nhau (song ngữ EN rồi VN hai dòng) gộp làm một
                 # chỉ lấy TÊN hạng mục (bỏ "bao gồm giá đỡ, vật tư phụ…" – không thì "ống gió" thành vật tư phụ SUBM)
-                hp = re.split(r"(?i)\s*(\(|bao gồm|including|included|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120] or hx
+                # (giữ phần trong ngoặc: thường là vật liệu/ký hiệu – "Fire hydrant pipe (HDPE)", "Cold water pipe (PPR-PN10)")
+                hp = re.split(r"(?i)\s*(bao gồm|including|included|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120] or hx
                 # dòng quy cách KHÔNG ĐVT ("0.75mm thickness" bỏ trống ĐVT giữa các dòng ống gió) không phải tiêu đề cha
                 if not is_spec_only(f"{dv} {dv2 or ''}"):
                     par_txt = (par_txt + [hp]) if head_row == r - 1 else [hp]
@@ -703,7 +704,16 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 ptxt = " ".join(par_txt)
                 hs = item_system(ptxt) or sys_of(norm_txt(ptxt))
                 psys = hs if hs in CODE_SYS_OK else row_sys
-                pcode = suggest(psys, ptxt, heads_ctx[len(par_txt):], section)
+                # tiêu đề cha ĐÁNG TIN (van, ống ghi vật liệu, cách nhiệt, louver, lưới chắn, NRD, MFD, ống gió, đầu phun FM200,
+                # mối nối MJ, cửa thăm sàn, chụp thông hơi, đồng hồ nước) -> lấy mã theo tiêu đề, kể cả khi đã có mã khác
+                # (người dùng duyệt 16.12.2026)
+                ov = parent_rule(psys, ptxt, heads_ctx[len(par_txt):])
+                if ov and code_fits(ov, psys):
+                    if ov != had:
+                        LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" theo tiêu đề cha \"{ptxt[:40]}\" -> {ov}"
+                                           + (f" (trước: {had})" if had else ""))
+                    code, had = ov, ov
+                pcode = ov or suggest(psys, ptxt, heads_ctx[len(par_txt):], section)
                 # mã CÁP chỉ khi tiêu đề nói rõ là cáp ("Odor control cap" = chụp khử mùi, không phải cáp)
                 if pcode and pcode.startswith("CAB") and not re.search(r"cable|\bcap (dien|dong|dieu khien|tin hieu|quang|ngam|nguon|chong chay)|day dien",
                                                                        norm_txt(ptxt)):
@@ -725,9 +735,11 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 # KHÔNG tự đổi (soát 6 BOQ thật 16.12.2026: có nhóm mã hiện tại sai, có nhóm gợi ý dòng cha sai) -> liệt kê để duyệt
                 ptx = (" ".join(par_txt) if head_row and (not last_item or head_row > last_item[0]) else "dòng hạng mục phía trên")[:60]
                 LOG["doubt"].append(f"{ws.title}!{D}{r}: \"{str(dv)[:25]}\" dưới \"{ptx}\" – mã {had}, dòng cha gợi ý {pcode}")
+        if not code and not fc and auto_on:
+            code = fallback_code(dvx)            # dòng chưa có mã: mã người dùng đã duyệt (Temperature sensor -> MSENSOR…)
         if not spec:
             last_item = (r, code)
-        if san_sec and not fc and code != "FDRD" and not (code or "").startswith("SUB") and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
+        if san_sec and not fc and code not in ("FDRD", "WM", "FCO", "VCOWL") and not (code or "").startswith("SUB") and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):
             code = "SANT"                        # mục thiết bị vệ sinh: mọi dòng (xí, lavabo, vòi, gương, tay vịn, bàn đá, vách WC…) = SANT; phễu thu giữ FDRD
         RN = RATE_REG["name"]
         if cfg.get("rate_sheet", True):
