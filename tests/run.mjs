@@ -206,13 +206,15 @@ ws = openpyxl.load_workbook("/work/output.xlsx").worksheets[0]
 mg = {str(m) for m in ws.merged_cells.ranges}
 fl = lambda a: (ws[a].fill.fgColor.rgb if ws[a].fill.fill_type else None)
 rF = next(r for r in range(7, 30) if ws[f"A{r}"].value == "F")
-json.dumps({"freeze": ws.freeze_panes, "G": "G3:G5" in mg, "N": "N3:N5" in mg, "N3b": bool(ws["N3"].font.b), "N3fill": fl("N3"),
+rS = next(r for r in range(7, 40) if ws[f"B{r}"].value == "THÀNH TIỀN SAU THUẾ")
+json.dumps({"pa": ws.print_area, "rS": rS, "freeze": ws.freeze_panes,"G": "G3:G5" in mg, "N": "N3:N5" in mg, "N3b": bool(ws["N3"].font.b), "N3fill": fl("N3"),
             "F3fill": fl("F3"), "GF": fl(f"G{rF}"), "NF": fl(f"N{rF}"), "FF": fl(f"F{rF}")})`);
     const f = JSON.parse(fmt);
     if (+f.freeze.replace(/[A-Z]+/, "") < 6) throw new Error("freeze cắt đôi tiêu đề 3 hàng: " + f.freeze);
     if (!f.G || !f.N) throw new Error("cột KL WEC / Thành tiền WEC chưa gộp đủ 3 hàng tiêu đề: " + fmt);
     if (!f.N3b || f.N3fill !== f.F3fill) throw new Error("tiêu đề THÀNH TIỀN WEC không cùng định dạng tiêu đề: " + fmt);
     if (f.GF !== f.FF || f.NF !== f.FF) throw new Error("dòng mục lớn ngoài MEP: cột WEC bị trắng: " + fmt);
+    if (+String(f.pa).match(/(\d+)$/)[1] < f.rS) throw new Error("vùng in cắt mất dòng THUẾ VAT / SAU THUẾ: " + f.pa + " (bảng tới dòng " + f.rS + ")");
     ok("trình bày: tiêu đề gộp 3 hàng nguyên vẹn, freeze dưới tiêu đề, cột WEC đúng định dạng dòng");
   } catch (e) { bad("NC + MTC", e); }
 

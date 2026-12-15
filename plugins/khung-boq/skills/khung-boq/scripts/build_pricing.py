@@ -799,7 +799,12 @@ def set_print_view(ws, lay, tot):
             c1, r1, r2 = mo.group(1), int(mo.group(2)), int(mo.group(3))
     if not r2:
         nc = CI(lay.note)
-        r2 = tot or max((r for (r, c), cell in ws._cells.items() if c <= nc and cell.value not in (None, "")), default=ws.max_row)
+        filled = {r for (r, c), cell in ws._cells.items() if c <= nc and cell.value not in (None, "")}
+        r2 = tot or max(filled, default=ws.max_row)
+        # các dòng LIỀN SAU dòng tổng (THUẾ VAT, THÀNH TIỀN SAU THUẾ…) thuộc bảng – không cắt khỏi vùng in
+        # (alias TLDA 15.12.2026: vùng in dừng ở TỔNG CỘNG TRƯỚC THUẾ, 2 dòng thuế bị đẩy ra ngoài)
+        while r2 + 1 in filled:
+            r2 += 1
     if CI(c1) > CI(lay.note):
         c1 = "A"
     ws.print_area = f"{c1}{r1}:{lay.note}{r2}"

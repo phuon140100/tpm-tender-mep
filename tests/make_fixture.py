@@ -459,6 +459,9 @@ def main_ncmtc(out):
             ws[f"J{r}"], ws[f"K{r}"], ws[f"L{r}"] = f"=F{r}*G{r}", f"=F{r}*H{r}", f"=F{r}*I{r}"
         r += 1
     ws[f"B{r}"], ws[f"L{r}"] = "TỔNG CỘNG TRƯỚC THUẾ", f"=SUBTOTAL(9,L7:L{r - 1})"
+    # bẫy: 2 dòng thuế ngay dưới dòng tổng, form KHÔNG có vùng in -> vùng in phải gồm cả 2 dòng này
+    ws[f"A{r + 1}"], ws[f"B{r + 1}"] = "*", "THUẾ VAT"
+    ws[f"A{r + 2}"], ws[f"B{r + 2}"] = "*", "THÀNH TIỀN SAU THUẾ"
     # định dạng như form thật: tiêu đề nền vàng chữ đậm (3 hàng gộp), mục lớn nền xanh cả dòng
     from openpyxl.styles import Font, PatternFill
     yel, blu = PatternFill("solid", fgColor="FFFFD965"), PatternFill("solid", fgColor="FF95DCF7")
