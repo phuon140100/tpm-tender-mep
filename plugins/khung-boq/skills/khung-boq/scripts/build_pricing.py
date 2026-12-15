@@ -836,7 +836,9 @@ def part_total(ws, lay, tot):
                 return
     # (2) có dòng TỔNG CỘNG + cột Thành tiền WEC chèn thêm -> trỏ ô của dòng TỔNG CỘNG (xem dưới)
     # (3) form không chèn cột (MEP + xây dựng chung 1 cột) & không có dòng tổng phần MEP -> mới tạo ô TỔNG PHẦN MEP riêng
-    if tot and not lay.own_qw:
+    # (3) người dùng chốt 15.12.2026 (alias PKU): form KHÔNG chèn cột cũng trỏ dòng TỔNG CỘNG – không tạo ô riêng;
+    #     chỉ sheet hoàn toàn KHÔNG có dòng tổng mới cần ô tổng ở dưới bảng
+    if tot:
         # Có dòng TỔNG CỘNG + cột Thành tiền WEC chèn thêm: KHÔNG tạo ô "TỔNG PHẦN MEP" riêng (người dùng chốt 15.12.2026) –
         # INDEX trỏ thẳng ô Thành tiền / Thành tiền WEC của dòng tổng (cột WEC chỉ có công thức ở dòng MEP nên = tổng phần MEP).
         # Form KHÔNG chèn cột (MEP và xây dựng chung 1 cột Thành tiền) vẫn cần ô riêng để tách phần MEP.

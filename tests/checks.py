@@ -595,14 +595,11 @@ def check_frame_multi(path, report):
         assert codes.get(nm) == want, (nm, "mã", want, codes.get(nm))
     for nm in ("Asphalt paving 50mm", "Grass planting"):
         assert e6[f"H{rows[nm]}"].value is None and e6[f"L{rows[nm]}"].value.startswith("=IF(ISNUMBER"), (nm, "phần không MEP giữ nguyên")
-    hw = rows["WASTE WATER TREATMENT PLANT"]                  # dòng tiêu đề không có hạng mục -> không thành 1 đoạn TỔNG PHẦN MEP
-    t6_ = rows["TOTAL CARRIED TO SUMMARY"]
-    assert f"L{hw}:L{hw})" not in str(e6[f"P{t6_}"].value), ("đoạn rỗng trong TỔNG PHẦN MEP", e6[f"P{t6_}"].value)
     t6 = rows["TOTAL CARRIED TO SUMMARY"]
-    # form KHÔNG chèn cột (MEP + xây dựng chung 1 cột Thành tiền) vẫn cần ô TỔNG PHẦN MEP riêng; form chèn cột WEC thì không
-    # tạo (người dùng chốt 15.12.2026 – xem run.mjs [8])
-    assert e6[f"O{t6}"].value == "TỔNG PHẦN MEP – WEC" and e6[f"P{t6}"].value.startswith("=SUBTOTAL(9,L"), (e6[f"O{t6}"].value, e6[f"P{t6}"].value)
-    assert sm["F22"].value == f"='B6 Land&Ext'!P{t6}", sm["F22"].value
+    # Người dùng chốt 15.12.2026: KHÔNG tạo ô "TỔNG PHẦN MEP" (kể cả form không chèn cột) – Summary/INDEX trỏ dòng TỔNG CỘNG
+    extra = [c.coordinate for row in e6.iter_rows() for c in row if isinstance(c.value, str) and "TỔNG PHẦN MEP" in c.value]
+    assert not extra, ("không được tạo ô TỔNG PHẦN MEP", extra)
+    assert sm["F22"].value == f"='B6 Land&Ext'!L{t6}", sm["F22"].value
     cc6 = next(cc for cc in range(14, 45) if str(e6.cell(9, cc).value).startswith("Code1"))
     for nm, want in (("Water Closet (WC-01)", "SANT"), ("Stainless steel safety rail", "SANT"), ("Vanity counter 1200x600", "SANT"), ("Floor drain (FD-02)", "FDRD")):
         rt = wb["RATE"]                      # chế độ RATE: mã nằm ở dòng RATE có cùng mô tả (cột F)
