@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.40)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.41)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -40,7 +40,8 @@
 | 1.0.37 | Người dùng chốt: gộp ESTK vào CONDGI (duct bank + ống luồn GI/thép = CONDGI), bỏ ESTK khỏi thư viện. MIS: 4 dòng duct bank ESTK -> CONDGI; các BOQ khác không đổi |
 | 1.0.38 | BOQ alias TLDA (1 sheet có mục PHẦN MEP): cột nhân công ghi 'NC + MTC' không được nhận -> 'Chưa có sheet MEP'. Sửa _sub_header + phép thử [8] |
 | 1.0.39 | Sửa tận gốc 'BOQ mới nào cũng lỗi': suy cột theo công thức/vị trí (như người làm giá), mở rộng chữ nhận diện, báo rõ cột thiếu + nhóm 'Cần chọn cột' cho gõ chữ cái cột, rà trước file. Phép thử [9]. 6 BOQ thật dựng lại trùng từng ô. VD sheet LIFT (alias TGI) chỉ có 1 cột đơn giá -> hiện ở 'Cần chọn cột' |
-| 1.0.40 | Giữ dấu khi so luật (công tắc/công tác, dầu/đầu). Duyệt: Cầu thu -> FDRD, đế âm -> SSSO. Mục La Mã 'V. Công tác khác' (alias TLDA) được dựng khung. 6 BOQ thật: chỉ 2 dòng đổi mã, đều đúng hơn (EHL tủ điện 'phụ kiện đấu' GEN->DB; PKU 'Đầu dò hồng ngoại' hết GEN). CHỜ DUYỆT: luật mã BURGLAR cho hệ báo trộm |
+| 1.0.40 | Giữ dấu khi so luật (công tắc/công tác, dầu/đầu). Duyệt: Cầu thu -> FDRD, đế âm -> SSSO. Mục La Mã 'V. Công tác khác' (alias TLDA) được dựng khung. 6 BOQ thật: chỉ 2 dòng đổi mã, đều đúng hơn (EHL tủ điện 'phụ kiện đấu' GEN->DB; PKU 'Đầu dò hồng ngoại' hết GEN). |
+| 1.0.41 | Người dùng duyệt BURGLAR: thiết bị trong nhóm báo trộm -> BURGLAR (cáp/ống/vật tư phụ giữ mã riêng). 6 BOQ thật: chỉ 18 dòng nhóm báo trộm alias PKU đổi mã |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):

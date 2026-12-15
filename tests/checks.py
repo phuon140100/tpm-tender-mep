@@ -494,6 +494,11 @@ def check_autocode_ver01():
         ("E", "Bồn dầu ngầm 2000L", ["Phần máy phát điện"], "", "GEN"),
         ("E", "Tủ điện phân phối: vỏ tủ tole, phụ kiện đấu nối", ["Hệ thống cấp nguồn"], "", "DB"),   # đấu ≠ dầu
         ("F", "Công tác dòng chảy", ["Hệ thống sprinkler"], "", "FVAL"),   # CĐT gõ sai dấu, vẫn là công tắc
+        # hệ báo trộm -> BURGLAR (người dùng duyệt 15.12.2026); cáp/ống trong nhóm giữ mã cáp/ống
+        ("ELV", "Đầu dò hồng ngoại", ["Thiết bị đầu cuối", "Hệ thống báo trộm bao gồm thiết bị chính, cáp điện, ống luồn"], "", "BURGLAR"),
+        ("ELV", "Còi báo trộm", ["Thiết bị đầu cuối"], "", "BURGLAR"),
+        ("ELV", "Công tắc cửa cuốn", ["Thiết bị đầu cuối", "Burglar alarm system"], "", "BURGLAR"),
+        ("ELV", "Cáp tín hiệu 2x0.75mm2", ["Hệ thống báo trộm"], "", "CABE"),
         ("E", "CB cóc 20A cho máy nước nóng (bao gồm đế âm + mặt)", ["Ổ cắm, công tắc"], "", "SSSO"),   # kèm đế âm vẫn là SSSO
     ]
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"

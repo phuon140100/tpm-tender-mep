@@ -349,8 +349,16 @@ def _ctx_adjust(system, t, code, contexts, section):
         return "GEN"                                         # mục máy phát: vật tư phụ, chi phí khác = GEN
     if system == "E" and code == "SUBE" and re.search(r"trung the|medium voltage", c0):
         return "MVSUB"                                       # vật tư phụ ngay dưới nhóm cáp/tủ trung thế
+    # Hệ BÁO TRỘM (người dùng duyệt 15.12.2026, alias PKU): THIẾT BỊ trong nhóm báo trộm = BURGLAR;
+    # cáp, ống luồn, thang máng, vật tư phụ, thử nghiệm trong nhóm giữ mã riêng của chúng
+    _BURG = r"bao trom|chong trom|burglar|intrusion|intruder"
+    if system in ("ELV", "MIX", "E") and (re.search(_BURG, t) or re.search(_BURG, " | ".join(norm(c) for c in list(contexts or [])) + " | " + sec)) \
+            and not re.search(r"^\W*(cap|ong|thang|mang|khay|hop cap|day|nep)\b|\bcable|conduit|\btray\b|trunking|ladder"
+                              r"|vat tu phu|phu kien|thu nghiem|kiem tra|chay thu|testing|commissioning|nhan cong", t) \
+            and code not in ("SUBELV", "TCELV", "SUB", "TC", "CABE", "CABS"):
+        return "BURGLAR"
     # ---- khung nộp alias TGI (15.12.2026) ----
-    c01 = " | ".join(norm(c) for c in list(contexts or [])[:2])
+    c01 =" | ".join(norm(c) for c in list(contexts or [])[:2])
     c3 = " | ".join(norm(c) for c in list(contexts or [])[:3])     # busway: nhóm con theo từng tuyến "AL-2000A … Từ MBA đến MSB"
     if system == "E" and re.search(r"busway|thanh dan", c3) and code in (None, "TRANS", "DB", "EAR", "BUSWAY") \
             and not re.search(r"^\W*(tuu|cap|coc|day)\b|tiep dia|noi dat|han hoa nhiet|exothermic|mm2|\bcu/|dien tro|hop kiem tra", t) \
@@ -421,7 +429,7 @@ def _user_rules(system, desc, t, code, contexts, section):
     # giám sát" là VAN, "Vật tư phụ lắp đặt công tắc, ổ cắm" là VẬT TƯ PHỤ, đầu ghi/tủ rack không phải công tắc)
     if (re.search(r"^\W*(bộ |cung cấp (và lắp đặt )?)?(công\s*tắc|dimmer|chiết áp)", raw)
             or re.search(r"^\W*(\d ?gang\b|light(ing)? switch|wall switch|\d ?way\b|dimmer)|^\W*switch\b.*\b(\d ?way|gang)\b", t)) \
-            and not _SW_NOT.search(t):
+            and not _SW_NOT.search(t) and code != "BURGLAR":   # "Công tắc cửa" hệ báo trộm = cảm biến cửa (BURGLAR)
         return "SSSO"
     if _FAN.search(t) and not _FAN_NOT.search(t) and not (system == "E" and code == "DB"):   # tủ điện tên quạt "SEAF.B.2"
         return "FANEI" if _FANEI.search(t) else "FAN"        # quạt EAF phòng bơm ở sheet PCCC vẫn là FAN
