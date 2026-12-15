@@ -622,8 +622,10 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 # dòng cha của các dòng quy cách con: tiêu đề liền nhau (song ngữ EN rồi VN hai dòng) gộp làm một
                 # chỉ lấy TÊN hạng mục (bỏ "bao gồm giá đỡ, vật tư phụ…" – không thì "ống gió" thành vật tư phụ SUBM)
                 hp = re.split(r"(?i)\s*(\(|bao gồm|including|included|include|kèm theo|c/w\b)", unicodedata.normalize("NFC", str(dv)), maxsplit=1)[0][:120] or hx
-                par_txt = (par_txt + [hp]) if head_row == r - 1 else [hp]
-                head_row = r
+                # dòng quy cách KHÔNG ĐVT ("0.75mm thickness" bỏ trống ĐVT giữa các dòng ống gió) không phải tiêu đề cha
+                if not is_spec_only(f"{dv} {dv2 or ''}"):
+                    par_txt = (par_txt + [hp]) if head_row == r - 1 else [hp]
+                    head_row = r
             if not own:
                 style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
                 style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
@@ -690,12 +692,13 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 insul = False                    # dòng vật tư phụ khép lại nhóm
         auto_on = cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", [])
         spec = bool(dvx) and is_spec_only(dvx)
-        if spec and not fc and not code and auto_on:
+        if spec and not fc and auto_on:
             # dòng QUY CÁCH CON CHƯA CÓ MÃ ("600 x 600mm", "DN110", "0.58mm thickness") -> mã của dòng cha NGAY PHÍA TRÊN:
             # tiêu đề nhóm (không ĐVT) hoặc dòng hạng mục có tên vật tư, dòng nào gần hơn (người dùng duyệt 15.12.2026).
             # Tiêu đề cha: dò mã theo HỆ CỦA CHÍNH TIÊU ĐỀ (ống gió/miệng gió trong sheet Điện vẫn là Điều hòa) và chỉ nhận mã
             # đúng hệ đó (VD "Flanged socket MJ" -> SSSO hệ Điện, sai với ống nước -> không gán, để người dùng chọn).
-            pcode = None
+            # Dòng ĐÃ có mã (dò theo ngữ cảnh) KHÔNG đổi; nếu khác mã dòng cha gần nhất -> đưa vào danh sách "Mã cần xem lại".
+            had, pcode = code, None
             if head_row and (not last_item or head_row > last_item[0]):
                 ptxt = " ".join(par_txt)
                 hs = item_system(ptxt) or sys_of(norm_txt(ptxt))
@@ -704,18 +707,24 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 # mã CÁP chỉ khi tiêu đề nói rõ là cáp ("Odor control cap" = chụp khử mùi, không phải cáp)
                 if pcode and pcode.startswith("CAB") and not re.search(r"cable|\bcap (dien|dong|dieu khien|tin hieu|quang|ngam|nguon|chong chay)|day dien",
                                                                        norm_txt(ptxt)):
-                    LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – tiêu đề cha không phải cáp ({pcode}), để trống")
+                    if not had:
+                        LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – tiêu đề cha không phải cáp ({pcode}), để trống")
                     pcode = None
                 if pcode and not code_fits(pcode, psys):
-                    LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – mã dòng cha {pcode} khác hệ {psys}, để trống")
+                    if not had:
+                        LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" – mã dòng cha {pcode} khác hệ {psys}, để trống")
                     pcode = None
                 if pcode and insul:
                     pcode = INSUL_MAP.get(pcode, pcode)
             elif last_item:
                 pcode = last_item[1]
-            if pcode:
+            if pcode and not had:
                 LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" lấy mã dòng cha -> {pcode}")
                 code = pcode
+            elif pcode and had and pcode != had:
+                # KHÔNG tự đổi (soát 6 BOQ thật 16.12.2026: có nhóm mã hiện tại sai, có nhóm gợi ý dòng cha sai) -> liệt kê để duyệt
+                ptx = (" ".join(par_txt) if head_row and (not last_item or head_row > last_item[0]) else "dòng hạng mục phía trên")[:60]
+                LOG["doubt"].append(f"{ws.title}!{D}{r}: \"{str(dv)[:25]}\" dưới \"{ptx}\" – mã {had}, dòng cha gợi ý {pcode}")
         if not spec:
             last_item = (r, code)
         if san_sec and not fc and code != "FDRD" and not (code or "").startswith("SUB") and cfg.get("autocode", True) and ws.title not in cfg.get("no_autocode_sheets", []):

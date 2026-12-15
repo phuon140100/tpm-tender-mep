@@ -74,6 +74,8 @@ LIB = [
     ('C', 'TCP', 'T&C P', 'P', None, 'PRE', 'Prelim'),
     ('C', 'PFEE', 'Chi phí đấu nối P', 'P', None, 'PRE', 'Prelim'),
     ('C', 'FDRD', 'Phễu thu sàn', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
+    ('C', 'OCC', 'Chụp lọc xử lý khử mùi', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
+    ('C', 'FSMJ', 'Mối nối MJ (Flanged socket MJ)', 'P', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'uPVCP', 'uPVC pipe', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PSTK', 'Ống STK', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PINOX', 'Ống inox', 'P', None, 'PRE*NTP', 'PrelimxNTP'),
@@ -122,6 +124,7 @@ LIB = [
     ('C', 'AIRG', 'Miệng gió', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'AIRPBOX', 'Box gió', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'LOUVER', 'Louver', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
+    ('C', 'ISN', 'Lưới chắn côn trùng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'COPP', 'Ống đồng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'COPINSU', 'Cách nhiệt ống đồng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'CONP', 'Ống nước ngưng', 'MVAC', None, 'PRE*NTP', 'PrelimxNTP'),

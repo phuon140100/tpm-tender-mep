@@ -298,6 +298,11 @@ GLOBAL = [
     (r"giay phep dau noi|utility connection permit|thoa thuan dau noi dien", "MVFEE"),
     (r"^\W*(he thong|mang) tuoi\b|^\W*irrigation system", "IRRIGATION"),     # "Hệ thống tưới" (cảnh quan) – 15.12.2026
     (r"^\W*lo thoat nuoc|weep hole", "FDRD"),                               # "Lỗ thoát nước hông WH" – 15.12.2026
+    # mã mới người dùng chốt 16.12.2026 (BOQ BNM). Lưới chắn côn trùng: chỉ dòng BẮT ĐẦU bằng nó
+    # ("Cửa lấy gió tươi kèm lưới chắn côn trùng" vẫn là LOUVER)
+    (r"^\W*(insect (screen|mesh)|luoi chan con trung)", "ISN"),
+    (r"odou?r control cap|chup (loc )?(xu ly )?khu mui", "OCC"),
+    (r"flanged socket mj|\bmoi noi (mat bich )?mj\b", "FSMJ"),
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
 RENAME = {"GANG": "PGANG", "INOX": "PINOX", "XLNT": "WTS", "FILLTER": "MEQUIP", "DAMPER": "VCD", "CUA": "FDOOR",
@@ -495,7 +500,8 @@ _SPEC_ONLY = re.compile(rf"^\W*([a-z]{{1,4}}(-[a-z]{{1,4}})*\s*-\s*)?({_SIZE}|{_
 
 # hệ theo TÊN VẬT TƯ trong tiêu đề nhóm (ống gió, miệng gió… nằm trong sheet Điện/CTN vẫn là Điều hòa – BOQ BNM)
 _ITEM_SYS = [
-    (r"\bong gio\b|mieng gio|cua (lay |thai |)gio|van gio|\bair duct\b|\bduct(work)?\b|\bgrill(e)?\b|louver|diffuser|\bdamper\b", "MVAC"),
+    (r"\bong gio\b|mieng gio|cua (lay |thai |)gio|van gio|\bair duct\b|\bduct(work)?\b|\bgrill(e)?\b|louver|diffuser|\bdamper\b"
+     r"|insect (screen|mesh)|luoi chan con trung", "MVAC"),
 ]
 
 

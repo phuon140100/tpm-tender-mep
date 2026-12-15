@@ -1,9 +1,9 @@
 {
   "name": "tpm-tender-mep",
   "owner": { "name": "phuon140100" },
-  "metadata": { "description": "Skill làm giá MEP chuẩn WEC – dùng chung mã nguồn với add-in Excel TPM Tender MEP", "version": "1.0.48" },
+  "metadata": { "description": "Skill làm giá MEP chuẩn WEC – dùng chung mã nguồn với add-in Excel TPM Tender MEP", "version": "1.0.49" },
   "plugins": [
-    { "name": "khung-boq", "source": "./plugins/khung-boq", "description": "Dựng khung LÀM GIÁ MEP chuẩn WEC trên BOQ form CĐT (KL WEC, Thành tiền WEC, vùng báo giá NCC, RATE, INDEX).", "version": "1.0.48" },
-    { "name": "dien-gia", "source": "./plugins/dien-gia", "description": "Chọn giá vào FROM RATE SHEET bằng tham chiếu thẳng, vật tư phụ SUMPRODUCT, không MAX/ROUND.", "version": "1.0.48" }
+    { "name": "khung-boq", "source": "./plugins/khung-boq", "description": "Dựng khung LÀM GIÁ MEP chuẩn WEC trên BOQ form CĐT (KL WEC, Thành tiền WEC, vùng báo giá NCC, RATE, INDEX).", "version": "1.0.49" },
+    { "name": "dien-gia", "source": "./plugins/dien-gia", "description": "Chọn giá vào FROM RATE SHEET bằng tham chiếu thẳng, vật tư phụ SUMPRODUCT, không MAX/ROUND.", "version": "1.0.49" }
   ]
 }

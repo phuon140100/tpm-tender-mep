@@ -30,6 +30,7 @@ const r = built.report;
 console.log(JSON.stringify({ sheets: r.sheets, total: r.total, start: r.workspace_start, total_rows: r.total_rows }, null, 0));
 console.log("warn:", (r.log.warn || []).length, (r.log.warn || []).slice(0, 25));
 console.log("info:", r.log.info);
+await writeFile(outp.replace(/\.xlsx$/i, "_log.json"), JSON.stringify(r.log, null, 1));   // nhật ký đầy đủ (nocode, doubt…) để rà
 const SO = ["C:/Program Files/LibreOffice/program/soffice.exe", "/usr/bin/soffice"].find(existsSync);
 if (SO) {
   const dir = path.join(path.dirname(outp), "recalc"); await mkdir(dir, { recursive: true });

@@ -277,21 +277,27 @@ json.dumps({"rC": rC, "refs": refs, "extra": extra, "N": ws[f"N{rC}"].value})`))
     const c4 = cfgmod.makeCfg(sc, { ...base, roles: { F4: { role: "MEP", code: "P" } } });
     if (!c4.cfg) throw new Error("F4 không dựng được: " + c4.errors.join(" | "));
     py.FS.writeFile("/work/input.xlsx", fx);
-    await buildFrame(py, c4.cfg);
+    const b4 = await buildFrame(py, c4.cfg);
+    const dbt = (b4.report.log.doubt || []).filter((x) => x.includes("800x400"));
+    if (!dbt.length || !/LOUVER/.test(dbt[0])) throw new Error("dòng quy cách có mã khác dòng cha phải vào 'Mã cần xem lại': " + JSON.stringify(b4.report.log.doubt));
     const res4 = await call(`
 import openpyxl, json
 from autocode import suggest
 ws = openpyxl.load_workbook("/work/output.xlsx")["F4"]
 cc = next(c for r in range(1, 12) for c in range(1, ws.max_column + 1) if str(ws.cell(r, c).value or "").strip().upper().startswith("CODE1"))
-got = {str(ws.cell(r, 2).value): ws.cell(r, cc).value for r in range(6, 30) if ws.cell(r, 5).value}
+got = {str(ws.cell(r, 2).value): ws.cell(r, cc).value for r in range(6, 60) if ws.cell(r, 5).value}
 json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng mặt bích", []), "ppr": got.get("Ống nước PPR D25 PN10")})`);
     const r4 = JSON.parse(res4), g = r4.got;
     if (!r4.valve || g.DN50 !== r4.valve || g.DN65 !== r4.valve) throw new Error("DN50/DN65 phải lấy mã tiêu đề cha " + r4.valve + ": " + JSON.stringify(g));
     if (!r4.ppr || g.D32 !== r4.ppr) throw new Error("D32 phải lấy mã dòng ống PPR phía trên: " + JSON.stringify(g));
     if (g["500x300"] !== "AIRG") throw new Error("miệng gió trong sheet cấp thoát nước vẫn phải theo hệ của tiêu đề (AIRG): " + JSON.stringify(g));
-    if (g.DN110) throw new Error("'Flanged socket MJ' ra mã khác hệ (" + g.DN110 + ") – phải để trống cho người dùng chọn");
+    // 16.12.2026: người dùng chốt mã mới – Flanged socket MJ = FSMJ (không phải ổ cắm SSSO), Odor control cap = OCC (không phải cáp)
+    if (g.DN110 !== "FSMJ") throw new Error("'Flanged socket MJ' phải là FSMJ (không phải SSSO): " + g.DN110);
+    if (g["0.95mm thickness"] !== "DUCT") throw new Error("'0.95mm thickness' sau dòng quy cách không ĐVT vẫn phải theo tiêu đề ống gió (DUCT): " + g["0.95mm thickness"]);
     if (g["0.58mm thickness"] !== "DUCT") throw new Error("ống gió 'bao gồm giá đỡ, vật tư phụ' phải là DUCT (không phải vật tư phụ): " + JSON.stringify(g));
-    if (g.DN100) throw new Error("'Odor control cap' (chụp khử mùi) không phải cáp: " + g.DN100);
+    if (!g["800x400"] || g["800x400"] === "LOUVER") throw new Error("dòng đã có mã KHÔNG được tự đổi theo dòng cha (chỉ liệt kê): " + g["800x400"]);
+    if (g["16A"]) throw new Error("tiêu đề 'ổ cắm' trong sheet cấp thoát nước ra mã khác hệ (" + g["16A"] + ") – phải để trống cho người dùng chọn");
+    if (g.DN100 !== "OCC") throw new Error("'Odor control cap' (chụp khử mùi) phải là OCC (không phải cáp): " + g.DN100);
     ok(`dòng quy cách con lấy mã dòng cha (DN50/DN65 -> ${r4.valve}, D32 -> ${r4.ppr}, miệng gió -> AIRG; mã khác hệ để trống)`);
   } catch (e) { bad("suy cột theo cấu trúc", e); }
 

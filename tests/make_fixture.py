@@ -523,9 +523,13 @@ def main_struct(out):
             (None, "Flanged socket MJ", None, None), (None, "Mối nối MJ", None, None), (6, "DN110", "cái", 2),
             (None, "Air duct (GI sheet Z180) included hanger, support and accessories", None, None),
             (None, "Ống gió (Z180) bao gồm giá đỡ ty treo và vật tư phụ", None, None), (7, "0.58mm thickness", "m2", 30),
+            (None, "0.75mm thickness", None, None), (None, "0.95mm thickness", "m2", 12),   # dòng quy cách không ĐVT ở giữa
             (None, "Odor control cap", None, None), (None, "Chụp lọc xử lý khử mùi", None, None), (8, "DN100", "cái", 1),
+            (None, "Socket outlet", None, None), (None, "Ổ cắm đôi", None, None), (9, "16A", "cái", 2),
             (None, "Flanged gate valve", None, None), (None, "Van cổng mặt bích", None, None),
-            (3, "DN50", "cái", 4), (4, "DN65", "cái", 2)]
+            (3, "DN50", "cái", 4), (4, "DN65", "cái", 2),
+            # đã có mã theo ngữ cảnh (tiêu đề van phía trên) nhưng dòng cha gần nhất là louver -> không tự đổi, đưa vào "Mã cần xem lại"
+            (None, "Fresh air louver c/w IS", None, None), (None, "Cửa lấy gió tươi", None, None), (10, "800x400", "cái", 1)]
     r = 6
     for stt, desc, unit, qty in rows:
         ws[f"A{r}"], ws[f"B{r}"] = stt, desc

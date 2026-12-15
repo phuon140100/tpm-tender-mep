@@ -372,7 +372,7 @@ function renderResult(sec, wrote = false) {
       <div><b>${cfg.rate_sheet ? "Có" : "Không"}</b><span>sheet RATE</span></div></div>
     <div class="muted">Vùng làm việc từ cột <b>${esc(rp.workspace_start)}</b> · ${sec.toFixed(0)} giây · file: <b>${esc(S.result.name)}</b></div>
     ${t.nocode ? `<div class="warn">${t.nocode} dòng CHƯA gán mã (tô hồng) – sẽ báo #N/A cho tới khi gán mã ${cfg.rate_sheet ? "ở RATE cột F" : "ở cột Code1_Sys"}.</div>` : ""}
-    ${list("Dòng chưa gán mã", L.nocode)}${list("Cảnh báo", L.warn)}${list("Ghi chú CĐT ngoài form (giữ tại chỗ hoặc dời ra sau vùng làm việc)", L.cdt_notes)}
+    ${list("Dòng chưa gán mã", L.nocode)}${list("Mã cần xem lại (khác hệ / khác dòng cha)", L.doubt, 60)}${list("Cảnh báo", L.warn)}${list("Ghi chú CĐT ngoài form (giữ tại chỗ hoặc dời ra sau vùng làm việc)", L.cdt_notes)}
     ${list("Tham chiếu tới sheet đã xóa (để trống)", L.deleted_ref)}${list("Mã mới chưa có trong thư viện", L.newcode)}`;
   $("k-log").textContent = (L.info || []).join("\n");
   $("k-result").classList.remove("hidden");

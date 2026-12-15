@@ -512,6 +512,14 @@ def check_autocode_ver01():
         ("ELV", "Công tắc cửa cuốn", ["Thiết bị đầu cuối", "Burglar alarm system"], "", "BURGLAR"),
         ("ELV", "Cáp tín hiệu 2x0.75mm2", ["Hệ thống báo trộm"], "", "CABE"),
         ("E", "CB cóc 20A cho máy nước nóng (bao gồm đế âm + mặt)", ["Ổ cắm, công tắc"], "", "SSSO"),   # kèm đế âm vẫn là SSSO
+        # mã mới người dùng chốt 16.12.2026 (BOQ BNM)
+        ("MVAC", "Insect screen", [], "", "ISN"),
+        ("MVAC", "Lưới chắn côn trùng", [], "", "ISN"),
+        ("MVAC", "Fresh air louver c/w IS Cửa lấy gió tươi kèm lưới chắn côn trùng", [], "", "LOUVER"),   # kèm lưới vẫn là louver
+        ("P", "Odor control cap Chụp lọc xử lý khử mùi", [], "", "OCC"),
+        ("P", "Chụp lọc khử mùi DN100", [], "", "OCC"),
+        ("P", "Flanged socket MJ Môí nối MJ", [], "", "FSMJ"),
+        ("P", "Mối nối MJ DN110", [], "", "FSMJ"),
     ]
     assert any(x[1] == "CONDGI" for x in LIB_), "thư viện mã phải có CONDGI"
     assert not any(x[1] == "ESTK" for x in LIB_), "ESTK đã gộp vào CONDGI – không còn trong thư viện"
