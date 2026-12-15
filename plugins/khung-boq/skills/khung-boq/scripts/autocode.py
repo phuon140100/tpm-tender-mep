@@ -15,6 +15,7 @@ PRE = [  # (từ có dấu, thay thế) – áp dụng trên chữ thường có
     ("cấp", "caap"), ("tủ", "tuu"), ("đến", "deen"), ("mạng", "maang"),
     # 15.12.2026: "công tắc" (switch) ≠ "công tác" (công việc); "dầu" (oil) ≠ "đầu" (đầu dò, đầu nối, đầu phun…)
     ("công tắc", "cong taac"), ("dầu", "daau"),
+    ("cát", "caat"),          # cát (sand) ≠ cắt (cut: "cắt đục", "cắt mặt đường")
 ]
 # Dòng gõ KHÔNG DẤU không phân biệt được -> đoán theo ngữ cảnh (cách cũ) rồi đổi sang đúng dạng đã đánh dấu ở trên
 _CONG_VIEC = (r"khac|dao|lap|chuan bi|xay|hoan thien|thao|van chuyen|thu|nghiem thu|ve sinh|bao ve|phu tro|chung|thi cong"
@@ -23,6 +24,8 @@ GUESS_NO_ACCENT = [
     (rf"\bcong tac\b(?! (?:{_CONG_VIEC})\b)", "cong taac"),
     (r"\bdau (diesel|do\b(?! ?(nhiet|khoi|lua|chay|gas|tia|bao|muc|ap|do am|dia chi))|nhien lieu|fo\b|mo\b)", r"daau \1"),
     (r"\b(bon|caap|muc|bom|loc|kho|be) dau\b", r"\1 daau"),
+    (r"\bcat (?=(lap|dem|den|san|vang|hat|mon|to)\b)", "caat "),
+    (r"\b(lap|dap|rai|do|lot) cat\b", r"\1 caat"),
 ]
 
 
@@ -56,6 +59,9 @@ COMMON_FIRST = [
     # Vật tư phụ (dòng BƠM / hệ thống cấp dầu "kèm van, nối mềm… và phụ kiện cần thiết" KHÔNG phải vật tư phụ – xem NOT_SUB)
     (r"vat tu phu|phu kien can thiet|phu kien (ong|duong ong|lap dat)|^phu kien\b|bang keo|dau cosse|vat tu can thiet"
      r"|necessary materials for completion", "SUB"),
+    # cát lấp / cát đệm / lấp cát rãnh hệ thống chờ = mã ĐÀO ĐẤT của hệ đó DDE/DDP/DDF (người dùng chốt 15.12.2026, alias TLDA)
+    (r"^\W*((cong tac|thi cong|cung caap|vat lieu) )?caat (lap|dem|den|san|vang|hat|lot|dap)\b(?! .*(hoan tra|mat duong|via he))|^\W*((cong tac|thi cong) )?(lap|dap|rai|do|lot) caat\b(?!.*(hoan tra|mat duong|via he))"
+     r"|^\W*(sand (bedding|backfill)|backfill(ing)? (with )?sand)", "DD"),
     (r"kiem tra.*(dua vao hoat dong|ban giao)|\bt&c\b|testing|commissioning|van hanh va bao tri", "TC"),
     (r"chong chay lan|firestop", "FFIRE"),
     (r"sleeve|\bong lot\b", "SLEE"),
@@ -449,8 +455,43 @@ def _user_rules(system, desc, t, code, contexts, section):
     return code
 
 
+_EARTH_DD = re.compile(r"dao lap|dao dat|dao va dap|dao.*dap dat|dao va (tai )?lap|dao.*tai lap|excavat")
+_EARTH_SAND = re.compile(r"^\W*((cong tac|thi cong|cung caap|vat lieu) )?caat (lap|dem|den|san|vang|hat|lot|dap)\b(?! .*(hoan tra|mat duong|via he))|^\W*((cong tac|thi cong) )?(lap|dap|rai|do|lot) caat\b(?!.*(hoan tra|mat duong|via he))"
+                         r"|^\W*(sand (bedding|backfill)|backfill(ing)? (with )?sand)")
+_SYS_TXT = [   # hệ nói RÕ trong mô tả dòng (thứ tự: cụ thể trước)
+    (r"dien nhe|\bttll\b|thong tin lien lac|\belv\b|vien thong|camera|\bdata\b", "ELV"),
+    (r"pccc|chua chay|cuu hoa|\bfire\b|sprinkler", "F"),
+    (r"caap thoat nuoc|caap nuoc|thoat nuoc|\bctn\b|nuoc thai|nuoc mua|plumbing|drainage|water", "P"),
+    (r"dieu hoa|thong gio|\bhvac\b|\bacmv\b", "MVAC"),
+    (r"\bdien\b|\bcap (dien|ngam|trung the|ha the)|\bmuong cap|electrical|cable", "E"),
+]
+
+
+def _earth_by_text(t, code):
+    """Đào lấp / cát lấp của HỆ NÀO thì mang mã hệ đó (người dùng chốt 15.12.2026): "Cát lấp hệ thống điện chờ" = SUBE,
+    "Đào lấp ống cấp nước" = DDP… Mô tả ghi chung "MEP" (không rõ hệ) -> giữ hệ của mục chứa dòng (như dòng đào lấp kề trên)."""
+    # chỉ dòng mà CÔNG VIỆC CHÍNH là đào / lấp / cát (bắt đầu bằng các chữ đó) và chưa có mã khác chắc chắn –
+    # "Mương cáp trung thế bao gồm (đào, lấp đất, rải cát…)" là hạng mục mương cáp trọn gói, giữ mã của nó (MVCIV)
+    if not re.match(r"^\W*((cong tac|thi cong|cung caap|lap dat) )?(dao|lap|dap|rai|caat|sand|backfill|excavat)", t):
+        return code
+    if code is not None and not re.fullmatch(r"DD(E|P|F|MV)?|SUB(E|ELV|P|M|F)?", code):
+        return code
+    base = "DD" if (_EARTH_DD.search(t) or _EARTH_SAND.search(t)) else None   # cát lấp theo mã đào đất của hệ
+    if not base:
+        return code
+    for rx, s in _SYS_TXT:
+        if re.search(rx, t):
+            return SUFFIX[base][s]
+    return code
+
+
 def suggest(system, desc, contexts=(), section=None):
     """Gán mã (đã đổi sang chuẩn mới + địa phương hóa theo hệ). None = chưa gán."""
+    code = _suggest_core(system, desc, contexts, section)
+    return _earth_by_text(norm(desc), code)
+
+
+def _suggest_core(system, desc, contexts=(), section=None):
     t = norm(desc)
     for rx, code in _G:
         if rx.search(t):

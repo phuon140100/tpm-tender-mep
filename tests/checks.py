@@ -482,18 +482,30 @@ def check_autocode_ver01():
     cases += [   # người dùng duyệt 15.12.2026 (alias TLDA)
         ("P", "Cầu thu nước mưa DN80", ["Phần thoát nước mưa"], "", "FDRD"),
         ("E", "Lắp đặt đế âm đơn hình chữ nhật", ["Phần cấp điện + TTLL"], "", "SSSO"),   # đế âm = phụ kiện công tắc, ổ cắm
-        ("E", "Cát lấp hệ thống MEP chờ", ["Công tác khác", "Phần cấp điện + TTLL"], "", None),   # "công tác" ≠ công tắc
+        ("E", "Cát lấp hệ thống MEP chờ", ["Công tác khác", "Phần cấp điện + TTLL"], "", "DDE"),   # "công tác" ≠ công tắc (không ra SSSO); cát lấp = mã đào đất theo hệ
         ("E", "Công tắc đơn 1 chiều", ["Công tác lắp đặt thiết bị"], "", "SSSO"),
         # giữ dấu khi so luật: công tắc ≠ công tác, dầu ≠ đầu (15.12.2026)
         ("E", "Công tác chuẩn bị mặt bằng thi công", ["Phần cấp điện"], "", None),
         ("E", "Cong tac don 1 chieu", ["Phan dien"], "", "SSSO"),            # gõ không dấu -> đoán theo ngữ cảnh
-        ("E", "Cát lấp", ["Cong tac khac"], "", None),
+        ("E", "Cát lấp", ["Cong tac khac"], "", "DDE"),
         ("ELV", "Đầu dò khói quang điện", ["Hệ thống báo cháy"], "", "FA"),
         ("E", "Dầu DO cho máy phát chạy thử", ["Phần máy phát điện"], "", "GEN"),
         ("E", "Dau DO cho may phat chay thu", ["Phan may phat"], "", "GEN"),
         ("E", "Bồn dầu ngầm 2000L", ["Phần máy phát điện"], "", "GEN"),
         ("E", "Tủ điện phân phối: vỏ tủ tole, phụ kiện đấu nối", ["Hệ thống cấp nguồn"], "", "DB"),   # đấu ≠ dầu
         ("F", "Công tác dòng chảy", ["Hệ thống sprinkler"], "", "FVAL"),   # CĐT gõ sai dấu, vẫn là công tắc
+        # cát lấp / đào lấp hệ thống chờ: mã ĐÀO ĐẤT của HỆ mà nó phục vụ (DDE/DDP/DDF) (người dùng chốt 15.12.2026, alias TLDA)
+        ("E", "Cát lấp  hệ thống MEP chờ", ["Công tác khác", "Phần cấp điện + TTLL"], "", "DDE"),   # "MEP" chung -> hệ của mục
+        ("P", "Cát lấp hệ thống MEP chờ", ["Công tác khác"], "", "DDP"),
+        ("E", "Cát lấp hệ thống cấp nước chờ", ["Công tác khác"], "", "DDP"),      # hệ ghi rõ trong dòng thắng hệ của mục
+        ("P", "Cát đệm mương cáp điện", ["Công tác khác"], "", "DDE"),
+        ("E", "Lấp cát rãnh ống PCCC", ["Công tác khác"], "", "DDF"),
+        ("E", "Mương cáp trung thế bao gồm (đào, lấp đất, băng cảnh báo, rải cát)", ["Hệ thống trung thế"], "", "MVCIV"),   # trọn gói
+        ("P", "Bình Lọc Cát SF-01/02-B, Q = 30m3/h", ["Thiết bị xử lý nước"], "", "SWIMMING"),   # bình lọc cát ≠ cát lấp (không ra DDP)
+        ("E", "Cat lap he thong thoat nuoc cho", ["Cong tac khac"], "", "DDP"),   # gõ không dấu
+        ("E", "Đào lấp đất hệ thống cấp nước chờ", ["Công tác khác"], "", "DDP"),
+        ("E", "Đào lấp đất hệ thống MEP chờ", ["Công tác khác"], "", "DDE"),
+        ("E", "Cắt mặt đường bê tông", ["Công tác khác"], "", None if False else None),
         # hệ báo trộm -> BURGLAR (người dùng duyệt 15.12.2026); cáp/ống trong nhóm giữ mã cáp/ống
         ("ELV", "Đầu dò hồng ngoại", ["Thiết bị đầu cuối", "Hệ thống báo trộm bao gồm thiết bị chính, cáp điện, ống luồn"], "", "BURGLAR"),
         ("ELV", "Còi báo trộm", ["Thiết bị đầu cuối"], "", "BURGLAR"),
