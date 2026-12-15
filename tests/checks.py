@@ -322,6 +322,9 @@ def check_scan_multi(scan):
     assert S["Summary"]["kind"] == "TONG_HOP" and S["B2 Structure"]["kind"] != "MEP", (S["Summary"]["kind"], S["B2 Structure"]["kind"])
     e6 = S["B6 Land&Ext"]                                    # sheet hạ tầng có mục MEP bên trong -> PART
     assert e6["kind"] == "LAN_MEP" and e6["system"] == "PART" and "STORM DRAINAGE" in e6["reason"], (e6["kind"], e6["system"], e6["reason"])
+    # tiêu đề chung "HỆ THỐNG CƠ ĐIỆN" + tên sheet "B10.3.2-ELV" -> ELV (lỗi cũ: thành E vì chữ "điện") – chốt 15.12.2026
+    ev = S["B10.3.2-ELV"]
+    assert ev["kind"] == "MEP" and ev["system"] == "ELV", (ev["kind"], ev["system"])
     return "scan form nhiều hệ OK (MEP/AUTO, tiêu đề 2 hàng hàng 9–10, KL nhà thầu G, Vận chuyển J, mô tả C+D)"
 
 
@@ -352,6 +355,7 @@ def check_frame_multi(path, report):
     assert sysd.get("Cu/XLPE/PVC 4C-16mm2") == "E", sysd
     assert sysd.get("Fan coil unit FCU-01") == "MVAC" and sysd.get("PPR pipe PN10 DN25") == "P", sysd
     assert sysd.get("Portable fire extinguisher 4kg") == "F", sysd
+    assert sysd.get("IP dome camera 4MP") == "ELV", ("sheet B10.3.2-ELV phải là hệ ELV", sysd.get("IP dome camera 4MP"))
     # mô tả chỉ có cỡ: RATE tách theo nhóm (ống uPVC DN100 ≠ van cổng DN100)
     assert "uPVC pipe – DN100" in sysd and "Gate valve – DN100" in sysd and "DN100" not in sysd, list(sysd)
     tot = max(rr for rr in range(11, ws.max_row + 1) if "SUBTOTAL(9,L11" in str(ws[f"L{rr}"].value))
@@ -359,12 +363,24 @@ def check_frame_multi(path, report):
     assert pa.split("!")[-1].replace("$", "") == f"A1:M{tot}", ("vùng in tới dòng tổng bill (không có chữ TOTAL)", pa, tot)
     sm = wb["Summary"]
     assert sm["F8"].value and "WEC" in sm["F8"].value and sm["F20"].value == f"='B5 MEP'!L{tot}", (sm["F8"].value, sm["F20"].value)
+    # tiêu đề Amount CĐT gộp E8:E9 -> tiêu đề THÀNH TIỀN WEC gộp F8:F9, cùng nền (lỗi 15.12.2026: F9 trắng)
+    assert "F8:F9" in {str(m) for m in sm.merged_cells.ranges}, "tiêu đề WEC ở Summary phải gộp như cột THÀNH TIỀN"
+    assert sm["F8"].fill.fgColor.rgb.endswith("FF0000"), sm["F8"].fill.fgColor.rgb
     warns = (report.get("log") or {}).get("warn") or []
     assert not any("THÀNH TIỀN" in w for w in warns), warns
     # PART: chỉ mục B (thoát nước mưa) có khung; đường & cảnh quan giữ nguyên; Summary lấy ô TỔNG PHẦN MEP
     e6 = wb["B6 Land&Ext"]
     rows = {str(e6[f"C{rr}"].value): rr for rr in range(11, e6.max_row + 1)}
     assert e6[f"H{rows['uPVC D160']}"].value == f"=ROUND(O{rows['uPVC D160']}*$O$2,0)", "mục MEP phải có khung"
+    # PART phân cấp (chốt 15.12.2026): mục xây dựng (hàng rào sát XLNT, công tác cọc) không dựng; điện hạ thế trong Trạm XLNT có khung
+    for nm in ("Excavation for fence footing", "Precast pile D300", "Site cleaning"):
+        assert e6[f"H{rows[nm]}"].value is None, (nm, "mục xây dựng trong sheet PART không được dựng khung", e6[f"H{rows[nm]}"].value)
+    rw = rows["Cu/PVC 1Cx2.5mm2 wiring"]
+    assert e6[f"H{rw}"].value == f"=ROUND(O{rw}*$O$2,0)", "mục 'Công tác điện hạ thế' trong Trạm XLNT phải có khung"
+    assert sysd.get("Cu/PVC 1Cx2.5mm2 wiring") == "E", sysd.get("Cu/PVC 1Cx2.5mm2 wiring")
+    hw = rows["WASTE WATER TREATMENT PLANT"]                  # dòng tiêu đề không có hạng mục -> không thành 1 đoạn TỔNG PHẦN MEP
+    t6_ = rows["TOTAL CARRIED TO SUMMARY"]
+    assert f"L{hw}:L{hw})" not in str(e6[f"P{t6_}"].value), ("đoạn rỗng trong TỔNG PHẦN MEP", e6[f"P{t6_}"].value)
     for nm in ("Asphalt paving 50mm", "Grass planting"):
         assert e6[f"H{rows[nm]}"].value is None and e6[f"L{rows[nm]}"].value.startswith("=IF(ISNUMBER"), (nm, "phần không MEP giữ nguyên")
     t6 = rows["TOTAL CARRIED TO SUMMARY"]

@@ -34,7 +34,39 @@ NON_MEP = r"preliminar|chi phi chung|ket cau|be tong|cot thep|kien truc|hoan thi
 # Sheet GỘP nhiều hệ MEP (VD "B5 MEP" – BILL NO.5 MEP WORKS: Điện, ĐHKK, CTN, PCCC… trong 1 sheet): mã hệ "AUTO" =
 # tự nhận hệ theo từng MỤC (tiêu đề nhóm A.1/B.1/I/II…) khi dựng khung – chốt 15.12.2026 (BOQ GO! Pleiku)
 MULTI_MEP = r"\bmep\b|\bmepf\b|\bm ?& ?e\b|\bm&e\b|co dien|co - dien"
+# Cụm chỉ "MEP nói chung" ("HỆ THỐNG CƠ ĐIỆN", "MEP SYSTEM"): bỏ đi trước khi dò hệ, kẻo chữ "điện" trong "cơ điện"
+# làm mọi sheet thành hệ E. Nhiều sheet chung 1 tiêu đề cơ điện -> hệ đọc từ TÊN SHEET (chốt 15.12.2026, BOQ MIS)
+GENERIC_MEP = r"co ?-? ?dien|\bmepf?\b|\bm ?& ?e\b"
+SHEET_ABBR = [  # viết tắt hay gặp trong tên sheet (chỉ áp cho tên sheet)
+    (r"\belv\b|\bict\b|\btel\b", "ELV"),
+    (r"\bff\b|\bfa\b|\bfp\b|\bfps\b", "F"),
+    (r"\bpl\b|\bplb\b", "P"),
+    (r"\bmvac\b|\bac\b", "MVAC"),
+    (r"\belec\b|\bel\b", "E"),
+]
 MEP_INSIDE = r"chieu sang|he thong dien|thiet bi dien|\bden\b|cap nuoc|thoat nuoc|\bbom\b|pccc|chua chay|dieu hoa|thong gio|\bquat\b|thiet bi ve sinh|dau noi dien|trung the"
+
+
+def sys_of(text):
+    """Mã hệ theo từ khóa, sau khi bỏ cụm 'cơ điện / MEP' chung."""
+    t = re.sub(GENERIC_MEP, " ", text)
+    for rx, code in SYS_KW:
+        if re.search(rx, t):
+            return code
+    return None
+
+
+def sys_of_sheet_name(name):
+    """Hệ đọc từ tên sheet (VD 'B10.3.2-ELV', 'B10.3.3-PL', 'B10.3.5-FF-FA'); None nếu không rõ (VD 'Int MEP')."""
+    n = norm(name)
+    s = sys_of(n)
+    if s:
+        return s
+    n = re.sub(GENERIC_MEP, " ", n)
+    for rx, code in SHEET_ABBR:
+        if re.search(rx, n):
+            return code
+    return None
 
 
 def sheet_title(ws):
@@ -265,21 +297,18 @@ def main(path, out=None):
             named = re.search(r"\bsummary\b|tong hop", norm(ws.title) + " " + nt) and not re.search(r"preamble|huong dan|cover|bia", norm(ws.title))
             kind = "TONG_HOP" if (has_sheet_links(ws) or named) else "KHAC"
         else:
-            for rx, code in SYS_KW:
-                if re.search(rx, nt):
-                    sysc = code
-                    break
-            if not sysc and not re.search(NON_MEP, nt):
+            ht = heading_text(ws, (hdr or 12) - 1)
+            sysc = sys_of(nt)
+            if not sysc and not re.search(NON_MEP, nt) and not re.search(NON_MEP, ht):
                 # tên sheet không nói hệ (VD "03. Telecom", "04. P&D") -> đọc tiêu đề in trong sheet
-                ht = heading_text(ws, (hdr or 12) - 1)
-                if not re.search(NON_MEP, ht):
-                    for rx, code in SYS_KW:
-                        if re.search(rx, ht):
-                            sysc = code
-                            break
-            if not sysc and re.search(MULTI_MEP, norm(ws.title) + " | " + nt + " | " + heading_text(ws, (hdr or 12) - 1)):
-                sysc = "AUTO"                         # 1 sheet nhiều hệ: tự nhận hệ theo từng mục khi dựng khung
-                reason = "sheet gộp nhiều hệ MEP – tự nhận hệ theo từng mục"
+                sysc = sys_of(ht)
+            if not sysc and re.search(MULTI_MEP, norm(ws.title) + " | " + nt + " | " + ht):
+                # tiêu đề chỉ nói "cơ điện / MEP" chung: tên sheet nói hệ (B10.3.2-ELV…) thì theo tên sheet,
+                # không thì 1 sheet nhiều hệ -> tự nhận hệ theo từng mục khi dựng khung
+                sysc = sys_of_sheet_name(ws.title)
+                if not sysc:
+                    sysc = "AUTO"
+                    reason = "sheet gộp nhiều hệ MEP – tự nhận hệ theo từng mục"
             if re.search(NON_MEP, nt) and not sysc:
                 kind = "KHONG_MEP"
                 # có mục MEP lẫn bên trong?

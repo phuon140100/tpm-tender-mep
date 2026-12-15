@@ -5,8 +5,11 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.25)
-- Add-in chạy ổn trên 2 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, và **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu).
+## Trạng thái (cập nhật 15.12.2026 – v1.0.26)
+- Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
+  **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
+- MIS v1.0.26 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 314/322, Elec 680/695, ELV 204/224,
+  PL 238/292, ACMV 552/671, FF-FA 214/230, Int MEP 108/195, Ext MEP 82/139 (phần lệch còn lại là chọn mã chi tiết – xem Việc dở).
   Người dùng đã tự dựng khung PKU trong Excel thật bằng v1.0.25: 0 lỗi công thức, 1.741 dòng hạng mục đều có mã, không ghi đè ô gốc.
 - Đã đối chiếu với file làm bằng skill (BNM): sheet P&D, Fire khớp 100% số dòng hạng mục.
 
@@ -19,14 +22,20 @@
 | 1.0.21 | **Thiết bị vệ sinh luôn là MEP, mã SANT** (kể cả nằm trong sheet nội thất); phễu thu giữ FDRD |
 | 1.0.22 | Bước 3 add-in: nhóm theo vai trò, mỗi sheet 1 dòng, bấm ▸ mở mã hệ |
 | 1.0.23–25 | Pane tự rộng ~460px (≈1/4 màn hình) khi mở; thu 1 lần nếu đang rộng hơn, sau đó giữ bề rộng người dùng kéo |
+| 1.0.26 | Bỏ cụm "cơ điện/MEP" chung khi dò hệ, hệ theo tên sheet (ELV/PL/ACMV/FF-FA…); sheet PART theo **phân cấp mục**, mục xây dựng không dựng khung; tiêu đề THÀNH TIỀN WEC ở Summary gộp hàng như cột CĐT |
 
 ## Việc dở / ý tưởng tiếp theo
-- Không có việc dở. Mọi thay đổi tới v1.0.25 đã push, `npm test` 22/22.
-- Người dùng đã xác nhận: bề rộng pane ~460px "vừa rồi"; giao diện bước 3 dạng nhóm OK; khung PKU dựng trong Excel thật OK.
-- Chờ yêu cầu mới. Gợi ý nếu cần làm thêm: thử thêm BOQ form khác (mỗi lỗi gặp → bẫy giả lập trong `tests/make_fixture.py`).
+- v1.0.26 đã push, `npm test` 22/22. Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
+- Mã chi tiết còn lệch so với VER 01 (do `autocode.py`, chưa sửa – cần người dùng chốt mã nào đúng):
+  PL: ống có bọc cách nhiệt → VER 01 dùng PINSU (add-in PPRP/uPVCP); bơm tuần hoàn nóng → PPUMP (add-in SUBP).
+  ACMV: louver FAL → LOUVER (add-in AIRG); ODU/dàn nóng → FCU/AHU (add-in AIRC); cách nhiệt ống đồng/nước ngưng → COPINSU/CONINSU.
+  ELV: patch panel/PDU → TEL; đầu dò BMS → BMS. FF-FA: cáp tín hiệu báo cháy → CABF. Int MEP: tưới cây → IRRIGATION;
+  115 dòng "chưa rõ hệ" ở Int MEP (tiêu đề mục không khớp từ khóa hệ).
+- Lifts: add-in dựng 3 dòng, VER 01 có 2 dòng – chưa soi.
 
 ## Nhật ký phiên
 - 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
+- 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary.
 
 ## Môi trường thử trên máy chủ repo (không có trong repo)
 - File BOQ thật + kết quả thử nằm ở thư mục `THU-ADDIN` **cạnh** thư mục repo (ngoài git). Không bao giờ chép vào repo.

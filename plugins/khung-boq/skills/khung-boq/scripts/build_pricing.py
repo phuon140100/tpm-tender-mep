@@ -23,7 +23,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from autocode import suggest  # noqa: E402
 from codelib import LIB       # noqa: E402
-from inventory import SYS_KW, norm as norm_txt   # noqa: E402  (nhận hệ theo mục cho sheet gộp nhiều hệ)
+from inventory import SYS_KW, sys_of, norm as norm_txt   # noqa: E402  (nhận hệ theo mục cho sheet gộp nhiều hệ)
 
 def set_freeze(ws, cell):
     """Đặt freeze panes AN TOÀN cho Excel (chốt 14.12.2026).
@@ -368,6 +368,36 @@ def text_amount(v):
 
 
 SAN_RX = re.compile(r"thiet bi ve sinh|sanitary|\btbvs\b")   # tiêu đề mục thiết bị vệ sinh -> mã SANT (chốt 15.12.2026)
+# Sheet PART (sheet xây dựng có mục MEP bên trong): tiêu đề mục là CÔNG VIỆC XÂY DỰNG -> cả mục (và mọi mục con) KHÔNG dựng
+# khung, kể cả khi tiêu đề nhắc tên hệ như một vị trí ("Đoạn hàng rào sát Trạm XLNT", "Bệ máy cơ điện – khu máy phát điện").
+# Chốt 15.12.2026 (BOQ MIS, sheet hạ tầng nội khu)
+CIVIL_HEAD = re.compile(
+    r"cong tac (coc|dat|be tong|van khuon|cot thep|hoan thien|ket cau|xay|trat|son|bat)|piling|earth ?works|"
+    r"formwork|reinforce|finishing works|\brc works\b|ket cau|btct|hang rao|\bfence\b|\bmuong\b|\bditch\b|be may|"
+    r"plinth|\bbe (nuoc|tu hoai|ngam|chua)|bon dau|oil tank|septic|water tank|hoan thien (mai|ho ga)|mai che|canopy|"
+    r"nha bao ve|guardhouse|cong thoat nuoc|\brc pipe")
+
+
+def head_level(code):
+    """Cấp của tiêu đề mục theo STT: 'E' = 1, 'E.6' = 2, 'g' = 3, 'b.1' = 4; số La Mã / số / công thức -> None."""
+    s = str(code or "").strip().rstrip(".")
+    if re.fullmatch(r"[A-Z](\.\d+)*", s) and not re.fullmatch(r"[IVX]{2,}", s):
+        return 1 + s.count(".")
+    if re.fullmatch(r"[a-z](\.\d+)*", s):
+        return 3 + s.count(".")
+    return None
+
+
+def part_sys(stack):
+    """Hệ của dòng trong sheet PART theo chồng tiêu đề mục (cha -> con): gặp mục xây dựng -> None; còn lại lấy hệ của
+    mục SÂU NHẤT có nói hệ (E.6 Trạm XLNT = P, mục con g 'Công tác điện hạ thế' = E)."""
+    sysc, san = None, False
+    for _lv, verdict, s in stack:
+        if verdict == "CIVIL":
+            return None, False
+        if verdict:
+            sysc, san = verdict, s
+    return sysc, san
 
 
 def top_code_fn(ws, lay, first, last):
@@ -466,7 +496,8 @@ def build_detail_sheet(ws, system, cfg, st, lay):
     san_sec = False                          # đang trong MỤC thiết bị vệ sinh (VD "F. SANITARY WARE & ACCESSORIES" ở sheet nội thất)
     sys_count = Counter()
     top_code = top_code_fn(ws, lay, first, last)
-    lay.part_runs, run0 = [], None           # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP
+    lay.part_runs, run0, run_n = [], None, 0  # các đoạn dòng thuộc mục MEP (sheet PART) -> ô TỔNG PHẦN MEP; run_n = số hạng mục
+    part_stack = []                          # sheet PART: [(cấp, hệ | "CIVIL" | None, mục TBVS?)] các tiêu đề mục đang mở
     for r in range(first, last + 1):
         av = ws[f"{AMT}{r}"].value
         dv = ws[f"{D}{r}"].value
@@ -474,10 +505,16 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         if multi and not is_item_row(ws, r, first, lay):
             code_ = ws[f"{lay.stt}{r}"].value
             ht = re.sub(r"dien (tich|giai)|mat dien", " ", norm_txt(f"{dv or ''} {dv2 or ''}"))
-            if top_code(code_):
+            lvl = (head_level(code_) or (1 if top_code(code_) else None)) if part and ht else None
+            if lvl:                              # sheet PART: hệ theo chồng tiêu đề mục (cùng cấp thay nhau, cha xây dựng -> bỏ)
+                part_stack = [x for x in part_stack if x[0] < lvl]
+                verdict = "CIVIL" if CIVIL_HEAD.search(ht) else sys_of(ht)
+                part_stack.append((lvl, verdict, bool(SAN_RX.search(ht))))
+                cur_sys, san_sec = part_sys(part_stack)
+            elif top_code(code_):
                 cur_sys = None                   # mục lớn A/B/C/D: bắt đầu phần mới -> chờ tiêu đề hệ
                 san_sec = False
-            if ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()):
+            if not lvl and ht and (isinstance(code_, str) and not code_.startswith("=") or isinstance(av, str) and "SUBTOTAL" in av.upper()):
                 for rx, c_ in SYS_KW:
                     if re.search(rx, ht):
                         cur_sys = c_
@@ -485,9 +522,11 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                         break
         if part:                                 # ghi lại đoạn mục MEP
             if cur_sys and run0 is None:
-                run0 = r
+                run0, run_n = r, 0
             elif not cur_sys and run0 is not None:
-                lay.part_runs.append((run0, r - 1)); run0 = None
+                if run_n:                        # bỏ đoạn rỗng (chỉ có dòng tiêu đề, VD "E.6 TRẠM XLNT" ngay trước mục con xây dựng)
+                    lay.part_runs.append((run0, r - 1))
+                run0 = None
         row_sys = (cur_sys or "MIX") if multi else system
         if isinstance(av, str) and "SUBTOTAL" in av.upper():
             if not own:
@@ -514,6 +553,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         if part and not cur_sys:                 # dòng hạng mục thuộc phần KHÔNG MEP (kết cấu, san lấp…): giữ nguyên, không dựng khung
             continue
         sys_count[row_sys] += 1
+        run_n += 1
 
         st["items"] += 1
         # KL WEC = Ô NHẬP TAY (khối lượng WEC đo bóc), để trống – KHÔNG lấy theo KL CĐT.
@@ -628,7 +668,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             if c in (W["CODE"], W.get("CODE2"), W["FACTOR"]):
                 cell.alignment = Alignment(horizontal="center", vertical="center")
 
-    if part and run0 is not None:
+    if part and run0 is not None and run_n:
         lay.part_runs.append((run0, None))      # tới trước dòng TỔNG (chốt sau khi tìm dòng tổng)
     if multi:
         SYSN = {"E": "Điện", "ELV": "Điện nhẹ", "P": "Cấp thoát nước", "F": "PCCC", "MVAC": "ĐHKK-TG", "EQ": "Thiết bị", "MIX": "chưa rõ hệ"}
@@ -1000,6 +1040,15 @@ def add_wec_to_summaries(wb, detail, lays, summary_sheets, totrow):
         ws.column_dimensions[L(wcol)].width = 20
         for r in range(hdr_row + 1, ws.max_row + 1):
             style_like(ws.cell(r, wcol), ws.cell(r, amt_col), fmt=NUM)
+        # tiêu đề THÀNH TIỀN của CĐT gộp nhiều hàng (VD C9:C10) -> tiêu đề WEC gộp y như vậy, nếu không hàng dưới
+        # bị trắng, mất nền/viền (lỗi 15.12.2026, Summary form MIS)
+        for m in list(ws.merged_cells.ranges):
+            if m.min_col == m.max_col == amt_col and m.min_row == hdr_row and m.max_row > hdr_row:
+                try:
+                    ws.merge_cells(start_row=hdr_row, start_column=wcol, end_row=m.max_row, end_column=wcol)
+                except Exception:
+                    pass
+                break
         for r in range(hdr_row + 1, ws.max_row + 1):
             v = ws.cell(r, amt_col).value
             if not isinstance(v, str) or not v.startswith("="):

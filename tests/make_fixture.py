@@ -305,7 +305,20 @@ def main_multi(out):
              # bẫy: mục THIẾT BỊ VỆ SINH trong sheet không MEP -> mọi dòng SANT (tay vịn inox KHÔNG thành ống inox), phễu thu FDRD
              ("D", "SANITARY WARE & ACCESSORIES", "THIẾT BỊ VỆ SINH & PHỤ KIỆN", None, None),
              (None, "Water Closet (WC-01)", "Bàn cầu", "set", 4), (None, "Stainless steel safety rail", "Tay vịn inox", "set", 2),
-             (None, "Vanity counter 1200x600", "Bàn đá lavabo", "set", 1), (None, "Floor drain (FD-02)", "Phễu thu sàn", "set", 3)]
+             (None, "Vanity counter 1200x600", "Bàn đá lavabo", "set", 1), (None, "Floor drain (FD-02)", "Phễu thu sàn", "set", 3),
+             # bẫy (15.12.2026): mục phân cấp E -> E.1/E.2 -> a/b. Hàng rào "sát Trạm XLNT" là XÂY DỰNG (không dựng khung);
+             # Trạm XLNT: mục con công tác cọc = xây dựng, mục con công tác điện hạ thế = MEP (hệ E); mục F sau đó không MEP
+             ("E", "ANCILLARY WORKS", "HẠNG MỤC PHỤ TRỢ", None, None),
+             ("E.1", "FENCE", "HÀNG RÀO", None, None),
+             ("a", "Fence segment adjacent to the Waste Water Treatment Plant", "Đoạn hàng rào sát Trạm Xử Lý Nước Thải", None, None),
+             (None, "Excavation for fence footing", "Đào đất móng hàng rào", "m3", 12),
+             ("E.2", "WASTE WATER TREATMENT PLANT", "TRẠM XỬ LÝ NƯỚC THẢI", None, None),
+             ("a", "Piling works", "Công tác cọc", None, None),
+             (None, "Precast pile D300", "Cọc bê tông D300", "m", 60),
+             ("b", "Low voltage electrical works", "Công tác điện hạ thế", None, None),
+             (None, "Cu/PVC 1Cx2.5mm2 wiring", "Dây điện Cu/PVC 1Cx2.5mm2", "m", 200),
+             ("F", "ADDITIONAL WORKS", "CÔNG TÁC BỔ SUNG", None, None),
+             (None, "Site cleaning", "Vệ sinh công trường", "lot", 1)]
     r6, secs = 11, []
     for stt, en, vi, unit, qty in rows6:
         ex[f"B{r6}"] = stt if stt else f'=IF(TRIM($E{r6})="","",MAX($B$11:B{r6 - 1})+1)'
@@ -320,10 +333,36 @@ def main_multi(out):
         r6 += 1
     for i, a in enumerate(secs):
         b = (secs[i + 1] - 1) if i + 1 < len(secs) else r6 - 1
-        ex[f"L{a}"] = f"=SUBTOTAL(9,L{a + 1}:L{b})"
+        if b > a:                                    # tiêu đề nằm ngay trên tiêu đề con: không có tổng (tránh tham chiếu vòng)
+            ex[f"L{a}"] = f"=SUBTOTAL(9,L{a + 1}:L{b})"
     t6 = r6 + 1
     ex[f"C{t6}"], ex[f"L{t6}"] = "TOTAL CARRIED TO SUMMARY", f"=SUBTOTAL(9,L11:L{t6 - 1})"
     sm["B22"], sm["C22"], sm["E22"] = "VI", "BILL NO.6 - INFRASTRUCTURE", f"=+'B6 Land&Ext'!L{t6}"
+    # bẫy (15.12.2026): nhiều sheet MEP chung 1 tiêu đề "HỆ THỐNG CƠ ĐIỆN / MEP SYSTEM", hệ chỉ nằm ở TÊN SHEET
+    # -> phải nhận ELV theo tên sheet, không được thành E vì chữ "điện" trong "cơ điện"
+    ev = wb.create_sheet("B10.3.2-ELV")
+    ev["B6"], ev["B7"] = "BILL 10.3: MEP SYSTEM", "BIỂU 10.3: HỆ THỐNG CƠ ĐIỆN"
+    for c, v in h1.items():
+        ev[f"{c}9"] = v
+    for c, v in h2.items():
+        ev[f"{c}10"] = v
+    re_ = 11
+    for stt, en, vi, unit, qty in [("A", "CCTV SYSTEM", "HỆ THỐNG CAMERA", None, None),
+                                   (None, "IP dome camera 4MP", "Camera bán cầu IP 4MP", "set", 12),
+                                   (None, "Network video recorder 32CH", "Đầu ghi hình 32 kênh", "set", 1)]:
+        ev[f"B{re_}"] = stt if stt else f'=IF(TRIM($E{re_})="","",MAX($B$11:B{re_ - 1})+1)'
+        ev[f"C{re_}"], ev[f"D{re_}"] = en, vi
+        if unit:
+            ev[f"E{re_}"], ev[f"F{re_}"] = unit, qty
+            ev[f"G{re_}"] = f'=IF(F{re_}="","",F{re_})'
+            ev[f"K{re_}"] = f"=SUM(H{re_}:J{re_})"
+            ev[f"L{re_}"] = f"=IF(ISNUMBER(G{re_}),K{re_}*G{re_},0)"
+        re_ += 1
+    ev[f"C{re_ + 1}"], ev[f"L{re_ + 1}"] = "TOTAL CARRIED TO SUMMARY", f"=SUBTOTAL(9,L11:L{re_})"
+    sm["B24"], sm["C24"], sm["E24"] = "VII", "BILL 10.3.2 - ELV", f"=+'B10.3.2-ELV'!L{re_ + 1}"
+    # bẫy (15.12.2026): tiêu đề Amount của Summary GỘP 2 hàng (E8:E9, nền màu) -> cột WEC cũng phải gộp 2 hàng
+    sm.merge_cells("E8:E9")
+    sm["E8"].fill = PatternFill("solid", fgColor="FFFF0000")
     sm["C29"], sm["E29"] = "TOTAL FOR BASE TENDER", "=SUBTOTAL(9,E10:E28)"
     wb.save(out)
 
