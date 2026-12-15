@@ -10,7 +10,7 @@ export const WHEELS = [
 ];
 export const SCRIPTS = {
   "/tpm/khung": ["autocode.py", "codelib.py", "inventory.py", "build_pricing.py"].map(f => `plugins/khung-boq/skills/khung-boq/scripts/${f}`),
-  "/tpm/diengia": ["chon_gia.py"].map(f => `plugins/dien-gia/skills/dien-gia/scripts/${f}`),
+  "/tpm/diengia": ["chon_gia.py", "dien_ncc.py"].map(f => `plugins/dien-gia/skills/dien-gia/scripts/${f}`),
 };
 
 /**
@@ -43,7 +43,7 @@ import sys, importlib
 for d in ("/tpm/khung", "/tpm/diengia"):
     if d not in sys.path:
         sys.path.insert(0, d)
-import openpyxl, autocode, codelib, inventory, build_pricing, chon_gia
+import openpyxl, autocode, codelib, inventory, build_pricing, chon_gia, dien_ncc
 TPM_INFO = {"openpyxl": openpyxl.__version__, "codes": len(codelib.LIB), "chon_gia": chon_gia.VERSION}
 `);
   const info = py.globals.get("TPM_INFO").toJs({ dict_converter: Object.fromEntries });
@@ -84,5 +84,12 @@ for _it in codelib.LIB:
     else:
         _o.append({"code": _it[1], "desc": _it[2], "sys": _it[3], "factor": _it[5], "group": _g})
 json.dumps(_o, ensure_ascii=False)`);
+  return JSON.parse(r);
+}
+
+// Điền giá NCC từ báo giá (dien_ncc.py): file báo giá đã ghi ở /work/quote.xlsx
+export async function planNcc(py, args) {
+  py.globals.set("NCC_JSON", JSON.stringify({ sheets: args.sheets, quote: "/work/quote.xlsx", ncc: args.ncc, date: args.date }));
+  const r = await py.runPythonAsync(`import dien_ncc\ndien_ncc.plan_json(NCC_JSON)`);
   return JSON.parse(r);
 }

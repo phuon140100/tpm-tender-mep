@@ -28,7 +28,7 @@ document.addEventListener("click", (e) => {
 document.getElementById("status").onclick =() => { if (!document.getElementById("status").className.includes("busy")) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
-const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, codes: 240 };   // giây
+const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, codes: 240 };   // giây
 let worker = null, seq = 0, stage = "";
 const waiting = new Map();
 function failAll(msg) {
@@ -593,6 +593,120 @@ $("g-undo").onclick = () => guard("Đang hoàn tác…", async () => {
   $("g-undo").disabled = true;
 });
 
+// ================================================================ ĐIỀN GIÁ NCC (dien_ncc.py – không dùng AI)
+{
+  const d = new Date();
+  $("n-date").value = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0");
+}
+$("n-file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  S.qfile = f;
+  $("n-fname").textContent = f.name;
+  $("n-ncc").value = f.name.replace(/\.[^.]+$/, "").replace(/^(b[aá]o\s*gi[aá]|bg|quotation)[\s_-]*/i, "").slice(0, 30);
+  e.target.value = "";
+};
+
+$("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
+  if (!S.inExcel) throw new Error("Chức năng Điền giá chạy trên file đang mở trong Excel");
+  if (!S.qfile) throw new Error("Chọn file báo giá trước (nút \"Chọn báo giá…\")");
+  if (/\.pdf$/i.test(S.qfile.name)) throw new Error("Báo giá PDF chưa đọc trực tiếp được: mở PDF bằng Excel (Data → Get Data → From PDF) hoặc xuất sang Excel, lưu .xlsx rồi chọn file đó");
+  const ncc = $("n-ncc").value.trim();
+  if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
+  const bytes = new Uint8Array(await S.qfile.arrayBuffer());
+  const sheets = await readSheets("all");
+  if (!sheets.length) throw new Error("Không có sheet nào đã dựng khung WEC (nhóm FROM RATE SHEET)");
+  status("Đang khớp báo giá với " + sheets.length + " sheet…", "busy");
+  S.nplan = await py("ncc", { bytes, sheets, ncc, date: $("n-date").value.trim() }, [bytes.buffer]);
+  renderNcc();
+});
+
+function renderNcc() {
+  const P = S.nplan;
+  let sure = 0, rev = 0;
+  P.sheets.forEach((p) => p.writes.forEach((w) => (w.sure ? sure++ : rev++)));
+  const fmt = (v) => Number(v).toLocaleString("vi-VN");
+  $("n-summary").innerHTML = `<div class="kpi"><div><b>${P.items}</b><span>hạng mục báo giá</span></div><div><b>${sure}</b><span>ô chắc chắn</span></div>
+    <div><b>${rev}</b><span>ô cần xem</span></div><div><b>${P.unused.length}</b><span>báo giá chưa khớp</span></div></div>
+    <div class="hint">${P.quote_info.map(esc).join("<br>")}</div>`;
+  const body = P.sheets.filter((p) => p.writes.length || p.info.length).map((p, si) => {
+    const it = p.writes.map((w, wi) => `<div class="it" data-s="${esc(p.sheet)}" data-a="${esc(w.addr)}">
+        <input type="checkbox" data-si="${si}" data-wi="${wi}" ${w.sure ? "checked" : ""} title="Điền ô này">
+        <code>${esc(w.addr)}</code><span>${esc(w.boq)} ← <b>${fmt(w.value)}</b> <span class="muted">${esc(w.quote)}${w.brand ? " · " + esc(w.brand) : ""}</span>
+        ${w.why ? `<span class="why">${esc(w.why)}</span>` : ""}</span></div>`).join("");
+    const nsure = p.writes.filter((w) => w.sure).length;
+    return `<details ${p.writes.length < 60 ? "open" : ""}><summary><b>${esc(p.sheet)}</b> – chắc chắn ${nsure}, cần xem ${p.writes.length - nsure}</summary>
+      ${it ? `<div class="list">${it}</div>` : ""}${p.info.length ? `<div class="hint">${p.info.map(esc).join("<br>")}</div>` : ""}</details>`;
+  }).join("");
+  const unused = P.unused.map((u) => `<div class="it"><code>${esc(u.ref)}</code><span>${esc(u.desc)} – ${fmt(u.price)}</span></div>`).join("");
+  S.nshown = P.sheets.filter((p) => p.writes.length || p.info.length);
+  $("n-detail").innerHTML = (body || `<div class="muted">Không khớp được hạng mục nào.</div>`)
+    + (unused ? `<details><summary>Hạng mục báo giá chưa khớp – điền tay nếu cần (${P.unused.length})</summary><div class="list">${unused}</div></details>` : "");
+  $("n-detail").querySelectorAll(".it[data-s]").forEach((el) => el.onclick = (e) => { if (e.target.tagName !== "INPUT") goTo(el.dataset.s, el.dataset.a); });
+  $("n-result").classList.remove("hidden");
+  status(sure + rev ? "Xem lại: ô \"cần xem\" chưa tick – tick nếu đúng rồi bấm \"Điền vào Excel\". Bấm một dòng để nhảy tới ô." : "Không khớp được hạng mục nào.", sure + rev ? "ok" : "");
+}
+
+$("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
+  if (!S.nshown) return;
+  const jobs = [];
+  S.nshown.forEach((p, si) => {
+    const ws = p.writes.filter((w, wi) => { const cb = $("n-detail").querySelector(`input[data-si="${si}"][data-wi="${wi}"]`); return cb && cb.checked; });
+    if (!ws.length) return;
+    const groups = new Set(ws.map((w) => w.group));
+    jobs.push({ sheet: p.sheet, writes: ws, labels: p.labels.filter((l) => groups.has(l.group)) });
+  });
+  const n = jobs.reduce((a, j) => a + j.writes.length, 0);
+  if (!n) return status("Chưa tick ô nào để điền.", "");
+  if (!(await ask(`Điền ${n} giá vào ${jobs.length} sheet? (Có nút "Hoàn tác lần điền" ngay sau đó.)`))) return status("Đã hủy.", "");
+  const undo = [], skipped = [];
+  await Excel.run(async (ctx) => {
+    for (const j of jobs) {
+      const sh = ctx.workbook.worksheets.getItem(j.sheet);
+      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.value, kind: "price", note: w.note })),
+        ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label" }))];
+      const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment"); return r; });
+      await ctx.sync();
+      rs.forEach((r, i) => {
+        const c = cells[i];
+        if (r.formulas[0][0] !== "" && r.formulas[0][0] !== null) { skipped.push(j.sheet + "!" + c.addr); return; }   // ô đã có dữ liệu: không ghi đè
+        const f = r.format.font;
+        undo.push({ sheet: j.sheet, addr: c.addr, f: r.formulas[0][0], color: f.color, bold: f.bold, name: f.name, size: f.size, h: r.format.horizontalAlignment });
+        r.values = [[c.v]];
+        f.name = "Arial"; f.size = 10;
+        f.color = c.kind === "label" ? "#0000FF" : "#000000";
+        f.bold = c.kind === "label";
+        r.format.horizontalAlignment = "Right";
+        if (c.note) { try { ctx.workbook.comments.add(`'${j.sheet}'!${c.addr}`, c.note); } catch (e) { /* Excel cũ: bỏ ghi chú */ } }
+      });
+      await ctx.sync();
+    }
+  });
+  S.nundo = undo;
+  $("n-undo").disabled = false;
+  status(`Đã điền ${undo.length} ô.` + (skipped.length ? ` Bỏ qua ${skipped.length} ô đã có dữ liệu: ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? "…" : ""}` : "")
+    + " Tiếp theo: \"Xem trước\" ở phần Chọn giá để cập nhật MAT rate.", "ok");
+});
+
+$("n-undo").onclick = () => guard("Đang hoàn tác…", async () => {
+  if (!S.nundo) return;
+  await Excel.run(async (ctx) => {
+    for (const u of S.nundo) {
+      const r = ctx.workbook.worksheets.getItem(u.sheet).getRange(u.addr), f = r.format.font;
+      r.formulas = [[u.f]];
+      if (u.color) f.color = u.color;
+      if (u.bold !== null && u.bold !== undefined) f.bold = u.bold;
+      if (u.name) f.name = u.name;
+      if (u.size) f.size = u.size;
+      if (u.h) r.format.horizontalAlignment = u.h;
+    }
+    await ctx.sync();
+  });
+  status(`Đã hoàn tác ${S.nundo.length} ô (ghi chú hãng nếu có cần xóa tay).`, "ok");
+  S.nundo = null;
+  $("n-undo").disabled = true;
+});
+
 // ---------------------------------------------------------------- khởi động
 function warmUp() { py("init").then((i) => status(`Sẵn sàng (Python ${i.openpyxl ? "OK" : ""}, ${i.codes} mã INDEX).`, "ok")).catch((e) => status("Không khởi động được bộ chạy Python: " + e.message + " – kiểm tra kết nối mạng rồi mở lại add-in.", "bad")); }
 // Mở pane đủ rộng để xem trọn bố cục (TaskPaneApi 1.1: Windows/Mac cho tới 50% cửa sổ Excel, web 350–500px;
@@ -618,4 +732,4 @@ async function widenPane() {
 if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); warmUp(); });
 else warmUp();
 // Chế độ gỡ lỗi khi xem ngoài Excel (?debug): cho phép nạp file mẫu bằng script
-if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan };
+if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan, renderNcc };

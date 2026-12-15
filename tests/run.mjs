@@ -78,6 +78,7 @@ async function main() {
       ok("log: cdt_notes + cảnh báo trỏ lệch cột");
       await toPy(f, `/work/k_${tag}.xlsx`);
       ok(await call(`checks.check_frame("/work/k_${tag}.xlsx", ${rate ? "True" : "False"})`));
+      if (!rate) { console.log("\n[3b] Điền giá NCC từ báo giá (dien_ncc.py)"); ok(await call(`checks.check_ncc("/work/k_${tag}.xlsx")`)); }
     } catch (e) { bad("dựng khung " + tag, e); continue; }
 
     if (!SOFFICE) { console.log("  - SKIP tính lại (không có LibreOffice)"); continue; }
@@ -321,6 +322,13 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (!/cmd === "init" && waiting\.size/.test(app)) throw new Error("init quá hạn không được tắt worker đang dựng khung");
     if (!/lockIn\(true\)/.test(app)) throw new Error("đang dựng khung phải khóa nút chọn file");
     ok("file hỏng: báo lời dễ hiểu, không giữ trạng thái file cũ; khóa chọn file khi đang dựng");
+    // (16.12.2026) mọi id giao diện mà app.mjs dùng phải có trong taskpane.html; lệnh "ncc" (điền giá NCC) có ở worker + giới hạn thời gian
+    const html = await readFile(path.join(ROOT, "addin/taskpane.html"), "utf8");
+    const ids = [...new Set([...app.matchAll(/\$\("([a-z0-9-]+)"\)/g)].map((m) => m[1]))];
+    const miss = ids.filter((id) => !html.includes(`id="${id}"`) && !app.includes(`id="${id}"`));   // id tạo động trong app.mjs cũng được
+    if (miss.length) throw new Error("app.mjs dùng id không có trong taskpane.html: " + miss.join(", "));
+    if (!/cmd === "ncc"/.test(wk) || !/ncc: \d+/.test(app)) throw new Error("thiếu lệnh ncc ở worker hoặc LIMIT");
+    ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối`);
   } catch (e) { bad("giao diện add-in", e); }
 
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);

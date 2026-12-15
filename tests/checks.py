@@ -670,3 +670,79 @@ def check_frame_multi(path, report):
         codes = {str(rt[f"F{rr}"].value) for rr in range(1, rt.max_row + 1) if any(str(x.value).endswith(nm) for x in rt[rr])}
         assert want in codes, (nm, want, codes)
     return "khung form nhiều hệ OK (không chèn cột, L=N(G)*K, K gồm Vận chuyển, hệ theo mục, dòng tổng bill, Summary 'Amount')"
+
+
+def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
+    """Điền giá NCC từ báo giá (dien_ncc.py, chốt 16.12.2026): khớp theo kích thước + từ khóa + mã, không AI.
+    Báo giá GIẢ LẬP (không phải số liệu thật)."""
+    import dien_ncc
+    import chon_gia
+    q = openpyxl.Workbook()
+    s = q.active
+    s.title = "Bao gia"
+    s["B1"] = "BẢNG BÁO GIÁ (giả lập)"
+    for c, v in zip("ABCDEFG", ["STT", "Tên hàng hóa", "Quy cách", "ĐVT", "Hãng SX", "Đơn giá", "Thành tiền"]):
+        s[f"{c}3"] = v
+    rows = [(1, "Ống PPR PN10", None, None, None, None),
+            ("", "DN25", None, "m", "HÃNG A", 25000),
+            (2, "Van cổng", "DN100", "cái", "HÃNG B", 1500000),
+            (3, "Van cổng gang DN80", None, "cái", "HÃNG B", 1200000),
+            (4, "Cáp CXV 2x2.5mm2", None, "m", "HÃNG C", 9000),
+            (5, "Đèn LED downlight 12W", None, "bộ", "HÃNG D", 85000),
+            (6, "Ống uPVC D110", None, "m", "HÃNG E", 60000),
+            (7, "Ống PPR PN10 D32", None, "m", "HÃNG A", 33000)]
+    for i, r in enumerate(rows, start=4):
+        for c, v in zip("ABCDEF", r):
+            s[f"{c}{i}"] = v
+        s[f"G{i}"] = 1 if r[5] else None
+    q.save(quote_out)
+    items, info = dien_ncc.read_quote(quote_out)
+    assert len(items) == 7, (len(items), info)
+    assert items[0]["text"].startswith("Ống PPR PN10") and items[1]["text"].endswith("DN100"), [x["text"] for x in items[:2]]
+    # kích thước khác nhau không bao giờ khớp
+    assert dien_ncc.size_check(dien_ncc.sizes("Cu/XLPE 3C-25mm2"), dien_ncc.sizes("Cáp CXV 2x2.5mm2")) == "no"
+    assert dien_ncc.size_check(dien_ncc.sizes("Van DN100"), dien_ncc.sizes("Van DN80")) == "no"
+    assert dien_ncc.size_check(dien_ncc.sizes("Ống PPR DN25"), dien_ncc.sizes("Ống PPR D32")) == "conv"
+    assert dien_ncc.size_check(dien_ncc.sizes("Miệng gió 600x300"), dien_ncc.sizes("Grille 300x600")) == "ok"
+    # "chắc chắn" chỉ khi hai bên ghi như nhau (soát trên BOQ thật 16.12.2026): báo giá thêm chữ / BOQ ghi rõ hơn / khác số -> "cần xem" hoặc loại
+    lv = lambda b, q: dien_ncc.score(b, None, {"text": q}, [b])[1]
+    assert lv("Van cổng DN100", "Van cổng DN100") == "sure"
+    assert lv("Van cổng DN100", "Van cổng gang DN100") == "review", "báo giá có từ không có ở BOQ"
+    assert lv("1Cx10mm2 Cu/XLPE/PVC", "1Cx10mm2 Cu/PVC") != "sure", "BOQ ghi rõ hơn (XLPE)"
+    assert lv("Cửa kiểm soát loại C", "Cửa kiểm soát loại A") != "sure", "loại A ≠ loại C"
+    assert lv("Bộ chuyển mạch 24 cổng UTP", "Bộ chuyển mạch 16 cổng UTP") is None, "khác số cổng"
+    assert lv("Tủ MCCP-SP.1-BF", "Tủ MCCP-SP-BF") != "sure", "khác mã hiệu"
+    assert lv("Tường gạch dày 200mm", "Ống gió 0.48mm") is None, "chữ đơn vị mm không phải từ khóa chung"
+
+    wf = openpyxl.load_workbook(path_k)
+    res = {}
+    for name in ("BILL 4.5", "BILL 4.3"):
+        g = chon_gia.OpenpyxlGrid(wf[name], None)
+        res[name] = (dien_ncc.plan_sheet(g, items, "NCC GIẢ", "16.12"), chon_gia.detect(g), wf[name])
+    p, cols, ws = res["BILL 4.5"]
+    R = chon_gia.col_letter(cols["SUPP"][0])
+    D = cols["desc"]
+    byrow = {str(ws.cell(w["row"], D).value): w for w in p["writes"]}
+    ppr = [w for w in p["writes"] if "PPR" in str(ws.cell(w["row"], D).value)]
+    assert len(ppr) == 2 and all(w["value"] == 25000 and w["sure"] and w["addr"].startswith(R) for w in ppr), ppr
+    assert byrow["Van cổng DN100"]["value"] == 1500000 and byrow["Van cổng DN100"]["sure"], byrow.get("Van cổng DN100")
+    assert not any("vật tư phụ" in str(ws.cell(w["row"], D).value).lower() for w in p["writes"]), "Phần F: bỏ dòng vật tư phụ"
+    up = [w for w in p["writes"] if "uPVC" in str(ws.cell(w["row"], D).value)]
+    assert up and up[0]["value"] == 60000, up
+    assert p["labels"] and p["labels"][0]["text"].startswith("NCC GIẢ") and p["labels"][0]["text"].endswith("16.12"), p["labels"]
+    assert all(l["addr"].startswith(R) for l in p["labels"]), p["labels"]
+    p3, cols3, ws3 = res["BILL 4.3"]
+    b3 = {str(ws3.cell(w["row"], cols3["desc"]).value): w for w in p3["writes"]}
+    assert b3["Cáp CXV 2x2.5mm2"]["value"] == 9000, b3
+    assert "Cu/XLPE/PVC/FR 3C-25mm2" not in b3, "3C-25mm2 không được khớp cáp 2x2.5"
+    assert b3["Đèn LED downlight 12W"]["value"] == 85000, b3
+    assert "Bệ máy phát điện" not in b3 and "Tủ điện tổng MSB 2500A" not in b3, b3
+    unused = {it["desc"] for it in items if not it.get("_used")}
+    assert "Van cổng gang DN80" in unused, unused
+    # cột SUPP1 đã có dữ liệu ở nhóm -> sang SUPP2 (không ghi đè)
+    for w in ppr:
+        ws[w["addr"]] = 11111
+    p2 = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws, None), items, "NCC 2", "17.12")
+    ppr2 = [w for w in p2["writes"] if "PPR" in str(ws.cell(w["row"], D).value)]
+    assert ppr2 and all(w["addr"].startswith(chon_gia.col_letter(cols["SUPP"][1])) for w in ppr2), ppr2
+    return "điền giá NCC OK (%d ô BILL 4.5, %d ô BILL 4.3, %d hạng mục báo giá chưa dùng)" % (len(p["writes"]), len(p3["writes"]), len(unused))

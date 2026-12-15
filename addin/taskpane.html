@@ -129,6 +129,34 @@
         <button class="btn primary" id="g-apply">Áp dụng vào Excel</button>
       </div>
     </section>
+
+    <section class="card">
+      <h2>Điền giá NCC từ báo giá<button class="help-btn" title="Cách điền giá NCC" aria-label="Cách điền giá NCC">i</button></h2>
+      <ul class="rules help">
+        <li>Chọn file báo giá <b>Excel</b> của NCC: add-in tự tìm cột Mô tả / Đơn giá / ĐVT / Hãng, rồi dò <b>mọi sheet BILL có khung</b>.</li>
+        <li>Khớp theo <b>kích thước</b> (DN, D, AxB, mm², A…) phải trùng + từ khóa Việt/Anh + mã vật tư (Code1_Sys). Không dùng AI, không tốn token.</li>
+        <li>Ghi vào <b>SUPP trống thấp nhất của từng nhóm dòng</b> (SUPP1 → SUPP2…), giá là số gốc (không làm tròn, không nội suy); nhãn "NCC (hãng) dd.mm" xanh đậm ở dòng tiêu đề nhóm. Bỏ dòng Vật tư phụ.</li>
+        <li><b>Chắc chắn</b>: đã tick sẵn. <b>Cần xem</b> (quy đổi D↔DN, chỉ một bên ghi kích thước, nhiều giá gần giống): tự tick nếu đúng.</li>
+        <li>Báo giá PDF: mở PDF bằng Excel (Data → Get Data → From PDF) hoặc xuất sang Excel rồi chọn file đó.</li>
+      </ul>
+      <div class="row">
+        <label class="btn">Chọn báo giá…<input type="file" id="n-file" accept=".xlsx,.xlsm,.pdf" hidden></label>
+        <span class="muted" id="n-fname">Chưa chọn file</span>
+      </div>
+      <div class="grid2">
+        <label>Tên NCC (trên nhãn)<input id="n-ncc" placeholder="VD: NCC A"></label>
+        <label>Ngày báo giá (dd.mm)<input id="n-date"></label>
+      </div>
+      <div class="row end"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>
+    </section>
+    <section class="card hidden" id="n-result">
+      <div id="n-summary"></div>
+      <div id="n-detail"></div>
+      <div class="row end">
+        <button class="btn" id="n-undo" disabled>Hoàn tác lần điền</button>
+        <button class="btn primary" id="n-apply">Điền vào Excel</button>
+      </div>
+    </section>
   </main>
 
   <!-- ===================== HƯỚNG DẪN ===================== -->

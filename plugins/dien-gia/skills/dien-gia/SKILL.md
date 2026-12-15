@@ -17,6 +17,19 @@ Skill tự đủ để chạy độc lập: Phần E (chọn giá), F (vật tư
 4. Ghi: `python chon_gia.py "<file>.xlsx" --sheet ... --apply --out "<file mới>.xlsx"`. Chỉ thêm `--overwrite` khi người dùng ĐÃ ĐỒNG Ý ghi đè các ô trong `conflicts` (hỏi trước, liệt kê ô).
 5. Đọc lại xác minh (tính lại bằng LibreOffice): không có #REF!/#NAME?; P là tham chiếu ô đơn như `=T{n}`, không MAX/ROUND; dòng vật tư phụ đúng công thức + màu xanh.
 
+## Phần A – Điền giá NCC từ báo giá Excel vào SUPP (16.12.2026, `scripts/dien_ncc.py` – KHÔNG dùng AI)
+Add-in (tab Điền giá → "Điền giá NCC từ báo giá") và skill chạy chung mã: `python dien_ncc.py "<BOQ khung>.xlsx" "<báo giá>.xlsx" --ncc "Tên" [--date dd.mm]` (in kế hoạch JSON, không ghi).
+1. Đọc báo giá: mọi sheet; tự tìm hàng tiêu đề có cột Mô tả + Đơn giá (bỏ Thành tiền; đơn giá tách Vật tư/Nhân công thì lấy Vật tư), thêm ĐVT, Hãng, Quy cách/Model nếu có. Dòng có mô tả mà không có giá = tiêu đề nhóm của báo giá; dòng chỉ ghi quy cách (DN50…) ghép với tiêu đề đó. Báo giá PDF: chuyển sang Excel trước.
+2. Quét mọi sheet có nhóm FROM RATE SHEET; dòng hạng mục (có ĐVT) trong thân bill; bỏ dòng Vật tư phụ (Phần F). Dòng quy cách lấy tiêu đề cha làm ngữ cảnh.
+3. Khớp (không đoán): kích thước cùng loại phải trùng (DN, D/Ø, AxB – đảo chiều được, mm², A/kW/l/s, độ dày); khác -> loại. Mọi con số trong dòng báo giá phải có ở BOQ; mã hiệu chữ+số (AHU-2F-01, MCCP-SP.1) phải trùng; từ khóa Việt/Anh quy về chung (pipe=ống, valve=van, check valve=van 1 chiều…); mã vật tư cột Code1_Sys so với mã autocode gán cho dòng báo giá (trùng +, khác −).
+   - **Chắc chắn** (tick sẵn): kích thước + số + mã hiệu trùng, ≥85% từ của dòng báo giá có ở BOQ, một dòng mô tả BOQ (Việt hoặc Anh) được báo giá bao ≥75%, mã không mâu thuẫn, không có hạng mục báo giá khác gần bằng điểm mà khác giá.
+   - **Cần xem** (người dùng tick): quy đổi D↔DN ống nhựa, chỉ một bên ghi kích thước, báo giá có từ BOQ không có (VD "Van cổng gang" ↔ "Van cổng"), BOQ ghi rõ hơn (Cu/XLPE/PVC ↔ Cu/PVC), số khác một phần, nhiều giá gần giống.
+   - Soát trên BOQ thật (giá SUPP đã điền của team làm đáp án, 16.12.2026): ~3.600 ô, "chắc chắn" ~1.900 ô, sai giá ≈ 0 (các lệch còn lại do file đáp án lệch dòng).
+4. Cột đích theo TỪNG NHÓM DÒNG (giữa 2 dòng tiêu đề): SUPP thấp nhất mà mọi dòng hạng mục của nhóm còn trống và ô nhãn của nhóm trống (SUPP1 → SUPP2…). Hết cột -> báo, không ghi đè. Ô đã có dữ liệu lúc ghi -> bỏ qua, báo lại.
+5. Ghi: giá = SỐ gốc (không làm tròn, không nội suy – Phần G), Arial 10 đen căn phải. Nhãn "<NCC> (<hãng nhiều dòng nhất>) dd.mm" ở dòng tiêu đề nhóm, cột đích: Arial 10 xanh dương #0000FF đậm căn phải, không ghi đè nhãn cũ. Hãng khác hãng của nhãn -> ghi chú (comment) ở ô giá. Có nút Hoàn tác.
+6. Báo lại: số ô chắc chắn / cần xem theo sheet, danh sách hạng mục báo giá chưa khớp (điền tay). Sau đó chạy Phần E để cập nhật MAT rate.
+Chưa làm (để AI hỗ trợ sau): cụm "bao gồm" cộng nhiều thành phần, nội suy cáp theo lõi (Phần A.4–A.5 của skill dien-gia-pro), đọc trực tiếp PDF.
+
 ## Phần E – "Chọn giá" vào nhóm FROM RATE SHEET (MAT rate, LABOR rate)
 Cột được xác định bằng TIÊU ĐỀ (không giả định chữ cái cột): ô "FROM RATE SHEET" (MAT rate = cột đó, LABOR rate = cột kế), "UNIT RATE SELECTED" (MAT_SEL), SUPP1–7 = các cột sau FROM RATE SHEET tới trước "SUBC1", SUBC1 LABOR = cột thứ 2 của cụm SUBC1, "KHỐI LƯỢNG WEC", "ĐVT", mô tả. Với khung chuẩn hiện tại (khung-boq 14.12.2026): P/Q = FROM RATE SHEET, R:X = SUPP1–7, Z = SUBC1 LABOR, F = KL WEC, N = MAT_SEL. Nếu người dùng nói "tất cả" thì quét mọi sheet BILL x.y có nhóm FROM RATE SHEET.
 Phạm vi dòng: mọi dòng hạng mục (có ĐVT) trong phần thân bill, trước các mục "CHI PHÍ KHÁC"/"CÁC CÔNG VIỆC KHÁC" và dòng TỔNG CỘNG cuối cùng (tổng phụ giữa bill không chặn). Bỏ qua dòng tiêu đề nhóm (không có ĐVT).
