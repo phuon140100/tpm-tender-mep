@@ -185,6 +185,22 @@ async function main() {
     }
   } catch (e) { bad("form hao hụt", e); }
 
+  console.log("\n[8] Cột nhân công ghi \"NC + MTC\" (nhân công + máy thi công)");
+  try {
+    await call(`make_fixture.main_ncmtc("/work/fixture_ncmtc.xlsx")`);
+    const fx = py.FS.readFile("/work/fixture_ncmtc.xlsx");
+    const scanN = await scanWorkbook(py, fx);
+    const s0 = scanN.sheets[0];
+    if (!s0.frameable || s0.cols.lab !== "H") throw new Error(`không nhận cột NC + MTC: frameable=${s0.frameable} cols=${JSON.stringify(s0.cols)}`);
+    const { cfg, errors } = makeCfg(scanN, { project_name: "THỬ NC MTC", revision_label: "R1", rate_sheet: false, roles: defaultRoles(scanN), factors: {} });
+    if (!cfg) throw new Error("makeCfg: " + errors.join("; "));
+    py.FS.writeFile("/work/input.xlsx", fx);
+    const built = await buildFrame(py, cfg);
+    const items = built.report.total.items;
+    if (items !== 3) throw new Error("số dòng dựng khung = " + items + " (mong 3)");
+    ok("cột \"NC + MTC\" = nhân công: sheet dựng khung được, 3 dòng MEP");
+  } catch (e) { bad("NC + MTC", e); }
+
   console.log("\n[6] Luật gán mã theo khung làm giá chính thức (MIS VER 01)");
   try {
     ok(await call(`checks.check_autocode_ver01()`));

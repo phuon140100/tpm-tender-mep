@@ -110,11 +110,14 @@ def _sub_header(ws, r_sub, cols):
         if c.column >= a0:                                   # nhóm THÀNH TIỀN: chỉ lấy cột Tổng làm cột thành tiền chính
             if v.startswith("tong") or "total" in v:
                 cols["amt"] = L(c.column); sub = True
-            elif v.startswith(("vat tu", "nhan cong", "hao hut")) or "material" in v or "labo" in v:
+            elif v.startswith(("vat tu", "nhan cong", "hao hut", "nc", "mtc")) or "material" in v or "labo" in v:
                 sub = True
             continue
         if v.startswith("vat tu") or "material" in v: cols["mat"] = L(c.column); sub = True
-        elif v.startswith("nhan cong") or "labor" in v or "labour" in v: cols["lab"] = L(c.column); sub = True
+        # "NC + MTC" (nhân công + máy thi công) cũng là cột NHÂN CÔNG (alias TLDA 15.12.2026: trước đây không nhận -> sheet
+        # thiếu cột nhân công -> "Chưa có sheet MEP nào để dựng khung")
+        elif v.startswith("nhan cong") or "labor" in v or "labour" in v or re.match(r"(nc|mtc)\b", v) or "may thi cong" in v:
+            cols["lab"] = L(c.column); sub = True
         elif v.startswith("tong") or "total" in v: cols["tot"] = L(c.column); sub = True
         elif "transport" in v or v.startswith("van chuyen") or v.startswith("hao hut") or "wastage" in v:
             cols["trans"] = L(c.column); sub = True

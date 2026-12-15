@@ -429,5 +429,35 @@ def main_waste(out):
     wb.save(out)
 
 
+def main_ncmtc(out):
+    """Bẫy (15.12.2026 – alias TLDA): cột nhân công ghi "NC + MTC" (nhân công + máy thi công); 1 sheet duy nhất có mục
+    "PHẦN MEP" gộp nhiều hệ. Trước đây không nhận cột nhân công -> "Chưa có sheet MEP nào để dựng khung"."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "BOQ -Mau 1"
+    ws["A1"] = "BẢNG TỔNG KHỐI LƯỢNG"
+    for c, v in {"A": "STT", "B": "Nội dung công việc", "C": "Thông tin vật tư - thiết bị", "E": "Đơn vị", "F": "Khối lượng",
+                 "G": "Đơn giá (Chưa VAT)", "J": "Thành tiền (Chưa VAT)"}.items():
+        ws[f"{c}3"] = v
+    ws.merge_cells("C3:D3"); ws.merge_cells("G3:I3"); ws.merge_cells("J3:L3")
+    for c, v in zip("CDGHIJKL", ["Yêu cầu kỹ thuật", "Nguồn gốc", "Vật tư", "NC + MTC", "Tổng", "Vật tư", "NC + MTC", "Tổng"]):
+        ws[f"{c}4"] = v
+        ws.merge_cells(f"{c}4:{c}5")
+    for c in "ABEF":
+        ws.merge_cells(f"{c}3:{c}5")
+    rows = [("D", "PHẦN MEP", None, None), ("I", "Phần cấp nước", None, None), (1, "Ống nước PPR D25 PN10", "m", 16),
+            (2, "Phụ kiện", "m", 1), ("II", "Phần cấp điện", None, None), (3, "Ống luồn HDPE D65/50", "m", 20)]
+    r = 7
+    for stt, desc, unit, qty in rows:
+        ws[f"A{r}"], ws[f"B{r}"] = stt, desc
+        if unit:
+            ws[f"E{r}"], ws[f"F{r}"] = unit, qty
+            ws[f"I{r}"] = f"=G{r}+H{r}"
+            ws[f"J{r}"], ws[f"K{r}"], ws[f"L{r}"] = f"=F{r}*G{r}", f"=F{r}*H{r}", f"=F{r}*I{r}"
+        r += 1
+    ws[f"B{r}"], ws[f"L{r}"] = "TỔNG CỘNG TRƯỚC THUẾ", f"=SUBTOTAL(9,L7:L{r - 1})"
+    wb.save(out)
+
+
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "fixture_boq.xlsx")
