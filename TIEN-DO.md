@@ -34,7 +34,7 @@
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
   CONDPVC không tách theo hệ, tủ/bình chữa cháy = FEQUIP, cáp nguồn ELV/ĐHKK = CABS, cáp tín hiệu báo cháy = CABE,
-  cáp âm thanh = PA, louver = AIRG, quạt trần = SSSO. Chờ người dùng chốt theo khung nào.
+  cáp âm thanh = PA, louver = AIRG, quạt trần = SSSO. **Người dùng chốt 15.12.2026: GIỮ THEO MIS VER 01** (không đổi theo EHL).
 - v1.0.28 đã push, `npm test` 23/23 (phép thử gán mã 70 trường hợp). Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
 - 15.12.2026: người dùng tạo lại khung MIS bằng add-in v1.0.28 – 0 lỗi công thức, trùng từng ô với bản dựng cục bộ;
   người dùng đã tự kiểm mã sheet Lifts: ổn. Không còn việc dở cho MIS.
