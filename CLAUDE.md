@@ -3,6 +3,8 @@
 Repo này chứa **2 skill** của team Tender MEP – WEC và **add-in Excel** chạy CHÍNH mã của 2 skill đó.
 Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Code, claude.ai…) làm việc trên repo đều phải theo file này.
 
+> **Đầu mỗi phiên đọc thêm `TIEN-DO.md`** (sổ bàn giao – chủ repo dùng luân phiên nhiều tài khoản Claude). Cuối phiên hoặc khi người dùng báo sắp hết token: cập nhật `TIEN-DO.md`, commit + push.
+
 ## Cấu trúc
 | Đường dẫn | Vai trò |
 |---|---|
