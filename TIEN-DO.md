@@ -32,7 +32,8 @@
 
 ## Việc dở / ý tưởng tiếp theo
 - v1.0.28 đã push, `npm test` 23/23 (phép thử gán mã 70 trường hợp). Chờ người dùng chạy lại MIS bằng add-in (đóng/mở pane) và xác nhận.
-- Lifts: add-in dựng 3 dòng, VER 01 có 2 dòng (mô tả khác nhau) – chưa soi.
+- 15.12.2026: người dùng tạo lại khung MIS bằng add-in v1.0.28 – 0 lỗi công thức, trùng từng ô với bản dựng cục bộ;
+  người dùng đã tự kiểm mã sheet Lifts: ổn. Không còn việc dở cho MIS.
 - Cách so mã với file chuẩn: script so theo mô tả (Code1_Sys hàng 9) – viết lại khi cần, không commit file thật.
 
 ## Nhật ký phiên
