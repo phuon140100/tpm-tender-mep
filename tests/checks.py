@@ -549,6 +549,9 @@ def check_autocode_ver01():
           ("MVAC", "Van điều chỉnh lưu lượng (VCD)", [], "VCD"), ("MVAC", "Pressure independent control valve", [], "PICVVAL"),
           ("MVAC", "Check valve", [], "CHVAL"), ("MVAC", "Isolating valve", [], "CHVAL"),
           ("P", "Vòi nước + Van Khóa Water Tap + Isolation Valve", [], None),
+          ("MVAC", "Make-up water pipe (PPR, PN10)", [], "PPRP"),            # người dùng chốt 16.12.2026 (trước: DUCTINSU)
+          ("F", "Sign glass", [], "SGLS"), ("F", "Sight glass DN50", [], "SGLS"),   # mã mới SGLS (trước: FSTK/AEROSOL)
+          ("F", "Fire water pipe (SS 316, SCH40)", [], None),                # ống inox PCCC: giữ FSTK (người dùng chốt)
           ("MVAC", "Insect screen (I.S)", [], "ISN"), ("MVAC", "Air duct (GI sheet Z180)", [], "DUCT"), ("P", "Flanged adapter MJ Môí nối MJ", [], "FSMJ")]
     badp = [(s, h, w, parent_rule(s, h, c)) for s, h, c, w in pr if parent_rule(s, h, c) != w]
     assert not badp, ("tiêu đề cha đáng tin sai", badp)

@@ -708,7 +708,7 @@ def build_detail_sheet(ws, system, cfg, st, lay):
                 # mối nối MJ, cửa thăm sàn, chụp thông hơi, đồng hồ nước) -> lấy mã theo tiêu đề, kể cả khi đã có mã khác
                 # (người dùng duyệt 16.12.2026)
                 ov = parent_rule(psys, ptxt, heads_ctx[len(par_txt):])
-                if ov and code_fits(ov, psys):
+                if ov:                       # parent_rule đã là danh sách người dùng duyệt (VD ống PPR trong hệ điều hòa = PPRP)
                     if ov != had:
                         LOG["info"].append(f"{ws.title}!{D}{r}: dòng quy cách \"{str(dv)[:30]}\" theo tiêu đề cha \"{ptxt[:40]}\" -> {ov}"
                                            + (f" (trước: {had})" if had else ""))

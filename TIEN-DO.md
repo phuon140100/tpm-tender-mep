@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 15.12.2026 – v1.0.50)
+## Trạng thái (cập nhật 15.12.2026 – v1.0.51)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -51,6 +51,7 @@
 | 1.0.48 | Người dùng duyệt: dòng quy cách con (chỉ kích thước) chưa có mã lấy mã dòng cha ngay phía trên; mã theo hệ của tên vật tư trong tiêu đề, khác hệ thì để trống. Alias BNM: 22 dòng có mã (LOUVER/VCD/AIRG/DUCT), PKU 6 dòng PICVVAL; MIS/TGI/EHL/TLDA không đổi |
 | 1.0.49 | Người dùng chốt mã mới ISN (lưới chắn côn trùng), OCC (chụp lọc khử mùi), FSMJ (mối nối MJ). Danh sách 'Mã cần xem lại' (dòng quy cách có mã khác dòng cha – không tự đổi). Alias BNM: chỉ còn 4 dòng chưa mã (Temperature sensor, Cable/conduits). Đang chờ người dùng duyệt các nhóm trong danh sách xem lại |
 | 1.0.50 | Người dùng chốt: NRD, FMNZ, FCO, VCOWL, LOUVER->LOUV; tiêu đề cha đáng tin (van, ống ghi vật liệu, cách nhiệt, louver, lưới chắn…) quyết mã dòng quy cách; sensor/cable chưa mã -> MSENSOR/SUBM. 6 BOQ thật: 0 dòng chưa mã; còn 'Mã cần xem lại' phần lớn là mã hiện tại đúng |
+| 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 
 ## Việc dở / ý tưởng tiếp theo
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):

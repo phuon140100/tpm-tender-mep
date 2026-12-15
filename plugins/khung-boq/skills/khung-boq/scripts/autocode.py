@@ -314,7 +314,8 @@ GLOBAL = [
     (r"odou?r control cap|chup (loc )?(xu ly )?khu mui", "OCC"),
     (r"flanged (socket|adapter) mj|\bmoi noi (mat bich )?mj\b", "FSMJ"),
     (r"^\W*(floor )?clean ?out|^\W*(nap|cua) (thong tac|thao tac|ve sinh) san", "FCO"),     # người dùng chốt 16.12.2026
-    (r"vent cowl|chup thong hoi", "VCOWL"),                                                   # người dùng chốt 16.12.2026
+    (r"vent cowl|chup thong hoi", "VCOWL"),
+    (r"sig(ht|n) glass|kinh quan sat", "SGLS"),                                                # người dùng chốt 16.12.2026 ("Sign glass" = lỗi gõ của CĐT)                                                   # người dùng chốt 16.12.2026
     (r"^\W*(water meter|dong ho nuoc)", "WM"),
 ]
 _G = [(re.compile(p), c) for p, c in GLOBAL]
@@ -533,12 +534,12 @@ _VALVE_HEAD = re.compile(r"\b(gate|check|ball|butterfly|globe|foot|float|safety|
                          r"pressure (reducing|relief|regulating)|isol\w*ting)\b.{0,15}valve|\bvalve\b|y.?strainer|automatic air vent"
                          r"|flexible connector|^\W*van\b(?! gio)|^\W*y loc|^\W*khop noi mem")
 _PIPE_HEAD = re.compile(r"\bpipe|^\W*(duong )?ong\b(?! gio)")
-_MATERIAL = [(r"\bhdpe\b", {"P": "HDPEP", "F": "HDPEP"}), (r"\bcpvc\b", {"P": "CPVCP"}), (r"\bppr\b", {"P": "PPRP"}),
+_MATERIAL = [(r"\bhdpe\b", {"P": "HDPEP", "F": "HDPEP"}), (r"\bcpvc\b", {"P": "CPVCP"}), (r"\bppr\b", {"P": "PPRP", "MVAC": "PPRP"}),
              (r"\bupvc\b|\bpvc\b", {"P": "uPVCP"}), (r"\bgang\b|cast iron|ductile", {"P": "PGANG"}),
              (r"\binox\b|stainless", {"P": "PINOX"}),
              (r"black steel|\bthep\b|\bsteel\b|\bstk\b|\bg\.?i\b|ma kem|galvani", {"P": "PSTK", "F": "FSTK"})]
 _INSUL_HEAD = re.compile(r"insulat|cach nhiet")
-_TRUST_CODES = {"LOUV", "ISN", "NRD", "MFD", "DUCT", "FMNZ", "FSMJ", "FCO", "VCOWL", "WM", "OCC"}
+_TRUST_CODES = {"LOUV", "ISN", "NRD", "MFD", "DUCT", "FMNZ", "FSMJ", "FCO", "VCOWL", "WM", "OCC", "SGLS"}
 
 
 def parent_rule(system, heading, contexts=()):

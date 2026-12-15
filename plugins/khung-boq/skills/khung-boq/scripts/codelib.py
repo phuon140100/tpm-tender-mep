@@ -148,6 +148,7 @@ LIB = [
     ('C', 'AEROSOL', 'Aerosol system', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'FM200', 'FM200 system', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'FMNZ', 'Đầu phun FM200', 'F', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
+    ('C', 'SGLS', 'Kính quan sát dòng chảy (Sight glass)', 'F', None, 'PRE*NTP', 'PrelimxNTP'),   # người dùng chốt 16.12.2026
     ('C', 'FDOOR', 'Cửa sập chống cháy', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'PFEX', 'Thiết bị chữa cháy cầm tay', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
     ('C', 'FHYDR', 'Trụ chữa cháy', 'F', None, 'PRE*NTP', 'PrelimxNTP'),
