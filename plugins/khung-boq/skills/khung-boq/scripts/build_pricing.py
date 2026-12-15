@@ -339,7 +339,32 @@ def is_item_row(ws, r, first, lay):
     if unit is None or (isinstance(unit, str) and (unit.strip() in ("", "…", "...") or re.match(r"(?i)\s*(note|ghi ch)", unit))):
         return False
     amt = ws[f"{lay.amt}{r}"].value
+    if is_excluded(amt):
+        return False
     return not (isinstance(amt, str) and "SUBTOTAL" in amt.upper())
+
+
+def is_excluded(v):
+    """Ô Thành tiền CĐT ghi CHỮ (không phải công thức/số): "Excluded", "By Civil", "N/A", "Not included", "Loại trừ"…
+    = hạng mục CĐT đã loại trừ -> KHÔNG dựng khung giá, chép nguyên chữ sang Thành tiền WEC (chốt 15.12.2026 – đối chiếu
+    file làm bằng skill BOQ Bãi Nồm: bệ móng thiết bị, hố ga, hố đồng hồ nước "Excluded / by Civil")."""
+    if not isinstance(v, str):
+        return False
+    t = v.strip()
+    if not t or t.startswith("=") or t in ("-", "…", "..."):
+        return False
+    return bool(EXCL_RX.search(t))
+
+
+EXCL_RX = re.compile(r"(?i)exclu|\bby\s+(civil|others?|owner|employer|client|architect|id|main\s*con)|not\s+(included|applicable|in\s+contract|required)"
+                     r"|^\s*n\s*/?\s*a\s*$|\bnic\b|lo[aạ]i\s*tr[uừ]|kh[oô]ng\s*bao\s*g[oồ]m|kh[oô]ng\s*thu[oộ]c|do\s+.{0,30}th[uự]c\s*hi[eệ]n")
+
+
+def text_amount(v):
+    """Ô Thành tiền CĐT là CHỮ nhưng KHÔNG phải loại trừ (VD "Rate only, no total amount" – chỉ báo đơn giá):
+    VẪN dựng khung đơn giá, GIỮ NGUYÊN chữ ở Thành tiền (CĐT + WEC), KHÔNG có FOR SUMIF (không cộng tổng) – như file skill."""
+    return isinstance(v, str) and v.strip() and not v.startswith("=") and not is_excluded(v) \
+        and not re.fullmatch(r"[\d.,\s()\-…]+", v.strip()) and "SUBTOTAL" not in v.upper()
 
 
 def build_detail_sheet(ws, system, cfg, st, lay):
@@ -455,6 +480,10 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             if not own:
                 style_like(ws[f"{QW}{r}"], ws[f"{Q}{r}"])
                 style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
+                if is_excluded(av):
+                    ws[f"{AW}{r}"] = av              # "Excluded" -> Thành tiền WEC cũng "Excluded"
+            if is_excluded(av) and ws[f"{U}{r}"].value:
+                st["excluded"] = st.get("excluded", 0) + 1
             continue
         sys_count[row_sys] += 1
 
@@ -479,7 +508,15 @@ def build_detail_sheet(ws, system, cfg, st, lay):
         ws[f"{LAB}{r}"] = f"=ROUND({W['LAB_SEL']}{r}*${P['W']}$2,0)"
         # Tổng = VT + NC (+ Vận chuyển nếu form có cột này – người làm giá tự nhập, khung không điền)
         ws[f"{TOT}{r}"] = f"={MAT}{r}+{LAB}{r}" + (f"+{lay.trans}{r}" if lay.trans else "")
-        if own:
+        ronly = text_amount(av)
+        if ronly:
+            if not own:
+                style_like(ws[f"{AW}{r}"], ws[f"{AMT}{r}"])
+                ws[f"{AW}{r}"] = av                   # "Rate only…" -> Thành tiền WEC cũng giữ chữ
+            st["rate_only"] = st.get("rate_only", 0) + 1
+            if not re.search(r"(?i)rate\s*only|ch[iỉ]\s*(b[aá]o|cung\s*c[aấ]p|l[aấ]y)\s*đ?[oơ]n\s*gi[aá]", av):
+                LOG["warn"].append(f"{ws.title}!{AMT}{r}: Thành tiền CĐT ghi chữ \"{av.strip()[:40]}\" -> dựng đơn giá, KHÔNG cộng tổng (kiểm tra lại)")
+        elif own:
             # Thành tiền của form = KL nhà thầu × Tổng (N(): ô KL nhà thầu trống "" không gây #VALUE!)
             ws[f"{AMT}{r}"] = f"=N({QW}{r})*{TOT}{r}"
         else:
@@ -524,10 +561,13 @@ def build_detail_sheet(ws, system, cfg, st, lay):
             else:
                 st["nocode"] += 1
                 LOG["nocode"].append(f"{ws.title}!{D}{r}: {str(dv)[:70]}")
-        ws[f"{W['FACTOR']}{r}"] = f"=VLOOKUP({W['CODE']}{r},INDEX!$C$5:$M$400,10,0)"   # như MIS: thiếu mã -> #N/A để buộc gán mã
+        # như MIS: thiếu mã -> #N/A để buộc gán mã. IF(…="",NA(),…): Excel VLOOKUP với ô mã TRỐNG khớp dòng trống trong INDEX
+        # và trả 0 -> giá chọn = giá × 0 = 0 KHÔNG báo lỗi (lỗi thật, file thử 15.12.2026) – chốt 15.12.2026
+        ws[f"{W['FACTOR']}{r}"] = f'=IF({W["CODE"]}{r}="",NA(),VLOOKUP({W["CODE"]}{r},INDEX!$C$5:$M$400,10,0))'
         qwx = f"N({QW}{r})" if own else f"{QW}{r}"
-        ws[f"{W['SUM_MAT']}{r}"] = f"={qwx}*{MAT}{r}"
-        ws[f"{W['SUM_LAB']}{r}"] = f"={qwx}*{LAB}{r}"
+        if not ronly:                                 # dòng "Rate only": không cộng vào INDEX
+            ws[f"{W['SUM_MAT']}{r}"] = f"={qwx}*{MAT}{r}"
+            ws[f"{W['SUM_LAB']}{r}"] = f"={qwx}*{LAB}{r}"
         for c in (W["MAT_SEL"], W["LAB_SEL"], W["SUM_MAT"], W["SUM_LAB"]):
             ws[f"{c}{r}"].number_format, ws[f"{c}{r}"].font = NUM, FONT_PRICE
             ws[f"{c}{r}"].alignment = ALIGN_R

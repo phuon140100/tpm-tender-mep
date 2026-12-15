@@ -88,7 +88,7 @@ def check_frame(path, rate):
     assert ws[f"H{r}"].value == f"=ROUND(O{r}*$N$2,0)", ws[f"H{r}"].value
     assert ws[f"I{r}"].value == f"=G{r}+H{r}" and ws[f"J{r}"].value == f"=E{r}*I{r}" and ws[f"K{r}"].value == f"=F{r}*I{r}"
     assert ws[f"F{r}"].value is None, "KL WEC là ô nhập tay – để trống"
-    assert ws[f"{FAC}{r}"].value == f"=VLOOKUP({CODE}{r},INDEX!$C$5:$M$400,10,0)", ws[f"{FAC}{r}"].value
+    assert ws[f"{FAC}{r}"].value == f'=IF({CODE}{r}="",NA(),VLOOKUP({CODE}{r},INDEX!$C$5:$M$400,10,0))', ws[f"{FAC}{r}"].value
     # Hệ số: 0.000, canh giữa (chốt 15.12.2026)
     assert ws[f"{FAC}{r}"].number_format == "0.000" and ws[f"{FAC}{r}"].alignment.horizontal == "center", ws[f"{FAC}{r}"].alignment.horizontal
     assert ws[f"{SM}{r}"].value == f"=F{r}*G{r}" and ws[f"{SL}{r}"].value == f"=F{r}*H{r}"
@@ -336,6 +336,14 @@ def check_frame_multi(path, report):
     H = {ws.cell(9, c).value: c for c in range(15, 45) if ws.cell(9, c).value}
     code_c = H["Code1_Sys"]
     assert ws.cell(16, code_c).value is None and ws[f"L16"].value is None, "dòng ĐVT 'Note' không phải hạng mục"
+    # dòng Thành tiền "Excluded" (CĐT loại trừ, by Civil): KHÔNG dựng khung giá, giữ chữ Excluded (chốt 15.12.2026)
+    rx = next(rr for rr in range(11, ws.max_row + 1) if str(ws[f"C{rr}"].value).startswith("Concrete plinth"))
+    assert ws[f"L{rx}"].value == "Excluded" and ws[f"H{rx}"].value is None and ws.cell(rx, code_c).value is None, (ws[f"L{rx}"].value, ws[f"H{rx}"].value)
+    assert not (ws.cell(rx, code_c).border.left and ws.cell(rx, code_c).border.left.style), "dòng Excluded không kẻ ô vùng làm việc"
+    # dòng "Rate only, no total amount": VẪN dựng đơn giá, giữ chữ ở Thành tiền, KHÔNG có FOR SUMIF
+    ro = next(rr for rr in range(11, ws.max_row + 1) if str(ws[f"C{rr}"].value).startswith("ATS module"))
+    assert ws[f"H{ro}"].value == f"=ROUND(O{ro}*$O$2,0)" and ws[f"L{ro}"].value == "Rate only, no total amount", (ws[f"H{ro}"].value, ws[f"L{ro}"].value)
+    assert ws.cell(ro, H["FOR SUMIF"]).value is None, "Rate only: không cộng tổng"
     # hệ theo mục: RATE ghi hệ từng dòng – cáp dưới "Cable for ACMV system" vẫn là E; FCU -> MVAC; PPR -> P; bình CC -> F
     rt = wb["RATE"]
     sysd = {rt.cell(i, 2).value: rt.cell(i, 23).value for i in range(6, rt.max_row + 1) if rt.cell(i, 2).value}   # W = HỆ

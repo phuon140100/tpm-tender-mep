@@ -263,6 +263,8 @@ def main_multi(out):
         (None, "DN100", "DN100", "pcs", 4),                                     # cùng "DN100" nhưng là VAN -> dòng RATE riêng
         ("B.4", "FIRE PROTECTION SYSTEM", "HỆ THỐNG PHÒNG CHÁY CHỮA CHÁY", None, None),
         (None, "Portable fire extinguisher 4kg", "Bình chữa cháy xách tay 4kg", "pcs", 20),
+        (None, "Concrete plinth for pumps", "Bệ bê tông cho bơm", "lot", 1),   # bẫy: Thành tiền "Excluded" -> không dựng khung
+        (None, "ATS module (future)", "Tủ ATS (tương lai)", "set", 1),          # bẫy: "Rate only" -> dựng đơn giá, không cộng tổng
     ]
     r, heads = 11, []
     for stt, en, vi, unit, qty in rows:
@@ -280,6 +282,10 @@ def main_multi(out):
             ws[f"L{r}"] = f"=IF(ISNUMBER(G{r}),K{r}*G{r},0)"
         elif stt and stt != "SUB":
             heads.append(r)
+        if en.startswith("Concrete plinth"):
+            ws[f"L{r}"], ws[f"M{r}"] = "Excluded", "by Civil"
+        if en.startswith("ATS module"):
+            ws[f"L{r}"] = "Rate only, no total amount"
         r += 1
     tot = r + 1
     ws[f"C{tot}"], ws[f"D{tot}"] = "BILL NO. 5- MEP WORKS", "BẢNG SỐ 5 - CÔNG TÁC CƠ ĐIỆN"
