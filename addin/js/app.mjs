@@ -483,8 +483,10 @@ async function widenPane() {
   try {
     const tp = Office.extensionLifeCycle && Office.extensionLifeCycle.taskpane;
     if (!tp || !tp.setWidth || !Office.context.requirements.isSetSupported("TaskPaneApi", "1.1")) return;
-    if (window.innerWidth >= 600) return;
-    for (const w of [660, 600, 540, 480, 420]) {
+    // ~1/4 màn hình (khoảng 460px): đủ xem trọn bố cục mà không chiếm chỗ làm việc trên bảng tính (chốt 15.12.2026 – 660px quá rộng)
+    const target = Math.max(400, Math.min(460, Math.round((window.screen.availWidth || 1600) * 0.26)));
+    if (window.innerWidth >= target - 20) return;
+    for (const w of [target, 420, 400]) {
       if (w <= window.innerWidth) break;
       try { await tp.setWidth(w); } catch { /* ngoài khoảng cho phép */ }
       await new Promise((r) => setTimeout(r, 250));
