@@ -319,6 +319,7 @@ def read_quote_full(path):
                           "brand": str(g("brand") or "").strip(), "ref": f"{ws.title}!{i + 1}",
                           "qty": q if is_num(q) and q > 0 else None, "amount": a if is_num(a) and a > 0 else None,
                           "fee": bool(_FEE.search(" " + norm(ds) + " "))})
+            pack_info(items[-1])
         info.append(f"Sheet '{ws.title}': {sum(1 for x in items if x['ref'].startswith(ws.title + '!'))} hạng mục có giá "
                     f"(cột mô tả {col_letter(cols['desc'] + 1)}, đơn giá {col_letter(cols['price'] + 1)})")
     return items, quote_warnings(texts) + info, totals
@@ -418,6 +419,7 @@ def read_pdf_lines(pages):
             items.append({"desc": text, "text": full, "price": sp["price"], "unit": sp["unit"], "brand": "",
                           "ref": f"PDF tr.{pn}", "qty": sp["qty"], "amount": sp["amount"],
                           "fee": bool(_FEE.search(" " + norm(text) + " "))})
+            pack_info(items[-1])
         info.append(f"Trang {pn}: {len(items) - n0} hạng mục có SL x đơn giá = thành tiền")
     return items, quote_warnings([x for pg in pages for x in pg]) + info, totals
 
@@ -611,9 +613,11 @@ def make_label(brand, date, ncc="", multi=False, discount=None, suffix=""):
     return lab + (str(suffix).strip() if suffix else "")
 
 
-def price_formula(p, factor=None):
-    """Số gốc dạng công thức, KHÔNG ROUND/MAX: =25000 ; nhân PRELIM: =25000*1.05."""
+def price_formula(p, factor=None, div=None):
+    """Số gốc dạng công thức, KHÔNG ROUND/MAX: =25000 ; nhân PRELIM: =25000*1.05 ; quy đổi đơn vị: =580000/8 (=580000/8*1.05)."""
     body = str(int(p)) if float(p).is_integer() else repr(float(p))
+    if div:
+        body += f"/{div:g}"
     return "=" + body if not factor else f"={body}*{factor:g}"
 
 
@@ -722,18 +726,27 @@ def plan_sheet(g, items, ncc, date, opts=None):
             note = f"Hãng: {it['brand']}" if it["brand"] and norm(it["brand"]) != norm(brand) else ""
             old = g.formula(r, col) or g.value(r, col)
             ub, uq = unit_class(g.value(r, U)), unit_class(it.get("unit"))
-            unit_bad = bool(ub and uq and ub != uq)
-            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": it["price"], "formula": price_formula(it["price"]),
+            div = unit_conv(g.value(r, U), it)
+            unit_bad = bool(ub and uq and ub != uq) and not div
+            why = m["why"]
+            if div:
+                pk = it["pack"]
+                why = (why + ", " if why else "") + (f"quy đổi: 1 {it.get('unit') or 'cây'} = {div:g} m -> giá ÷ {div:g}" if pk["kind"] == "len"
+                                                     else f"quy đổi: 1 {it.get('unit') or 'tấm'} = {div:g} m2 -> giá ÷ {div:g}")
+            elif unit_bad:
+                why = (why + ", " if why else "") + f"ĐVT khác: BOQ {g.value(r, U)} / báo giá {it.get('unit')} (báo giá không ghi quy cách để quy đổi)"
+            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": it["price"] / div if div else it["price"],
+                                  "formula": price_formula(it["price"], div=div), "_div": div,
                                   "group": gid, "sure": m["level"] == "sure" and not unit_bad, "score": m["score"],
-                                  "why": ((m["why"] + ", ") if m["why"] else "") + f"ĐVT khác: BOQ {g.value(r, U)} / báo giá {it.get('unit')}" if unit_bad else m["why"],
+                                  "why": why,
                                   "_bq": qty_of(r),
                                   "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"],
                                   "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"]})
             it["_used"] = True
             bq = qty_of(r)
-            if it.get("qty") and bq and abs(it["qty"] - bq) > 1e-6:
+            if it.get("qty") and bq and abs(it["qty"] * (div or 1) - bq) > 1e-6:
                 w_ = out["writes"][-1]                 # chỉ ghi chú, không đổi mức chắc chắn
-                w_["why"] = (w_["why"] + ", " if w_["why"] else "") + f"SL báo giá {it['qty']:g} ≠ KL BOQ {bq:g}"
+                w_["why"] = (w_["why"] + ", " if w_["why"] else "") + f"SL báo giá {it['qty'] * (div or 1):g} ≠ KL BOQ {bq:g}"
         # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
         labels = {}
         for r, _, _ in hits:
@@ -781,6 +794,64 @@ def unit_class(u):
     return None
 
 
+# ---- quy đổi đơn vị theo QUY CÁCH ĐÓNG GÓI ghi trong báo giá (chốt 16.12.2026, người dùng yêu cầu):
+#  báo giá tính theo cây/ống/thanh/cuộn và ghi "1 cây = 8m", "cây 5,8m", "dài 6m", "L=4m", "8m/cây", "cuộn 15m" -> BOQ tính m:
+#  giá/m = giá ÷ chiều dài (ghi công thức =580000/8). Báo giá theo tấm ghi kích thước (1220x2440, 1,22x2,44m) -> BOQ m2: giá ÷ diện tích.
+_NUMP = r"(\d+(?:[.,]\d+)?)"
+_PACK_LEN = [
+    re.compile(r"\b1\s*(?:cay|ong|thanh|cuon|roll|coil)\s*(?:=|la|dai|:)\s*" + _NUMP + r"\s*(?:m|met)\b(?![m23²³])"),
+    re.compile(r"\b(?:cay|ong|thanh|cuon|roll|coil|chieu dai|dai|length|l)\s*(?:=|:|dai)?\s*" + _NUMP + r"\s*(?:m|met)\b(?![m23²³])"),
+    re.compile(_NUMP + r"\s*(?:m|met)\s*/\s*(?:cay|ong|thanh|cuon|roll|coil)\b"),
+]
+_PACK_AREA = re.compile(r"\b(?:tam\s*)?" + _NUMP + r"\s*(mm|m)?\s*x\s*" + _NUMP + r"\s*(mm|m)\b")
+
+
+def _f(x):
+    return float(str(x).replace(",", "."))
+
+
+def pack_info(it):
+    """Đọc quy cách đóng gói của hạng mục báo giá; gắn it['pack'] = {'kind': 'len'|'area', 'val': số, 'txt': cụm chữ}
+    và bỏ cụm đó khỏi it['text'] (tránh số chiều dài/kích thước tấm làm lệch phép khớp kích thước/số)."""
+    cls = unit_class(it.get("unit"))
+    if cls not in ("cay", "cuon", "tam", None):
+        return it
+    t = norm(it["text"])
+    if cls in ("cay", "cuon", None):
+        vals, hit = set(), None
+        for rx in _PACK_LEN:
+            for m in rx.finditer(t):
+                v = _f(m.group(1))
+                if 0.5 <= v <= 1000:
+                    vals.add(v)
+                    hit = hit or m.group(0)
+        if len(vals) == 1 and (cls or re.search(r"\b(cay|ong|thanh|cuon|roll|coil)\b", t)):
+            it["pack"] = {"kind": "len", "val": vals.pop(), "txt": hit}
+    if cls in ("tam", None) and "pack" not in it:
+        m = _PACK_AREA.search(t)
+        if m and (cls == "tam" or "tam" in t):
+            a, b = _f(m.group(1)), _f(m.group(3))
+            u = m.group(4) or m.group(2) or "mm"
+            area = a * b / 1e6 if u == "mm" else a * b
+            if 0.05 <= area <= 50:
+                it["pack"] = {"kind": "area", "val": round(area, 4), "txt": m.group(0)}
+    if "pack" in it:
+        it["text"] = re.sub(re.escape(it["pack"]["txt"]), " ", t, count=1)
+    return it
+
+
+def unit_conv(boq_unit, it):
+    """Hệ số chia giá báo giá để ra đơn vị BOQ (None: không cần / không quy đổi được)."""
+    ub, uq, pk = unit_class(boq_unit), unit_class(it.get("unit")), it.get("pack")
+    if not pk or ub == uq:
+        return None
+    if pk["kind"] == "len" and ub == "dai":
+        return pk["val"]
+    if pk["kind"] == "area" and ub == "dt":
+        return pk["val"]
+    return None
+
+
 def _amount(it):
     if it.get("amount"):
         return it["amount"]
@@ -823,11 +894,12 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
         if len(lst) < 2 or not it.get("qty"):
             continue
         bqs = [w.get("_bq") for _, w in lst]
-        if all(bqs) and abs(sum(bqs) - it["qty"]) <= max(1e-6, 1e-6 * it["qty"]):
+        iq = it["qty"] * (lst[0][1].get("_div") or 1)          # SL báo giá quy về đơn vị BOQ (cây x 8 m)
+        if all(bqs) and abs(sum(bqs) - iq) <= max(1e-6, 1e-6 * iq):
             for _, w in lst:
                 w["why"] = (w["why"] + ", " if w["why"] else "") + f"{len(lst)} dòng BOQ chung 1 dòng báo giá (tổng SL {it['qty']:g} khớp)"
             continue
-        exact = [x for x in lst if x[1].get("_bq") and abs(x[1]["_bq"] - it["qty"]) <= 1e-6]
+        exact = [x for x in lst if x[1].get("_bq") and abs(x[1]["_bq"] - iq) <= 1e-6]
         best = max(exact or lst, key=lambda x: (x[1]["sure"], x[1]["score"]))
         for p, w in lst:
             if w is not best[1]:
@@ -866,10 +938,11 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
         for w in p["writes"]:
             it = items[w.pop("_item")]
             w.pop("_bq", None)
+            div = w.pop("_div", None)
             fx = round(1 + add[id(it)], 2) if id(it) in add else None
             if fx and fx != 1:
-                w["formula"] = price_formula(it["price"], fx)
-                w["value"] = it["price"] * fx
+                w["formula"] = price_formula(it["price"], fx, div)
+                w["value"] = it["price"] / (div or 1) * fx
             if it.get("_bad") and w["sure"]:
                 w["sure"], w["why"] = False, "SL x đơn giá ≠ thành tiền ở báo giá" + (", " + w["why"] if w["why"] else "")
             elif chk["ok"] is False and w["sure"]:

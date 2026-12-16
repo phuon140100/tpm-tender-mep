@@ -871,6 +871,20 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     Pu = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Van cổng DN100 cây 2 1.500.000 3.000.000", "Tổng cộng: 3.000.000"]])
     wu_ = [w for x in Pu["sheets"] for w in x["writes"] if "Van cổng" in w["boq"]]
     assert wu_ and not wu_[0]["sure"] and "ĐVT khác" in wu_[0]["why"], wu_
+    # (16.12.2026, người dùng yêu cầu) báo giá theo cây/ống ghi chiều dài -> tự quy đổi về giá/m của BOQ
+    pi = lambda txt, u: dien_ncc.pack_info({"text": txt, "unit": u})
+    assert pi("Ống đồng D9.52 (1 cây = 8m)", "cây")["pack"]["val"] == 8
+    assert pi("Ống đồng 15.88 dạng cây dài 5,8m", "cây")["pack"]["val"] == 5.8
+    assert pi("Ống uPVC D110 L=4m", "ống")["pack"]["val"] == 4
+    assert pi("Ống đồng cuộn 15m 6.35", "cuộn")["pack"]["val"] == 15
+    assert pi("Tấm cách nhiệt 1220x2440mm dày 25", "tấm")["pack"] == {"kind": "area", "val": 2.9768, "txt": "1220x2440mm"}
+    assert "pack" not in pi("Ống uPVC D110", "m") and "pack" not in pi("Van cổng DN100", "cái"), "ĐVT m/cái: không quy đổi"
+    assert "8" not in dien_ncc.numbers(pi("Ống đồng D9.52 (1 cây = 8m)", "cây")["text"]), "bỏ số chiều dài khỏi phép khớp"
+    Pc = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {},
+                       [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Ống uPVC D110 (1 cây = 4m) cây 10 240.000 2.400.000", "Tổng cộng: 2.400.000"]])
+    wc = [w for w in Pc["sheets"][0]["writes"] if "uPVC" in w["boq"]]
+    assert wc and wc[0]["formula"] == "=240000/4" and wc[0]["value"] == 60000 and "quy đổi" in wc[0]["why"] and "ĐVT khác" not in wc[0]["why"], wc
+    assert dien_ncc.price_formula(580000, 1.05, 8) == "=580000/8*1.05"
     # (1) PRELIM theo phạm vi: phí kiểm định van chỉ nhân cho van; vận chuyển nhân cho mọi hạng mục
     Ps = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"},
                        pq(tot_q, ["2 Van cổng DN100 cái 2 1.500.000 3.000.000", "3 Phí kiểm định van cổng lô 1 300.000 300.000",
