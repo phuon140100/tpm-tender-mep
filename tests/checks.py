@@ -975,6 +975,20 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
                                                               "1 Cáp CXV 2x2.5mm2 m 7 10.000"]])
     wo = [w for w in Po["sheets"][0]["writes"] if "2.5" in w["boq"]]
     assert wo and not wo[0]["sure"] and "OCR" in wo[0]["why"], wo
+    # PDF mô tả nhiều dòng: hạng mục chỉ ghi "Model…", Q/H nằm ở dòng SAU dòng giá; bảng bơm có cột Q(m3/h) H(m)
+    pi_, _, _ = D.read_pdf_lines([["STT MÔ TẢ SL ĐƠN GIÁ THÀNH TIỀN", "Bơm lọc trục ngang hiệu A",
+                                    "1 Model: XY10-3 * C/O: X 2 15.000.000 30.000.000", "Q = 12 m/h, H = 30 m", "Motor: 4 kW"]])
+    assert len(pi_) == 1 and D.qh(pi_[0]["text"]) == {(12.0, 30.0)} and "Bơm lọc" in pi_[0]["text"], pi_
+    pc_, _, _ = D.read_pdf_lines([["STT HỆ THỐNG MODEL Q(m3/h) H(m) S.lg Đơn giá Thành tiền",
+                                    "5 Bơm chìm 9 25 ABC.40.40 2 15.000.000 30.000.000"]])
+    assert D.qh(pc_[0]["text"]) == {(9.0, 25.0)}, pc_
+    assert sc_("Booster pump BP-01: Q=15 m3/h, H=60m", "Bơm trục đứng Model ZZ32-6 Q=15 m3/h H=60m")[1] == "review", "Q/H trùng, model hãng khác mã BOQ"
+    # phụ kiện đi kèm (khớp nối nhanh ngay dưới bơm) cộng vào giá bơm, luôn cần xem
+    ia_ = [{"desc": "Bơm chìm 9 25 ABC.40", "qty": 2, "price": 15000000}, {"desc": "Khớp nối nhanh Auto coupling DN40", "qty": 2, "price": 2500000}]
+    D.mark_accessories(ia_)
+    assert ia_[0]["acc"] == [1] and ia_[1]["acc_of"] == 0
+    assert D.price_formula(15000000, 1.02, add=[2500000]) == "=(15000000+2500000)*1.02" and D.price_formula(15000000, add=[2500000]) == "=15000000+2500000"
+    assert D.price_value(15000000, None, add=[2500000]) == 17500000
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 
