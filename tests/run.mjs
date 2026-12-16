@@ -93,6 +93,21 @@ async function main() {
           py.globals.set("PAGES", JSON.stringify(pages));
           ok(await call(`checks.check_pdf(PAGES, "/work/k_${tag}.xlsx")`));
         } catch (e) { bad("PDF", e); }
+        try {   // (16.12.2026) OCR PDF scan: ghép chữ OCR theo hàng bảng (mốc = cụm số), lượt OCR chữ số thay số đọc sai
+          const { linesFromOcr, mergeOcr } = await import("../addin/js/pdftext.mjs");
+          const W = (t, x0, y0, x1, y1) => ({ text: t, bbox: { x0, y0, x1, y1 } });
+          const words = [W("1", 10, 100, 25, 130), W("Cáp", 60, 80, 120, 110), W("chống", 130, 80, 220, 110), W("cháy", 230, 80, 300, 110),
+            W("Cu/Mica/LSZH", 60, 120, 260, 150), W("4x35mm?", 270, 120, 380, 150), W("m", 500, 100, 520, 130),
+            W("L", 600, 100, 640, 130), W("523.301", 700, 100, 820, 130), W("30.351.458", 900, 100, 1060, 130),
+            W("2", 10, 200, 25, 230), W("Cáp", 60, 200, 120, 230), W("Cu/PVC", 130, 200, 230, 230), W("16mm2", 240, 200, 330, 230),
+            W("m", 500, 200, 520, 230), W("470", 600, 200, 650, 230), W("15.000", 700, 200, 800, 230), W("7.050.000", 900, 200, 1040, 230)];
+          const nums = [{ text: "58", bbox: { x0: 600, y0: 101, x1: 640, y1: 129 }, confidence: 96 }];
+          const L = linesFromOcr(mergeOcr(words, nums));
+          const r1 = L.find((l) => l.includes("523.301")), r2 = L.find((l) => l.includes("15.000"));
+          if (!r1 || !/Cáp chống cháy/.test(r1) || !/Cu\/Mica\/LSZH 4x35mm2/.test(r1) || !/ 58 523\.301 30\.351\.458$/.test(r1)) throw new Error("dòng 2 tầng: " + JSON.stringify(L));
+          if (!/^2 Cáp Cu\/PVC 16mm2 m 470 15\.000 7\.050\.000$/.test(r2)) throw new Error("dòng thường: " + JSON.stringify(L));
+          ok("OCR: ghép dòng bảng scan + lượt chữ số");
+        } catch (e) { bad("OCR ghép dòng", e); }
       }
     } catch (e) { bad("dựng khung " + tag, e); continue; }
 

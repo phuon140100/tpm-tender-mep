@@ -149,6 +149,8 @@
         <label>Hãng trên nhãn<input id="n-brand" placeholder="Trống: theo cột Hãng của báo giá"></label>
         <label>Chiết khấu % (chỉ khi báo giá nêu)<input id="n-disc" placeholder="VD: 2"></label>
         <label>Hậu tố nhãn<input id="n-suffix" placeholder="VD: (VE)"></label>
+        <label title="Chỉ dùng khi báo giá tính bằng ngoại tệ (USD/EUR…): giá ghi =giá*tỷ giá">Tỷ giá (báo giá ngoại tệ)<input id="n-rate" placeholder="VD: 26200"></label>
+        <label title="Hệ số bạn muốn nhân thêm vào giá (VD giá CIF -> giá về kho). Trống = không nhân">Hệ số nhân thêm<input id="n-mult" placeholder="VD: 1.69"></label>
         <label>Phụ phí (vận chuyển, bốc xếp…)<select id="n-fee"><option value="">Chưa chọn – ghi giá gốc</option><option value="prelim">Nhân hệ số PRELIM</option></select></label>
       </div>
       <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ</label>

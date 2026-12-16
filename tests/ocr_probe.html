@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>OCR probe</title>
+<pre id="out">running…</pre>
+<script type="module">
+// Thử OCR trong trình duyệt bằng báo giá GIẢ: vẽ bảng lên canvas -> JPEG -> PDF 1 ảnh (như bản scan) -> ocrScanPages
+import { pdfLines, ocrScanPages } from "../addin/js/pdftext.mjs";
+const out = document.getElementById("out");
+const log = (t) => (out.textContent += "\n" + t);
+const W = 2480, H = 1400, cv = document.createElement("canvas");
+cv.width = W; cv.height = H;
+const g = cv.getContext("2d");
+g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#000"; g.font = "40px Times New Roman";
+const rows = [["Stt", "Tên sản phẩm", "ĐVT", "Số lượng", "Giá (VNĐ)", "Thành tiền"],
+  ["1", "Cáp đồng bọc Cu/PVC 1x16mm2", "m", "470", "15.000", "7.050.000"],
+  ["2", "Cáp đồng bọc Cu/XLPE/PVC 4x25mm2", "m", "120", "29.000", "3.480.000"],
+  ["3", "Ống nhựa PVC D20", "m", "300", "8.500", "2.550.000"]];
+const xs = [80, 220, 1250, 1450, 1750, 2100];
+rows.forEach((r, i) => r.forEach((c, j) => g.fillText(c, xs[j], 200 + i * 120)));
+g.font = "34px Times New Roman"; g.fillText("Tổng cộng", 220, 200 + 4 * 120); g.fillText("13.080.000", 2100, 200 + 4 * 120);
+const jpg = new Uint8Array(await (await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.92))).arrayBuffer());
+// PDF tối giản 1 trang, 1 ảnh DCT
+const enc = new TextEncoder(), parts = [], offs = [];
+let len = 0; const push = (b) => { const u = typeof b === "string" ? enc.encode(b) : b; parts.push(u); len += u.length; };
+const pw = 842, ph = Math.round(842 * H / W);
+const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+push("%PDF-1.4\n");
+const obj = (n, body, stream) => { offs[n] = len; push(`${n} 0 obj\n${body}\n`); if (stream) { push("stream\n"); push(stream); push("\nendstream\n"); } push("endobj\n"); };
+obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+obj(4, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+obj(5, `<< /Length ${content.length} >>`, enc.encode(content));
+const xref = len;
+push(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => String(offs[n]).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+const pdf = new Uint8Array(len); let o = 0; for (const p of parts) { pdf.set(p, o); o += p.length; }
+try {
+  const t0 = performance.now();
+  const pages = await pdfLines(pdf.slice());
+  log("text pages: " + JSON.stringify(pages.map((p) => p.length)));
+  const res = await ocrScanPages(pdf.slice(), pages, (t) => log(t));
+  log("OCR " + Math.round(performance.now() - t0) + " ms\n" + res[0].join("\n"));
+  window.OCR_DONE = res;
+} catch (e) { log("ERR " + e.message); window.OCR_DONE = "ERR " + e.message; }
+</script>

@@ -613,7 +613,8 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   const ncc = $("n-ncc").value.trim();
   if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
   const opts = { brand: $("n-brand").value.trim(), discount: $("n-disc").value.trim(), suffix: $("n-suffix").value.trim(),
-    fee: $("n-fee").value, update: $("n-upd").checked, interp_cable: $("n-ncap").checked, interp_col: $("n-ncol").value.trim() };
+    fee: $("n-fee").value, update: $("n-upd").checked, interp_cable: $("n-ncap").checked, interp_col: $("n-ncol").value.trim(),
+    rate: $("n-rate").value.trim(), mult: $("n-mult").value.trim() };
   if (opts.interp_cable && !/^(SUPP\s*\d|[A-Za-z]{1,3}|ncc|cột ncc)$/i.test(opts.interp_col)) {
     $("n-ncol").focus();
     throw new Error("Nội suy giá: gõ cột cần điền giá nội suy (NCC = cột của NCC, hoặc VD V / SUPP5) rồi bấm Khớp báo giá lại.");
@@ -622,9 +623,14 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   let args;
   if (/\.pdf$/i.test(S.qfile.name)) {
     status("Đang đọc chữ trong PDF…", "busy");
-    const { pdfLines } = await import("./pdftext.mjs" + new URL(import.meta.url).search);
-    const pdf_pages = await pdfLines(bytes);
-    if (!pdf_pages.some((p) => p.length)) throw new Error("PDF không có chữ (bản scan) – add-in không đoán số. Nhập tay hoặc dùng \"Chuyển cho Claude\".");
+    const { pdfLines, ocrScanPages } = await import("./pdftext.mjs" + new URL(import.meta.url).search);
+    let pdf_pages = await pdfLines(bytes);
+    if (pdf_pages.some((p) => !p.length)) {
+      // PDF scan (chốt 16.12.2026): OCR ngay trong add-in (Tesseract.js, miễn phí, không dùng AI); kết quả vẫn qua
+      // đối chiếu SL x đơn giá = thành tiền + tổng; dòng không đối chiếu được -> "cần xem" / Chuyển cho Claude
+      pdf_pages = await ocrScanPages(bytes, pdf_pages, (t) => status(t, "busy"));
+      if (!pdf_pages.some((p) => p.length)) throw new Error("PDF scan: OCR không đọc được chữ – nhập tay hoặc dùng \"Chuyển cho Claude\".");
+    }
     args = { pdf_pages };
   } else args = { bytes };
   const sheets = await readSheets("all");

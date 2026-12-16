@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.60)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.61)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.61 | Soát TOÀN BỘ BOQ thật (4 sheet, ~30 nhãn NCC, ~508 ô giá đáp án điền bằng skill; file thật ngoài repo): trùng giá 211 -> 344 ô, 0 ô "chắc chắn" sai. **OCR PDF scan trong add-in** (Tesseract.js, 2 lượt chữ + chữ số, ghép theo hàng bảng, đối chiếu thành tiền bị che); ô Tỷ giá + Hệ số nhân thêm (CLI --rate/--mult); ngoại tệ/VND; cột giá 1+2+3; cột quy cách; hạng mục bổ sung = phụ phí; ghép dòng trùng tên theo thứ tự; bình quân co ngang/dọc; cáp không số lõi = 1 lõi; 12,7/22(24)kV; thuật ngữ trong ngoặc; kế thừa cỡ tiêu đề nhóm báo giá |
 | 1.0.60 | Soát BOQ thật (sheet Điện, 9 báo giá NCC, so với file người dùng điền bằng skill; file thật để ngoài repo): sửa 5 lỗi khớp – cỡ cáp "1C x 4 mm2"/XP=XLPE/Cu mặc định/XLPE≠PVC/kV trung thế, mã hàng ghép số (XYZ195150), "phi 20mm" không phải phí, cây/2.92m, IP54/Form 2B, tên thiết bị trùng (DB-2.1) -> chắc chắn, EN/VN khớp cỡ+SL -> cần xem. Trùng giá 69 -> 113 ô, chắc chắn 24 -> 68, 0 ô chắc chắn sai. Còn: PDF scan , PDF mô tả nhiều dòng , BOQ không ghi cỡ ("PVC conduit") -> Claude |
 | 1.0.59 | Nội suy giá CÁP (theo skill dien-gia-pro A.4) – CHỈ khi người dùng tick/yêu cầu: cùng tiết diện khác lõi (nội suy lõi / chia-nhân lõi), rồi theo tiết diện; cùng báo giá, cùng loại cáp, không ngoại suy; ô chữ đỏ, công thức hiện cách tính, ghi chú NS. Mọi giá nội suy LUÔN hỏi cột ghi: mặc định NCC (cột của NCC có giá gốc, chung nhãn), gõ cột khác (V/SUPP5) -> nhãn (NS). CLI --noi-suy-cap --cot-noi-suy |
 | 1.0.58 | Người dùng yêu cầu: báo giá theo cây/ống/thanh/cuộn có ghi chiều dài (1 cây = 8m, dài 5,8m, L=4m, 8m/cây, cuộn 15m) -> tự quy đổi về giá/m của BOQ (=giá/8); theo tấm có kích thước -> giá/m2. Bỏ cụm chiều dài khỏi phép khớp, SL quy đổi khi so KL. Không có quy cách -> vẫn "cần xem" |
@@ -73,10 +74,13 @@
   người dùng đã tự kiểm mã sheet Lifts: ổn. Không còn việc dở cho MIS.
 - Cách so mã với file chuẩn: script so theo mô tả (Code1_Sys hàng 9) – viết lại khi cần, không commit file thật.
 - **Điền giá NCC v1.0.54 chưa chạy trong Excel thật** (ghi công thức + #,##0, comment hãng, ghi đè khi báo giá cập nhật, pdf.js tải từ CDN trong WebView). Chờ người dùng thử với báo giá thật (Excel + PDF) và gửi ảnh nếu lỗi.
-- Chưa làm (để Claude qua "Chuyển cho Claude"): cụm "bao gồm" =a+b, báo giá gộp nhiều bộ cho nhiều dòng BOQ, phụ phí "cộng thẳng vào từng dòng" (skill kia chưa nói cách chia), OCR PDF scan, nội suy (chỉ khi người dùng nói "nội suy giá").
+- Chưa làm (để Claude qua "Chuyển cho Claude"): cụm "bao gồm" =a+b (VD module tủ trung thế + bộ nguồn phụ, sum module RMU), báo giá gộp nhiều bộ cho nhiều dòng BOQ, phụ phí "cộng thẳng vào từng dòng", nội suy ngoài cáp.
+- Soát toàn BOQ thật v1.0.61 còn thiếu ~154 ô: module MV cộng bộ nguồn phụ (=a+b), RMU sum, ống PVC BOQ không ghi cỡ (người dùng chọn D20), PDF bơm (đọc tổng lệch), PDF mô tả nhiều dòng (tiếp địa), máy biến áp + vỏ IP21 (=a+b). Harness ở scratchpad (không commit) – viết lại khi cần.
+- OCR mới thử trong trình duyệt (tests/ocr_probe.html, báo giá giả) + phép so; chưa thử trong Excel thật.
 - Câu lệnh handoff gọi `/dien-gia` (tên skill trong repo, từ 1.0.55). Claude for Excel cần skill `dien-gia` bản mới: tải `dist/dien-gia.zip` lên claude.ai (Settings → Capabilities → Skills) thay bản cũ. Chưa thử skill trong Claude for Excel thật.
 
 ## Nhật ký phiên
+- 16.12.2026 (tài khoản 1, tiếp): v1.0.61 – soát toàn BOQ thật 4 sheet, OCR PDF scan, tỷ giá/hệ số, nhiều luật khớp (xem bảng).
 - 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
 - 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary. v1.0.27 – đổi luật gán mã theo VER 01.
 - 16.12.2026 (tài khoản 1): v1.0.55 – rà toàn bộ quy tắc điền giá add-in ↔ skill điền-giá, bổ sung SKILL.md + CLI dien_ncc.py.

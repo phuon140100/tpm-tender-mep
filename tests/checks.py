@@ -952,6 +952,32 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(f == f"=25000*{kp:g}" for k, f in ws_.items() if "PPR" in k or k.startswith("DN")) or f"=25000*{kp:g}" in ws_.values(), (ws_, kp)
     assert Ps["factor"] is None, "nhiều hệ số theo phạm vi -> không có hệ số chung"
 
+    # (16.12.2026) soát BOQ thật toàn bộ – quy tắc khớp bổ sung (dữ liệu giả)
+    assert "1c-2.5mm2" in D.canon("Dây đồng Cu/PVC 2.5mm2"), "cáp/dây không ghi số lõi = 1 lõi"
+    assert sc_("Cu/PVC 1C-16mm2", "Cáp đồng bọc Cu/PVC 16mm2 -0,6/1kV")[1] is not None, "0,6/1kV không coi là số khác"
+    assert sc_("Cu/PVC 1C-16mm2", "Cáp đồng bọc Cu/PVC 16mm2 -06/1kV")[1] is not None, "OCR đọc 0,6/1kV thành 06/1kV"
+    assert sc_("Cu/XLPE/PVC/DSTA/PVC 3C-240mm2 (24kV)", "Cáp ngầm trung thế Cu/XLPE/PVC/DSTA/PVC 3x240mm2 -12,7/22(24)kV")[1] is not None, "12,7/22(24)kV = cấp 24kV"
+    assert sc_("Elbow 1000A", "Change of Direction 90 độ (Elbow) 1000A")[1] is not None, "thuật ngữ BOQ trong ngoặc của báo giá"
+    assert "flange end" in D.canon("Đầu nối với tủ điện (Flangend)")
+    assert not D._FEE.search(" " + D.norm("Phí gia công lắp ráp tủ") + " "), "phí gia công là giá hạng mục, không phải phụ phí"
+    assert D.price_formula(45, None, None, 26200, 1.69) == "=45*26200*1.69" and D.price_formula(45, 1.05, None, 26200) == "=45*26200*1.05"
+    # PDF scan đọc bằng OCR (trang có dòng đầu @@OCR): STT đầu dòng bỏ, thành tiền bị che một phần vẫn đối chiếu được
+    oi, oinfo, _ = D.read_pdf_lines([["@@OCR", "STT Tên hàng ĐVT SL Đơn giá Thành tiền",
+                                       "1 Cáp đồng bọc Cu/PVC 16mm2 m 470 15.000 7.050.000",
+                                       "2 Cáp đồng bọc Cu/PVC 25mm2 m 120 29.000 ..480.000",
+                                       "3 Ống nhựa PVC D20 m 300 8.500"]])
+    og = {(it["qty"], it["price"]): it for it in oi}
+    assert set(og) == {(470, 15000), (120, 29000), (300, 8500)}, og
+    assert og[(470, 15000)]["desc"].startswith("Cáp") and og[(470, 15000)]["unit"] == "m", og[(470, 15000)]
+    assert not og[(120, 29000)]["ocr_unchecked"] and og[(300, 8500)]["ocr_unchecked"], "dòng không có thành tiền -> chưa đối chiếu"
+    assert all("OCR" in it["ref"] for it in oi) and any("OCR" in x for x in oinfo)
+    Po = dien_ncc.plan([sne], None, "NCC GIẢ", "16.12", {}, [["@@OCR", "STT Tên hàng ĐVT SL Đơn giá Thành tiền",
+                                                              "1 Cáp CXV 2x2.5mm2 m 7 10.000"]])
+    wo = [w for w in Po["sheets"][0]["writes"] if "2.5" in w["boq"]]
+    assert wo and not wo[0]["sure"] and "OCR" in wo[0]["why"], wo
+    # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
+    assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
+
     # (16.12.2026) skill chạy ngoài add-in: plan() nhận OpenpyxlGrid + apply_plan ghi giống add-in
     wk = openpyxl.load_workbook(path_k)
     wkv = openpyxl.load_workbook(path_k, data_only=True)
