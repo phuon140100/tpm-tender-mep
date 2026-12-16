@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.54)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.55)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.55 | Rà skill điền-giá so với add-in: SKILL.md viết lại – bảng "khi nào làm gì", 3 cách chạy (add-in / Claude chạy Python / **Claude for Excel thao tác trực tiếp** theo quy tắc chữ), bổ sung từ skill tài khoản kia: không ghi FROM RATE khi điền giá NCC, lệch tổng thì DỪNG, PDF scan đọc ảnh, phụ phí cộng thẳng `=a+b`, gộp dòng/nhiều bộ, không đụng viền nhãn, xác minh trước khi báo xong. `dien_ncc.py`: CLI đủ tùy chọn (PDF qua pdfplumber/pypdf, --fee prelim, --update, --discount, --suffix, --apply/--include) + `apply_plan` ghi giống add-in; câu lệnh "Chuyển cho Claude" gọi `/dien-gia` (trước gọi nhầm /dien-gia-pro). Phép thử [3b] mở rộng |
 | 1.0.54 | Điền giá NCC theo chuẩn skill điền giá tài khoản kia: đọc báo giá PDF có chữ (pdf.js tách dòng, SL×giá=tiền, vá chữ số tách), đối chiếu từng dòng + tổng (lệch -> cần xem), khớp thêm mã thiết bị / Q-H bơm / SL phân xử, nhãn HÃNG-dd.mm ở hàng trống ngay trên dòng giá (NCC/HÃNG khi ≥2 NCC cùng hãng, đuôi chiết khấu/hậu tố), giá dạng công thức =số, hỏi phụ phí (PRELIM round 2 số), báo giá cập nhật ghi đè cột cũ. Thử PDF đầu-cuối trong tests [3c] |
 
 ## Việc dở / ý tưởng tiếp theo
@@ -68,11 +69,12 @@
 - Cách so mã với file chuẩn: script so theo mô tả (Code1_Sys hàng 9) – viết lại khi cần, không commit file thật.
 - **Điền giá NCC v1.0.54 chưa chạy trong Excel thật** (ghi công thức + #,##0, comment hãng, ghi đè khi báo giá cập nhật, pdf.js tải từ CDN trong WebView). Chờ người dùng thử với báo giá thật (Excel + PDF) và gửi ảnh nếu lỗi.
 - Chưa làm (để Claude qua "Chuyển cho Claude"): cụm "bao gồm" =a+b, báo giá gộp nhiều bộ cho nhiều dòng BOQ, phụ phí "cộng thẳng vào từng dòng" (skill kia chưa nói cách chia), OCR PDF scan, nội suy (chỉ khi người dùng nói "nội suy giá").
-- Câu lệnh handoff đang gọi `/dien-gia-pro`; tài khoản kia đặt tên skill khác (VD `/điền-giá-promax`) thì sửa câu lệnh trước khi dán.
+- Câu lệnh handoff gọi `/dien-gia` (tên skill trong repo, từ 1.0.55). Claude for Excel cần skill `dien-gia` bản mới: tải `dist/dien-gia.zip` lên claude.ai (Settings → Capabilities → Skills) thay bản cũ. Chưa thử skill trong Claude for Excel thật.
 
 ## Nhật ký phiên
 - 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
 - 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary. v1.0.27 – đổi luật gán mã theo VER 01.
+- 16.12.2026 (tài khoản 1): v1.0.55 – rà toàn bộ quy tắc điền giá add-in ↔ skill điền-giá, bổ sung SKILL.md + CLI dien_ncc.py.
 - 16.12.2026: v1.0.51 (PPRP, SGLS, HDPEP PCCC) → v1.0.52 điền giá NCC từ báo giá Excel (không AI) → v1.0.53 nút Chuyển cho Claude → v1.0.54 điền giá theo chuẩn skill tài khoản kia (PDF, đối chiếu tổng, nhãn, công thức, phụ phí, báo giá cập nhật). Kiểm thử 38/38 (có [3c] PDF đầu-cuối, cần LibreOffice + pdfjs-dist trong tests).
 
 ## Môi trường thử trên máy chủ repo (không có trong repo)

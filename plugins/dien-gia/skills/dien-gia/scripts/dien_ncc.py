@@ -741,7 +741,8 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     else:
         items, qinfo, totals = read_quote_full(quote_path)
     chk = reconcile(items, totals)
-    res = [plan_sheet(SnapshotGrid(s["name"], s["values"], s["formulas"]), items, ncc, date, opts) for s in sheets]
+    grids = [s if not isinstance(s, dict) else SnapshotGrid(s["name"], s["values"], s["formulas"]) for s in sheets]
+    res = [plan_sheet(g, items, ncc, date, opts) for g in grids]   # sheet: snapshot add-in (dict) hoặc OpenpyxlGrid (skill)
     res = [p for p in res if p["ok"]]
     fees = [it for it in items if it.get("fee")]
     fee_total = sum(_amount(it) or it["price"] for it in fees)
@@ -796,7 +797,7 @@ def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
                      "hạng mục báo giá chưa khớp dòng BOQ nào"])
     table = [[i + 1] + r + [""] for i, r in enumerate(rows)]
     src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name} – đính kèm)" if quote_name else "")
-    prompt = (f"/dien-gia-pro Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}. "
+    prompt = (f"/dien-gia Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}. "
               f"Mỗi dòng: làm theo cột 'Việc cần làm'; ghi giá vào đúng 'Ô đích' của sheet BOQ ở cột 'Sheet' "
               f"(ô cùng cột SUPP với nhóm, giá dạng công thức =số, nhãn \"HÃNG-dd.mm\" xanh đậm ở hàng trống ngay trên dòng giá theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
               f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
@@ -817,7 +818,69 @@ def plan_json(payload):
 
 
 # ------------------------------------------------------------------ CLI cho skill
+def pdf_pages_from_file(path):
+    """PDF có chữ -> [[dòng trang 1], [dòng trang 2]…] cho read_pdf_lines (skill chạy ngoài add-in; add-in dùng pdf.js).
+    Cần pdfplumber hoặc pypdf. PDF scan (không có chữ): trang rỗng -> read_pdf_lines báo lại, không đoán."""
+    try:
+        import pdfplumber
+        with pdfplumber.open(path) as pdf:
+            return [[ln for ln in (pg.extract_text() or "").split("\n") if ln.strip()] for pg in pdf.pages]
+    except ImportError:
+        pass
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise SystemExit("Cần cài pdfplumber (pip install pdfplumber) hoặc pypdf để đọc báo giá PDF")
+    return [[ln for ln in (pg.extract_text() or "").split("\n") if ln.strip()] for pg in PdfReader(path).pages]
+
+
+def apply_plan(wb, P, include="sure"):
+    """Ghi kế hoạch plan() vào workbook openpyxl – giống hệt add-in (chốt 16.12.2026):
+    giá = công thức (=số / =số*hệ số PRELIM), #,##0, Arial 10 đen, căn phải; nhãn HÃNG-dd.mm Arial 10 xanh 0000FF đậm căn phải
+    (không đụng viền); hãng khác nhãn -> ghi chú ô. include: "sure" (chỉ ô chắc chắn) | "all" | tập địa chỉ "Sheet!Ô".
+    Ô đã có dữ liệu không ghi đè (trừ báo giá cập nhật: overwrite). Trả báo cáo ghi/bỏ qua."""
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment, Font
+    rep = {"written": [], "labels": [], "skipped": []}
+    for p in P["sheets"]:
+        ws = wb[p["sheet"]]
+        done = set()
+        for w in p["writes"]:
+            key = f"{p['sheet']}!{w['addr']}"
+            ok = w["sure"] if include == "sure" else (True if include == "all" else key in include)
+            if not ok:
+                continue
+            c = ws[w["addr"]]
+            if c.value not in (None, "") and not w.get("overwrite"):
+                rep["skipped"].append(f"{key}: ô đã có dữ liệu ({str(c.value)[:30]})")
+                continue
+            c.value = w["formula"]
+            c.number_format = P.get("numfmt") or NUMFMT
+            c.font = Font(name="Arial", size=10, bold=False, color="000000")
+            c.alignment = Alignment(horizontal="right", vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text)
+            if w.get("note"):
+                c.comment = Comment(w["note"], "TPM")
+            done.add(w["addr"])
+            rep["written"].append(key)
+        for lb in p["labels"]:
+            if not any(a in done for a in lb["for"]):
+                continue
+            c = ws[lb["addr"]]
+            if c.value not in (None, "") and not lb.get("overwrite"):
+                continue
+            c.value = lb["text"]
+            c.font = Font(name="Arial", size=10, bold=True, color=BLUE)
+            c.alignment = Alignment(horizontal="right", vertical=c.alignment.vertical, wrap_text=False)
+            rep["labels"].append(f"{p['sheet']}!{lb['addr']}={lb['text']}")
+    return rep
+
+
 def _cli(argv):
+    """Skill chạy ngoài add-in (Claude có chạy được Python):
+      python dien_ncc.py "<BOQ khung>.xlsx" "<báo giá>.xlsx|.pdf" --ncc "Tên" [--date dd.mm] [--brand HÃNG] [--discount 2]
+             [--suffix "(VE)"] [--update] [--fee prelim] [--apply [--include all|"Sheet!X12,Sheet!X14"]] [--out ra.xlsx]
+    Không --apply: in kế hoạch JSON (ô chắc chắn / cần xem, nhãn, phụ phí, đối chiếu tổng, hạng mục báo giá chưa dùng).
+    --apply mặc định chỉ ghi ô "chắc chắn"; ô "cần xem" chỉ ghi khi người dùng đã duyệt (--include)."""
     import argparse
     import datetime
     import openpyxl
@@ -828,13 +891,24 @@ def _cli(argv):
     ap.add_argument("--ncc", default="NCC")
     ap.add_argument("--date", default=datetime.date.today().strftime("%d.%m"))
     ap.add_argument("--brand", default="")
+    ap.add_argument("--discount", default=None, help="chiết khấu người dùng nêu (đuôi nhãn)")
+    ap.add_argument("--suffix", default="", help='hậu tố nhãn, VD "(VE)"')
+    ap.add_argument("--update", action="store_true", help="báo giá cập nhật: ghi đè cột cũ của NCC/hãng này")
+    ap.add_argument("--fee", default="", choices=["", "prelim"], help="phụ phí: trống = chưa trả lời (giá gốc) | prelim")
+    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--include", default="sure", help='"sure" | "all" | danh sách "Sheet!Ô,…" đã được duyệt')
+    ap.add_argument("--out", help="file kết quả (mặc định ghi đè file BOQ)")
     a = ap.parse_args(argv)
     wf, wv = openpyxl.load_workbook(a.boq), openpyxl.load_workbook(a.boq, data_only=True)
-    items, qinfo, totals = read_quote_full(a.quote)
-    res = [plan_sheet(OpenpyxlGrid(wf[n], wv[n]), items, a.ncc, a.date, {"brand": a.brand}) for n in wf.sheetnames]
-    print(json.dumps({"quote_info": qinfo, "check": reconcile(items, totals), "sheets": [p for p in res if p["ok"]],
-                      "unused": [it["ref"] + " " + it["desc"] for it in items if not it.get("_used")]},
-                     ensure_ascii=False, indent=1, default=str))
+    grids = [OpenpyxlGrid(wf[n], wv[n]) for n in wf.sheetnames if n not in (HANDOFF_SHEET, "INDEX", "RATE")]
+    opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee}
+    is_pdf = a.quote.lower().endswith(".pdf")
+    P = plan(grids, None if is_pdf else a.quote, a.ncc, a.date, opts, pdf_pages_from_file(a.quote) if is_pdf else None)
+    if a.apply:
+        inc = a.include if a.include in ("sure", "all") else {x.strip() for x in a.include.split(",") if x.strip()}
+        P["applied"] = apply_plan(wf, P, inc)
+        wf.save(a.out or a.boq)
+    print(json.dumps(P, ensure_ascii=False, indent=1, default=str))
 
 
 if __name__ == "__main__":

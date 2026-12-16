@@ -768,7 +768,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert not any(r[1] == "BILL 4.5" and int(r[2][len(R):]) in vtp_rows for r in H["rows"] if r[2]), "không chuyển dòng vật tư phụ"
     assert any(r[3] == "Tìm giá trong báo giá" for r in H["rows"]), "dòng cùng nhóm chưa khớp phải chuyển"
     assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
-    assert H["prompt"].startswith("/dien-gia-pro") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
+    assert H["prompt"].startswith("/dien-gia ") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
 
     # ---- (16.12.2026) bổ sung theo skill điền giá tài khoản kia
     # nhãn
@@ -827,6 +827,25 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(l["addr"] == lab["addr"] and l["overwrite"] for l in pu["labels"]), pu["labels"]
     pn = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A"})
     assert not any(w["addr"] in lab["for"] for w in pn["writes"]), "không chọn cập nhật -> không ghi đè cột cũ"
+    # (16.12.2026) skill chạy ngoài add-in: plan() nhận OpenpyxlGrid + apply_plan ghi giống add-in
+    wk = openpyxl.load_workbook(path_k)
+    wkv = openpyxl.load_workbook(path_k, data_only=True)
+    grids = [chon_gia.OpenpyxlGrid(wk[n], wkv[n]) for n in ("BILL 4.5", "BILL 4.3")]
+    PS = dien_ncc.plan(grids, quote_out, "NCC GIẢ", "16.12", {})
+    assert sum(len(x["writes"]) for x in PS["sheets"]) == len(p["writes"]) + len(p3["writes"]), "skill và add-in phải cho cùng kế hoạch"
+    rep = dien_ncc.apply_plan(wk, PS, "sure")
+    sure = [f"{x['sheet']}!{w['addr']}" for x in PS["sheets"] for w in x["writes"] if w["sure"]]
+    assert sorted(rep["written"]) == sorted(sure) and rep["labels"], rep
+    s45 = wk["BILL 4.5"]
+    c0 = s45[ppr[0]["addr"]]
+    assert c0.value == "=25000" and c0.number_format == "#,##0" and c0.font.name == "Arial" and not c0.font.bold, (c0.value, c0.number_format)
+    lb0 = next(l for l in PS["sheets"][0]["labels"] if ppr[0]["addr"] in l["for"])
+    cl = s45[lb0["addr"]]
+    assert cl.value == lb0["text"] and cl.font.bold and str(cl.font.color.rgb).endswith("0000FF") and cl.alignment.horizontal == "right", cl.value
+    review = [f"{x['sheet']}!{w['addr']}" for x in PS["sheets"] for w in x["writes"] if not w["sure"]]
+    assert not any(a in rep["written"] for a in review), "ô cần xem chỉ ghi khi người dùng duyệt"
+    rep2 = dien_ncc.apply_plan(wk, PS, "sure")
+    assert not rep2["written"] and len(rep2["skipped"]) == len(sure), "chạy lại không ghi đè ô đã có giá"
     return "điền giá NCC OK (%d ô BILL 4.5, %d ô BILL 4.3, %d hạng mục báo giá chưa dùng)" % (len(p["writes"]), len(p3["writes"]), len(unused))
 
 
