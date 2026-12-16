@@ -634,8 +634,13 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
 function feeBox(P) {
   if (!P.fees || !P.fees.length) return "";
   const fmt = (v) => Number(v).toLocaleString("vi-VN");
-  const list = P.fees.map((f) => `${esc(f.desc)} (${fmt(f.amount)})`).join("; ");
+  // phụ phí theo phạm vi (16.12.2026): phí có tên đối tượng chỉ nhân cho hạng mục thuộc phạm vi đó
+  const list = P.fees.map((f) => `${esc(f.desc)} (${fmt(f.amount)})`
+    + (f.scope ? ` → chỉ áp cho ${f.n} hạng mục có "${esc(f.scope)}"` : (f.note ? ` → ${esc(f.note)}` : " → áp cho mọi hạng mục đã khớp"))
+    + (f.factor ? `, hệ số ${f.factor}` : "")).join("; ");
+  const scoped = P.fees.some((f) => f.scope);
   const how = P.factor ? `Đang nhân hệ số PRELIM <b>${P.factor}</b> (= 1 + ${fmt(P.fee_total)} / ${fmt(P.goods)} hàng đã khớp).`
+    : (P.fee_mode === "prelim" && scoped) ? "Đang nhân PRELIM theo phạm vi từng phụ phí (xem trên)."
     : (P.fee_mode === "prelim" ? "Chưa tính được hệ số PRELIM – đang ghi giá gốc." : "<b>Chưa chọn cách tính phụ phí</b> – đang ghi giá gốc. Chọn \"Nhân hệ số PRELIM\" ở ô Phụ phí rồi bấm Khớp báo giá lại nếu cần.");
   return `<div class="hint bad"><b>Báo giá có phụ phí không có trong BOQ:</b> ${list}. ${how}</div>`;
 }
@@ -698,7 +703,7 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
         f.color = c.kind === "label" ? "#0000FF" : "#000000";
         f.bold = c.kind === "label";
         r.format.horizontalAlignment = "Right";
-        if (c.kind === "label") r.format.wrapText = false;   // nhãn 1 dòng, không đụng viền (theo skill điền giá tài khoản kia)
+        if (c.kind === "label") r.format.wrapText = false;   // nhãn 1 dòng, không đụng viền (theo skill điền giá gốc (chat Claude))
         if (c.note) { try { ctx.workbook.comments.add(`'${j.sheet}'!${c.addr}`, c.note); } catch (e) { /* Excel cũ: bỏ ghi chú */ } }
       });
       await ctx.sync();

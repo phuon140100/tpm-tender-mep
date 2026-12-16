@@ -729,7 +729,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert not any("vật tư phụ" in str(ws.cell(w["row"], D).value).lower() for w in p["writes"]), "Phần F: bỏ dòng vật tư phụ"
     up = [w for w in p["writes"] if "uPVC" in str(ws.cell(w["row"], D).value)]
     assert up and up[0]["value"] == 60000, up
-    # (16.12.2026, theo skill điền giá tài khoản kia) nhãn HÃNG-dd.mm ở hàng KHÔNG phải dòng hạng mục, ngay trên dòng giá;
+    # (16.12.2026, theo skill điền giá gốc (chat Claude)) nhãn HÃNG-dd.mm ở hàng KHÔNG phải dòng hạng mục, ngay trên dòng giá;
     # giá ghi dạng công thức =số (không ROUND)
     assert p["labels"] and all(re.fullmatch(r"[^-]+-16\.12", l["text"]) for l in p["labels"]), p["labels"]
     assert any(l["text"] == "HÃNG A-16.12" for l in p["labels"]), p["labels"]
@@ -770,7 +770,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
     assert H["prompt"].startswith("/dien-gia ") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
 
-    # ---- (16.12.2026) bổ sung theo skill điền giá tài khoản kia
+    # ---- (16.12.2026) bổ sung theo skill điền giá gốc (chat Claude)
     # nhãn
     assert dien_ncc.make_label("Wilo", "15/12/2026") == "WILO-15.12"
     assert dien_ncc.make_label("Wilo", "15.12", "Wilo VN", multi=True, discount=2, suffix="(VE)") == "WILO VN/WILO-15.12(2%)(VE)"
@@ -836,6 +836,54 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
                          "2 Van cổng DN100 cái 2 1 500.000 3.000.000", "3 Ống uPVC D110 m 5 100.000 500.000"]])
     assert Pt["check"]["ok"] is True, Pt["check"]
     assert any("SL báo giá" in (w["why"] or "") for x in Pt["sheets"] for w in x["writes"]), "SL báo giá khác KL BOQ phải ghi chú"
+    # ---- (16.12.2026, người dùng duyệt) 3 quy tắc khớp mới
+    wq = openpyxl.load_workbook(path_k)                      # KL WEC là công thức chưa tính -> ghi số cho phép thử
+    cq = chon_gia.detect(chon_gia.OpenpyxlGrid(wq["BILL 4.5"], None))
+    bq = {}
+    for k, w in enumerate(ppr):
+        wq["BILL 4.5"].cell(w["row"], cq["qtyw"]).value = 40 + 30 * k
+        bq[w["addr"]] = 40 + 30 * k
+    for r_ in range(1, wq["BILL 4.5"].max_row + 1):
+        cc_ = wq["BILL 4.5"].cell(r_, cq["qtyw"])
+        if isinstance(cc_.value, str) and cc_.value.startswith("="):
+            cc_.value = 2
+    snap = snapshot_of(wq, wq, "BILL 4.5")
+    tot_q = sum(bq.values())
+
+    def pq(qty, extra=()):
+        amt = int(qty * 25000)
+        lines = ["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "Ống PPR PN10", f"1 DN25 m {qty:g} 25.000 {amt:,}".replace(",", ".")] + list(extra)
+        tot = amt + sum(int(x.split()[-1].replace(".", "")) for x in extra)
+        return [lines + [f"Tổng cộng: {tot:,}".replace(",", ".")]]
+    # (3) một dòng báo giá – một dòng BOQ: SL báo giá ≠ tổng KL -> chỉ 1 ô chắc chắn, ô kia "cần xem"
+    P1 = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, pq(tot_q + 7))
+    w1 = [w for w in P1["sheets"][0]["writes"] if w["addr"] in bq]
+    assert len(w1) == 2 and sum(w["sure"] for w in w1) == 1 and any("đã dùng cho" in w["why"] for w in w1), [(w["addr"], w["sure"], w["why"]) for w in w1]
+    #     tổng KL các dòng BOQ = SL báo giá -> giữ cả hai, ghi chú
+    P2 = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, pq(tot_q))
+    w2 = [w for w in P2["sheets"][0]["writes"] if w["addr"] in bq]
+    assert all(w["sure"] and "chung 1 dòng báo giá" in w["why"] for w in w2), [(w["sure"], w["why"]) for w in w2]
+    #     báo giá không ghi SL (bảng đơn giá) -> không phân xử, giữ như cũ
+    assert sum(w["sure"] for w in ppr) == 2
+    # (2) ĐVT khác nhóm -> cần xem
+    assert dien_ncc.unit_class("md") == dien_ncc.unit_class("m") == "dai" and dien_ncc.unit_class("bộ") == dien_ncc.unit_class("set") == "cai"
+    assert dien_ncc.unit_class("cây") == "cay" and dien_ncc.unit_class("???") is None
+    Pu = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Van cổng DN100 cây 2 1.500.000 3.000.000", "Tổng cộng: 3.000.000"]])
+    wu_ = [w for x in Pu["sheets"] for w in x["writes"] if "Van cổng" in w["boq"]]
+    assert wu_ and not wu_[0]["sure"] and "ĐVT khác" in wu_[0]["why"], wu_
+    # (1) PRELIM theo phạm vi: phí kiểm định van chỉ nhân cho van; vận chuyển nhân cho mọi hạng mục
+    Ps = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"},
+                       pq(tot_q, ["2 Van cổng DN100 cái 2 1.500.000 3.000.000", "3 Phí kiểm định van cổng lô 1 300.000 300.000",
+                                  "4 Phí vận chuyển lô 1 500.000 500.000"]))
+    fr = {f["desc"][:12]: f for f in Ps["fees"]}
+    assert len(Ps["fees"]) == 2 and any(f["scope"] for f in Ps["fees"]) and any(not f["scope"] for f in Ps["fees"]), Ps["fees"]
+    goods_all = int(tot_q * 25000) + 3000000
+    kv, kp = round(1 + 300000 / 3000000 + 500000 / goods_all, 2), round(1 + 500000 / goods_all, 2)
+    ws_ = {w["boq"][:9]: w["formula"] for w in Ps["sheets"][0]["writes"]}
+    assert ws_.get("Van cổng ") == f"=1500000*{kv:g}", (ws_, kv)
+    assert any(f == f"=25000*{kp:g}" for k, f in ws_.items() if "PPR" in k or k.startswith("DN")) or f"=25000*{kp:g}" in ws_.values(), (ws_, kp)
+    assert Ps["factor"] is None, "nhiều hệ số theo phạm vi -> không có hệ số chung"
+
     # (16.12.2026) skill chạy ngoài add-in: plan() nhận OpenpyxlGrid + apply_plan ghi giống add-in
     wk = openpyxl.load_workbook(path_k)
     wkv = openpyxl.load_workbook(path_k, data_only=True)
