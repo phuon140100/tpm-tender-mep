@@ -48,7 +48,7 @@ self.onmessage = async (ev) => {
     } else if (cmd === "plan") result = await planPrices(py, args);
     else if (cmd === "ncc") {
       log("Đang đọc báo giá và khớp hạng mục…");
-      py.FS.writeFile("/work/quote.xlsx", args.bytes);
+      if (args.bytes) py.FS.writeFile("/work/quote.xlsx", args.bytes);
       result = await planNcc(py, args);
     }
     else if (cmd === "handoff") result = await nccHandoff(py, args);

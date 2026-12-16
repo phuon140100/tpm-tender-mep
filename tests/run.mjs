@@ -79,6 +79,21 @@ async function main() {
       await toPy(f, `/work/k_${tag}.xlsx`);
       ok(await call(`checks.check_frame("/work/k_${tag}.xlsx", ${rate ? "True" : "False"})`));
       if (!rate) { console.log("\n[3b] Điền giá NCC từ báo giá (dien_ncc.py)"); ok(await call(`checks.check_ncc("/work/k_${tag}.xlsx")`)); }
+      if (!rate) {
+        console.log("\n[3c] Báo giá PDF (LibreOffice in PDF -> pdf.js tách dòng như add-in -> dien_ncc)");
+        if (!SOFFICE) console.log("  - SKIP (không có LibreOffice)");
+        else try {
+          await call(`checks.make_pdf_quote("/work/bg_pdf.xlsx")`);
+          const xf = path.join(OUT, "bg_pdf.xlsx");
+          await toHost("/work/bg_pdf.xlsx", xf);
+          execFileSync(SOFFICE, ["--headless", "--norestore", "--convert-to", "pdf", "--outdir", OUT, xf], { stdio: "ignore", timeout: 300000 });
+          const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+          const { pdfLines } = await import("../addin/js/pdftext.mjs");
+          const pages = await pdfLines(new Uint8Array(await readFile(path.join(OUT, "bg_pdf.pdf"))), pdfjs);
+          py.globals.set("PAGES", JSON.stringify(pages));
+          ok(await call(`checks.check_pdf(PAGES, "/work/k_${tag}.xlsx")`));
+        } catch (e) { bad("PDF", e); }
+      }
     } catch (e) { bad("dựng khung " + tag, e); continue; }
 
     if (!SOFFICE) { console.log("  - SKIP tính lại (không có LibreOffice)"); continue; }

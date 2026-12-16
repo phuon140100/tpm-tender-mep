@@ -12,9 +12,18 @@ Quy tắc (chốt 16.12.2026, theo skill dien-gia-pro Phần A + promax Phần F
      (người dùng tick mới ghi); quy đổi D<->DN ống nhựa luôn là "cần xem".
   3. Cột đích theo TỪNG NHÓM DÒNG (giữa 2 dòng tiêu đề): SUPP thấp nhất mà mọi dòng hạng mục của nhóm còn trống và ô nhãn
      của nhóm trống; hết cột trống -> báo, không ghi đè.
-  4. Giá = SỐ gốc của báo giá (không làm tròn, không nội suy – Phần G). Nhãn "<NCC> (<hãng>) dd.mm" ở dòng tiêu đề nhóm, cột
-     đích: Arial 10, xanh dương 0000FF, đậm, căn phải; không ghi đè nhãn cũ. Hãng khác hãng của nhãn -> ghi chú ở ô giá.
+  4. Giá ghi dạng CÔNG THỨC số gốc "=25000" (nhân PRELIM: "=25000*1.05"), định dạng #,##0 – không ROUND/MAX, không nội suy
+     (Phần G). Nhãn "HÃNG-dd.mm" (>=2 NCC cùng hãng: "NCC/HÃNG-dd.mm"; chiết khấu người dùng nêu: đuôi "(2%)"; hậu tố "(VE)")
+     ở hàng trống ngay trên dòng giá (dòng giá liền nhau: hàng trống/tiêu đề trên cả cụm), không chèn hàng; Arial 10, xanh
+     dương 0000FF, đậm, căn phải; không ghi đè nhãn cũ. Hãng khác hãng của nhãn -> ghi chú ở ô giá.
   5. Không tìm thấy -> để trống, liệt kê (dòng BOQ chưa khớp không liệt kê hết; liệt kê dòng BÁO GIÁ chưa dùng).
+Bổ sung 16.12.2026 theo skill điền giá của tài khoản Claude kia (dien_gia_core / dien_gia_excel):
+  6. Báo giá PDF có chữ: tách SL / đơn giá / thành tiền ở cuối dòng sao cho SL x đơn giá = thành tiền (vá lỗi PDF tách chữ số
+     đầu "1 26.500.000"). PDF scan: báo lại, không đoán.
+  7. Đối chiếu: SL x đơn giá = thành tiền từng dòng, tổng các dòng = dòng "Tổng cộng" của báo giá. Không khớp -> mọi ô về
+     "cần xem". Khớp thêm theo mã thiết bị (WP-01, AHU-1/2), lưu lượng/cột áp bơm (Q m3/h – l/s, H m), số lượng (phân xử).
+  8. Phụ phí (vận chuyển, bốc xếp…): HỎI trước; chưa trả lời -> ghi giá gốc; chọn PRELIM -> nhân hệ số
+     round(1 + phụ phí / tổng hàng đã khớp, 2). Báo giá cập nhật của NCC đã có cột -> ghi đè đúng cột cũ.
 """
 import json
 import os
@@ -39,8 +48,9 @@ def is_spec_only(desc):
     t = norm(desc)
     return bool(t) and not re.search(r"[a-z]{3,}", re.sub(r"\b(dn|mm2?|pn|sch|kw|hp)\b", " ", t))
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 BLUE = "0000FF"
+NUMFMT = "#,##0"
 
 # ------------------------------------------------------------------ chuẩn hóa chữ
 _PHRASE = [  # cụm Việt/Anh -> 1 token chung (sau norm: không dấu, chữ thường)
@@ -154,6 +164,42 @@ def tags(text):
     return out
 
 
+_CODE = re.compile(r"\b([A-Z]{2,}(?:-[A-Z0-9]+)*-\d+(?:[/,]\d+)*)\b")
+
+
+def codes(text):
+    """Mã thiết bị kiểu WP-01, AHU-1/2, FCU-2F-03 (theo skill điền giá tài khoản kia)."""
+    return {c.replace(",", "/") for c in _CODE.findall(norm(text).upper())}
+
+
+_FLOW = r"(\d+(?:[.,]\d+)?)\s*(m3\s*/?\s*h|m³\s*/?\s*h|cmh|l\s*/\s*s|lps)"
+_QH = [re.compile(r"q\s*[=:]?\s*" + _FLOW + r".{0,40}?\bh\s*[=:]?\s*(\d+(?:[.,]\d+)?)\s*m\b"),
+       re.compile(_FLOW + r"\s*[,@x/;]?\s*(?:h\s*[=:]?\s*)?(\d+(?:[.,]\d+)?)\s*m\b(?!\s*[23³/])")]
+
+
+def qh(text):
+    """Lưu lượng – cột áp của bơm: {(Q m3/h làm tròn 1 số lẻ, H m)}; l/s đổi sang m3/h (x3,6)."""
+    t = norm(text)
+    out = set()
+    for rx in _QH:
+        for m in rx.finditer(t):
+            q = float(m.group(1).replace(",", "."))
+            if re.match(r"l|lps", m.group(2)):
+                q *= 3.6
+            out.add((round(q, 1), round(float(m.group(3).replace(",", ".")), 1)))
+    return out
+
+
+def _drop_flow(sz):
+    """Bỏ lưu lượng khỏi nhóm 'rate' khi đã so bằng qh() (l/s và m3/h cùng một lưu lượng)."""
+    if "rate" in sz:
+        sz = dict(sz)
+        sz["rate"] = {v for v in sz["rate"] if not re.search(r"(m3/h|l/s|lps)$", v)}
+        if not sz["rate"]:
+            del sz["rate"]
+    return sz
+
+
 # ------------------------------------------------------------------ đọc báo giá
 _K_DESC = ("mo ta", "dien giai", "ten hang", "ten vat tu", "ten san pham", "description", "hang muc", "noi dung", "product",
            "ten thiet bi", "item description", "danh muc")
@@ -162,6 +208,13 @@ _K_NOT_PRICE = ("thanh tien", "amount", "total", "tong")
 _K_UNIT = ("dvt", "don vi", "unit", "d.v.t")
 _K_BRAND = ("hang sx", "hang san xuat", "nhan hieu", "thuong hieu", "brand", "hang", "manufacturer", "make")
 _K_SPEC = ("quy cach", "model", "ma hieu", "ma hang", "specification", "spec", "thong so", "kich thuoc", "size")
+_K_QTY = ("so luong", "s.luong", "s. luong", "sl", "quantity", "qty", "q'ty", "khoi luong", "kl")
+_K_AMT = ("thanh tien", "amount", "total", "tong tien", "tong gia")
+# phụ phí không có trong BOQ (hỏi người dùng cách tính) và dòng tổng của báo giá
+_FEE = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|phi |chi phi|delivery|freight|transport(ation)?|packing|dong goi|"
+                  r"cuoc|phu phi|surcharge|handling)\b")
+_TOTAL = re.compile(r"(tong cong|tong gia tri|tong tien|tong so tien|cong tien|grand total|sub ?total|\btotal\b|"
+                    r"^cong\s*($|[:(]|truoc|sau|chua|da |vat|hang))")
 
 
 def _find_header(ws_rows):
@@ -184,15 +237,29 @@ def _find_header(ws_rows):
                       any(v.startswith(k) or v == k for k in kws) and "price" not in v and "gia" not in v), None)
             if j is not None:
                 cols[key] = j
+        taken = set(cols.values())
+        for key, kws in (("qty", _K_QTY), ("amount", _K_AMT)):
+            j = next((j for j, v in enumerate(cells) if v and j not in taken and
+                      any(v.startswith(k) or v == k for k in kws) and "don gia" not in v and "unit price" not in v), None)
+            if j is not None:
+                cols[key] = j
+                taken.add(j)
         return i, cols
     return None, None
 
 
 def read_quote(path):
-    """Đọc mọi sheet của file báo giá -> danh sách hạng mục {desc, text, price, unit, brand, ref}."""
+    """Đọc mọi sheet của file báo giá -> (hạng mục, ghi chú). Xem read_quote_full."""
+    items, info, _ = read_quote_full(path)
+    return items, info
+
+
+def read_quote_full(path):
+    """Đọc mọi sheet của file báo giá -> danh sách hạng mục {desc, text, price, unit, brand, ref, qty, amount, fee},
+    ghi chú, các số ở dòng Tổng cộng (để đối chiếu)."""
     import openpyxl
-    wb =openpyxl.load_workbook(path, data_only=True, read_only=True)
-    items, info = [], []
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    items, info, totals = [], [], []
     for ws in wb.worksheets:
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         h, cols = _find_header(rows)
@@ -208,7 +275,10 @@ def read_quote(path):
             if not ds:
                 continue
             if not (is_num(p) and p > 0):
-                if not re.fullmatch(r"[\[(]?\d+[\])]?", ds):
+                a = g("amount")
+                if _TOTAL.search(norm(ds)) and is_num(a) and a > 0:
+                    totals.append(a)               # dòng Tổng cộng / Cộng / Total: để đối chiếu, không làm tiêu đề nhóm
+                elif not re.fullmatch(r"[\[(]?\d+[\])]?", ds):
                     head = ds                      # dòng tiêu đề/nhóm của báo giá (VD "Van cổng" rồi các dòng DN50, DN65…)
                 continue
             text = ds
@@ -217,11 +287,144 @@ def read_quote(path):
             spec = g("spec")
             if spec:
                 text += " " + str(spec)
+            q, a = g("qty"), g("amount")
             items.append({"desc": ds, "text": text, "price": p, "unit": str(g("unit") or ""),
-                          "brand": str(g("brand") or "").strip(), "ref": f"{ws.title}!{i + 1}"})
+                          "brand": str(g("brand") or "").strip(), "ref": f"{ws.title}!{i + 1}",
+                          "qty": q if is_num(q) and q > 0 else None, "amount": a if is_num(a) and a > 0 else None,
+                          "fee": bool(_FEE.search(" " + norm(ds) + " "))})
         info.append(f"Sheet '{ws.title}': {sum(1 for x in items if x['ref'].startswith(ws.title + '!'))} hạng mục có giá "
                     f"(cột mô tả {col_letter(cols['desc'] + 1)}, đơn giá {col_letter(cols['price'] + 1)})")
-    return items, info
+    return items, info, totals
+
+
+# ------------------------------------------------------------------ báo giá PDF (chữ do add-in/pdf.js tách theo dòng)
+_NUMTOK = re.compile(r"\d[\d.,]*")
+_PCT = re.compile(r"\d+(?:[.,]\d+)?\s*%")
+_UNIT_TAIL = re.compile(r"\s(m|md|m2|m3|cai|bo|chiec|cuon|tu|he|kg|lo|set|pcs|ea|nos|no|lot|unit|ht|cay|tam|dau|qua|hop|"
+                        r"ton|lit|goi|cap|doi|mét|mét dài|cái|bộ|chiếc|cuộn|tủ|hệ|lô|cây|tấm|đầu|quả|hộp|tấn|lít|gói|cặp|đôi)\.?$",
+                        re.I)
+
+
+def parse_group(txt):
+    """'1 .992'->1992 ; '4 71,720,000'->471720000 ; '1,00'->1.0 ; '1.500,5'->1500.5 ; '1,500.5'->1500.5."""
+    t = txt.replace(" ", "")
+    if re.fullmatch(r"\d+,\d{1,2}", t):
+        return float(t.replace(",", "."))
+    m = re.fullmatch(r"(\d{1,3}(?:\.\d{3})+),(\d{1,2})", t)        # kiểu Việt: chấm nghìn, phẩy thập phân
+    if m:
+        return float(m.group(1).replace(".", "") + "." + m.group(2))
+    m = re.fullmatch(r"(\d{1,3}(?:,\d{3})+)\.(\d{1,2})", t)        # kiểu Anh
+    if m:
+        return float(m.group(1).replace(",", "") + "." + m.group(2))
+    d = re.sub(r"[.,]", "", t)
+    return float(d) if d else None
+
+
+def best_triple(tokens, tol=1.0, min_price=1000):
+    """Chia các token số cuối dòng thành 3 nhóm liên tiếp (SL, đơn giá, thành tiền) sao cho SL x đơn giá = thành tiền.
+    Phép thử này vá lỗi PDF tách chữ số đầu. Trả (q, p, t, a) với a = chỉ số token bắt đầu nhóm SL."""
+    n = len(tokens)
+    best = None
+    for a in range(n):
+        rest = tokens[a:]
+        m = len(rest)
+        for i in range(1, m - 1):
+            for j in range(i + 1, m):
+                q, p, t = (parse_group(" ".join(x)) for x in (rest[:i], rest[i:j], rest[j:]))
+                if None in (q, p, t) or p < min_price or t < min_price or q <= 0 or t < p:
+                    continue
+                if abs(q * p - t) <= max(tol, 0.0005 * t):
+                    if best is None:
+                        best = (q, p, t, a)
+        if best:
+            break
+    return best
+
+
+def split_line(raw):
+    """Một dòng chữ PDF -> {text, unit, qty, price, amount} nếu cuối dòng là bộ SL – đơn giá – thành tiền."""
+    line = _PCT.sub(" ", str(raw))                      # "VAT 10%" không phải số tiền
+    ms = list(_NUMTOK.finditer(line))
+    tail = ms[-8:]
+    if len(tail) < 3:
+        return None
+    bt = best_triple([m.group() for m in tail])
+    if not bt:
+        return None
+    q, p, t, a = bt
+    text = line[:tail[a].start()].strip()
+    text = re.sub(r"^\s*\d{1,3}[.)]?\s+", "", text)     # STT
+    unit = ""
+    mu = _UNIT_TAIL.search(" " + text)
+    if mu and len(text) > len(mu.group(0)):
+        unit = mu.group(1)
+        text = text[:len(text) - len(mu.group(0)) + 1].strip()
+    return {"text": text.strip(" -:|"), "unit": unit, "qty": q, "price": p, "amount": t}
+
+
+def read_pdf_lines(pages):
+    """pages = [[dòng chữ trang 1], [dòng trang 2], …] -> (hạng mục, ghi chú, số ở dòng Tổng cộng)."""
+    items, info, totals = [], [], []
+    for pn, lines in enumerate(pages, 1):
+        lines = [str(x) for x in lines if str(x).strip()]
+        if not lines:
+            info.append(f"Trang {pn}: không có chữ (PDF scan) – add-in không đoán số; nhập tay hoặc chuyển cho Claude")
+            continue
+        head, n0 = "", len(items)
+        for raw in lines:
+            sp = split_line(raw)
+            nr = norm(raw)
+            if not sp or not re.search(r"[a-z]{2,}", norm(sp["text"])):
+                if _TOTAL.search(nr):
+                    nums = [parse_group(x) for x in _NUMTOK.findall(_PCT.sub(" ", raw))]
+                    nums = [x for x in nums if x and x >= 1000]
+                    if nums:
+                        totals.append(max(nums))
+                elif re.search(r"[a-z]{3,}", nr) and not re.search(r"\d[\d.,]{3,}\s*$", raw):
+                    head = raw.strip()                 # dòng tiêu đề nhóm (không có số tiền ở cuối)
+                continue
+            if _TOTAL.search(norm(sp["text"])):
+                totals.append(sp["amount"])
+                continue
+            text = sp["text"]
+            full = (head + " " + text) if head and (is_spec_only(text) or len(words(text)) <= 1) else text
+            items.append({"desc": text, "text": full, "price": sp["price"], "unit": sp["unit"], "brand": "",
+                          "ref": f"PDF tr.{pn}", "qty": sp["qty"], "amount": sp["amount"],
+                          "fee": bool(_FEE.search(" " + norm(text) + " "))})
+        info.append(f"Trang {pn}: {len(items) - n0} hạng mục có SL x đơn giá = thành tiền")
+    return items, info, totals
+
+
+def reconcile(items, totals):
+    """SL x đơn giá = thành tiền từng dòng; tổng các dòng = một số ở dòng Tổng cộng. ok: True / False / None (chưa đối chiếu)."""
+    bad = []
+    for it in items:
+        q, a = it.get("qty"), it.get("amount")
+        if q and a and abs(q * it["price"] - a) > max(1.0, 0.0005 * a):
+            it["_bad"] = True
+            bad.append(it["ref"] + " " + it["desc"][:40])
+    amts = [it["amount"] if it.get("amount") else (it["qty"] * it["price"] if it.get("qty") else None) for it in items]
+    res = {"ok": None, "sum": None, "totals": sorted(set(totals)), "bad": bad, "msg": ""}
+    if not items:
+        return res
+    if any(a is None for a in amts):
+        res["msg"] = "Báo giá không có đủ số lượng / thành tiền – chưa đối chiếu được tổng."
+    else:
+        s = sum(amts)
+        res["sum"] = s
+        if not totals:
+            res["msg"] = f"Không thấy dòng Tổng cộng trong báo giá – chưa đối chiếu tổng (tổng các dòng {s:,.0f})."
+        elif any(abs(s - t) <= 1 for t in totals):
+            res["ok"] = True
+            res["msg"] = f"Tổng các dòng {s:,.0f} khớp tổng báo giá."
+        else:
+            res["ok"] = False
+            res["msg"] = (f"KHÔNG KHỚP TỔNG: các dòng cộng {s:,.0f}, báo giá ghi {', '.join(f'{t:,.0f}' for t in sorted(set(totals)))}"
+                          " – có thể đọc thiếu/sai dòng. Mọi ô chuyển sang \"cần xem\".")
+    if bad:
+        res["ok"] = False
+        res["msg"] = (res["msg"] + " " if res["msg"] else "") + f"{len(bad)} dòng SL x đơn giá ≠ thành tiền: " + "; ".join(bad[:5])
+    return res
 
 
 # ------------------------------------------------------------------ khớp
@@ -251,6 +454,13 @@ def line_cover(boq_lines, wq):
 def score(boq_text, code, item, boq_lines=None):
     """Điểm khớp 0..1 + mức: 'sure' / 'review' / None."""
     sb, sq = sizes(boq_text), item.setdefault("_s", sizes(item["text"]))
+    hb, hq = qh(boq_text), item.setdefault("_qh", qh(item["text"]))
+    duty = False                                   # lưu lượng + cột áp trùng (l/s ↔ m3/h đã quy đổi)
+    if hb and hq:
+        if not (hb & hq):
+            return 0.0, None, "khác lưu lượng/cột áp"
+        duty = True
+        sb, sq = _drop_flow(sb), _drop_flow(sq)
     sc = size_check(sb, sq)
     if sc == "no":
         return 0.0, None, "khác kích thước"
@@ -262,7 +472,18 @@ def score(boq_text, code, item, boq_lines=None):
     s = 0.7 * cq + 0.3 * len(inter) / max(1, len(wb))
     why = []
     exact = True                                   # đủ điều kiện "chắc chắn" về số + mã hiệu
-    if sc != "conv":
+    cb_, cq_ = codes(boq_text), item.setdefault("_c", codes(item["text"]))
+    code_ok = bool(cb_ & cq_)
+    if code_ok:
+        s += 0.15
+        why.append("mã thiết bị khớp " + ",".join(sorted(cb_ & cq_)))
+    elif cb_ and cq_:
+        exact = False
+        why.append("mã thiết bị khác")
+    if duty:
+        s += 0.15
+        why.append("Q/H khớp")
+    if sc != "conv" and not duty:
         nq, nb = item.setdefault("_n", numbers(item["text"])), numbers(boq_text)
         if nq - nb:
             if nq and nb and not (nq & nb):
@@ -295,6 +516,8 @@ def score(boq_text, code, item, boq_lines=None):
     cb1 = line_cover(boq_lines or [boq_text], wq)
     if sc == "ok" and exact and cq >= 0.85 and cb1 >= 0.75 and s >= (0.6 if (sb or sq) else 0.75) and not (code and qc and qc != code):
         lvl = "sure"
+    elif code_ok and duty and sc in ("ok", "one") and not (code and qc and qc != code):
+        lvl = "sure"                               # thiết bị: trùng cả mã (WP-01) lẫn Q/H – dù tên gọi khác nhau
     elif lvl and cq < 0.85:
         why.append("báo giá có từ không có ở BOQ")
     elif lvl and cb1 < 0.75:
@@ -302,9 +525,11 @@ def score(boq_text, code, item, boq_lines=None):
     return s, lvl, ", ".join(why)
 
 
-def best_match(boq_text, code, items, boq_lines=None):
+def best_match(boq_text, code, items, boq_lines=None, qty=None):
     cand = []
     for i, it in enumerate(items):
+        if it.get("fee"):
+            continue                               # phụ phí: không phải hạng mục BOQ
         s, lvl, why = score(boq_text, code, it, boq_lines)
         if lvl:
             cand.append((s, lvl, why, i))
@@ -312,8 +537,15 @@ def best_match(boq_text, code, items, boq_lines=None):
         return None
     cand.sort(key=lambda x: -x[0])
     s, lvl, why, i = cand[0]
-    if lvl == "sure" and any(c[1] == "sure" and c[0] > s - 0.1 and items[c[3]]["price"] != items[i]["price"] for c in cand[1:]):
-        lvl, why = "review", (why + ", " if why else "") + "có hạng mục báo giá khác gần giống"
+    if lvl == "sure":
+        close = [c for c in cand if c[1] == "sure" and c[0] > s - 0.1]
+        if any(items[c[3]]["price"] != items[i]["price"] for c in close):
+            same_q = [c for c in close if qty and items[c[3]].get("qty") and abs(items[c[3]]["qty"] - qty) < 1e-6]
+            if len(same_q) == 1:                   # số lượng phân xử (theo skill điền giá tài khoản kia)
+                s, lvl, why, i = same_q[0]
+                why = (why + ", " if why else "") + "SL khớp – chọn giữa các giá gần giống"
+            else:
+                lvl, why = "review", (why + ", " if why else "") + "có hạng mục báo giá khác gần giống"
     return {"i": i, "score": round(s, 2), "level": lvl, "why": why}
 
 
@@ -325,7 +557,43 @@ def _code_col(g, hdr):
     return None
 
 
-def plan_sheet(g, items, ncc, date):
+def _qty_cols(g, hdr, cols):
+    """Cột KL WEC (ưu tiên) rồi cột khối lượng của form CĐT – dùng để phân xử bằng số lượng."""
+    out = [cols["qtyw"]] if cols.get("qtyw") else []
+    for c in range(1, g.max_col + 1):
+        v = norm(g.value(hdr, c))
+        if c not in out and v and "wec" not in v and any(v.startswith(k) for k in ("khoi luong", "so luong", "quantity", "qty")):
+            out.append(c)
+    return out
+
+
+def short_date(date):
+    """'16.12', '16/12/2026' -> '16.12'."""
+    m = re.match(r"\s*(\d{1,2})[./-](\d{1,2})", str(date or ""))
+    return f"{int(m.group(1)):02d}.{int(m.group(2)):02d}" if m else str(date or "").strip()
+
+
+def make_label(brand, date, ncc="", multi=False, discount=None, suffix=""):
+    """Nhãn NCC: HÃNG-dd.mm ; >=2 NCC cùng hãng -> NCC/HÃNG-dd.mm ; chiết khấu (chỉ khi người dùng nêu) -> đuôi (2%) ;
+    hậu tố (VE) nếu có."""
+    lab = f"{str(brand).strip().upper()}-{short_date(date)}"
+    if multi and ncc and norm(ncc) != norm(brand):
+        lab = f"{str(ncc).strip().upper()}/{lab}"
+    if discount not in (None, "", 0):
+        lab += f"({float(str(discount).replace(',', '.')):g}%)"
+    return lab + (str(suffix).strip() if suffix else "")
+
+
+def price_formula(p, factor=None):
+    """Số gốc dạng công thức, KHÔNG ROUND/MAX: =25000 ; nhân PRELIM: =25000*1.05."""
+    body = str(int(p)) if float(p).is_integer() else repr(float(p))
+    return "=" + body if not factor else f"={body}*{factor:g}"
+
+
+def plan_sheet(g, items, ncc, date, opts=None):
+    """opts: brand (hãng trên nhãn; trống -> hãng nhiều dòng nhất của báo giá, không có -> tên NCC), discount, suffix,
+    update (báo giá cập nhật: ghi đè cột cũ của NCC/hãng này)."""
+    opts = opts or {}
     cols = detect(g)
     out = {"sheet": g.name, "ok": False, "writes": [], "labels": [], "info": [], "unmatched": []}
     if not cols or not cols.get("unit") or not cols.get("desc") or not cols["SUPP"]:
@@ -333,6 +601,21 @@ def plan_sheet(g, items, ncc, date):
     out["ok"] = True
     U, D, first, supp = cols["unit"], cols["desc"], cols["first"], cols["SUPP"]
     cc = _code_col(g, cols["hdr"])
+    qcols = _qty_cols(g, cols["hdr"], cols)
+
+    def item_row(r):
+        u = g.value(r, U)
+        return not (u is None or str(u).strip() in ("", "…", "..."))
+
+    def empty(r, c):
+        return g.value(r, c) is None and g.formula(r, c) is None
+
+    def qty_of(r):
+        for c in qcols:
+            v = g.value(r, c)
+            if is_num(v) and v > 0:
+                return v
+        return None
     # thân bill: tới trước CHI PHÍ KHÁC / TỔNG CỘNG cuối
     end, total = g.max_row, None
     for r in range(first, g.max_row + 1):
@@ -349,7 +632,7 @@ def plan_sheet(g, items, ncc, date):
     groups, cur, head_txt = [], {"head": None, "rows": []}, ""
     for r in range(first, end + 1):
         unit, desc = g.value(r, U), g.value(r, D)
-        if unit is None or str(unit).strip() in ("", "…", "..."):
+        if not item_row(r):
             if desc is not None and str(desc).strip():
                 if cur["rows"] or cur["head"]:
                     groups.append(cur)
@@ -358,6 +641,7 @@ def plan_sheet(g, items, ncc, date):
             continue
         cur["rows"].append((r, str(desc or ""), head_txt))
     groups.append(cur)
+    keys = [k for k in (norm(ncc), norm(opts.get("brand") or "")) if k]
 
     for gr in groups:
         hits = []
@@ -369,21 +653,29 @@ def plan_sheet(g, items, ncc, date):
             lines = [ln for ln in str(desc).split("\n") if ln.strip()]
             if text != desc:
                 lines = [head.split("\n")[0] + " " + str(desc)]
-            m = best_match(text, code or None, items, lines)
+            m = best_match(text, code or None, items, lines, qty_of(r))
             if m:
                 hits.append((r, desc, m))
         if not hits:
             continue
-        # cột đích: SUPP thấp nhất trống ở MỌI dòng hạng mục của nhóm + ô nhãn trống
-        col = None
-        for c in supp:
-            if all(g.value(r, c) is None and g.formula(r, c) is None for r, _, _ in gr["rows"]) and \
-                    (gr["head"] is None or g.value(gr["head"], c) is None):
-                col = c
-                break
+        lo = gr["head"] if gr["head"] is not None else max(first, gr["rows"][0][0] - 1)
+        hi = gr["rows"][-1][0]
+        label_rows = [r for r in range(lo, hi + 1) if not item_row(r)]
+        col, overwrite = None, False
+        if opts.get("update") and keys:              # báo giá cập nhật: cột đã có nhãn của NCC/hãng này
+            for c in supp:
+                if any(isinstance(g.value(r, c), str) and any(k in norm(g.value(r, c)) for k in keys) for r in label_rows):
+                    col, overwrite = c, True
+                    break
+            if col is None:
+                out["info"].append(f"Nhóm dòng {lo}–{hi}: chưa có cột của {ncc} – ghi vào cột SUPP trống mới")
+        if col is None:                              # SUPP thấp nhất trống ở MỌI dòng hạng mục của nhóm + ô tiêu đề nhóm
+            for c in supp:
+                if all(empty(r, c) for r, _, _ in gr["rows"]) and (gr["head"] is None or empty(gr["head"], c)):
+                    col = c
+                    break
         if col is None:
-            out["info"].append(f"Nhóm dòng {gr['rows'][0][0]}–{gr['rows'][-1][0]}: hết cột SUPP trống – không ghi "
-                               f"({len(hits)} dòng khớp)")
+            out["info"].append(f"Nhóm dòng {gr['rows'][0][0]}–{hi}: hết cột SUPP trống – không ghi ({len(hits)} dòng khớp)")
             continue
         brands = {}
         for _, _, m in hits:
@@ -391,34 +683,92 @@ def plan_sheet(g, items, ncc, date):
             if b:
                 brands[b] = brands.get(b, 0) + 1
         main_b = max(brands, key=brands.get) if brands else ""
+        brand = (opts.get("brand") or "").strip() or main_b or ncc
+        up = str(brand).strip().upper()
+        multi = any(c != col and isinstance(g.value(r, c), str) and re.search(r"(^|/)" + re.escape(up) + r"-\d", g.value(r, c).upper())
+                    for c in supp for r in label_rows)
+        text = make_label(brand, date, ncc, multi, opts.get("discount"), opts.get("suffix"))
         gid = f"{g.name}|{gr['head'] or gr['rows'][0][0]}"
         L = col_letter(col)
         for r, desc, m in hits:
             it = items[m["i"]]
-            note = f"Hãng: {it['brand']}" if it["brand"] and it["brand"] != main_b else ""
-            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": it["price"], "group": gid, "sure": m["level"] == "sure",
-                                  "score": m["score"], "why": m["why"], "boq": desc[:90], "quote": it["desc"][:90],
-                                  "qref": it["ref"], "brand": it["brand"], "note": note})
+            note = f"Hãng: {it['brand']}" if it["brand"] and norm(it["brand"]) != norm(brand) else ""
+            old = g.formula(r, col) or g.value(r, col)
+            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": it["price"], "formula": price_formula(it["price"]),
+                                  "group": gid, "sure": m["level"] == "sure", "score": m["score"], "why": m["why"],
+                                  "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"],
+                                  "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"]})
             it["_used"] = True
+        # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
+        labels = {}
+        for r, _, _ in hits:
+            x = r - 1
+            while x >= lo and item_row(x):
+                x -= 1
+            if x < lo or x < first - 1:
+                out["info"].append(f"{L}{r}: không có hàng trống phía trên để ghi nhãn")
+                continue
+            a = f"{L}{x}"
+            if a not in labels:
+                cur_v = g.formula(x, col) or g.value(x, col)
+                ow = overwrite and isinstance(cur_v, str) and any(k in norm(cur_v) for k in keys)
+                if cur_v is not None and not ow:
+                    out["info"].append(f"{a}: ô nhãn đã có dữ liệu – không ghi nhãn")
+                    labels[a] = None
+                    continue
+                labels[a] = {"addr": a, "text": text, "group": gid, "for": [], "overwrite": bool(ow)}
+            if labels[a]:
+                labels[a]["for"].append(f"{L}{r}")
+        out["labels"] += [lb for lb in labels.values() if lb]
         hit_rows = {r for r, _, _ in hits}
         for r, desc, _ in gr["rows"]:              # cùng nhóm với giá NCC này mà chưa khớp -> việc cho Claude
             if r not in hit_rows and not VTP.search(norm(desc)):
                 out["unmatched"].append({"addr": f"{L}{r}", "row": r, "boq": str(desc)[:200], "group": gid})
-        if gr["head"] is not None:
-            txt = f"{ncc} ({main_b}) {date}" if main_b else f"{ncc} {date}"
-            out["labels"].append({"addr": f"{L}{gr['head']}", "text": txt.strip(), "group": gid})
-        else:
-            out["info"].append(f"Dòng {gr['rows'][0][0]}–{gr['rows'][-1][0]}: không có dòng tiêu đề nhóm để ghi nhãn NCC")
     return out
 
 
-def plan(sheets, quote_path, ncc, date):
-    items, qinfo = read_quote(quote_path)
-    res = [plan_sheet(SnapshotGrid(s["name"], s["values"], s["formulas"]), items, ncc, date) for s in sheets]
-    unused = [{"ref": it["ref"], "desc": it["desc"][:90], "price": it["price"]} for it in items if not it.get("_used")]
-    return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused,
-            "sheets": [p for p in res if p["ok"]]}
+def _amount(it):
+    if it.get("amount"):
+        return it["amount"]
+    return it["qty"] * it["price"] if it.get("qty") else None
 
+
+def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None):
+    """opts thêm: fee = "" (chưa trả lời -> giá gốc) | "prelim" (nhân hệ số PRELIM)."""
+    opts = opts or {}
+    if pdf_pages is not None:
+        items, qinfo, totals = read_pdf_lines(pdf_pages)
+    else:
+        items, qinfo, totals = read_quote_full(quote_path)
+    chk = reconcile(items, totals)
+    res = [plan_sheet(SnapshotGrid(s["name"], s["values"], s["formulas"]), items, ncc, date, opts) for s in sheets]
+    res = [p for p in res if p["ok"]]
+    fees = [it for it in items if it.get("fee")]
+    fee_total = sum(_amount(it) or it["price"] for it in fees)
+    used = [it for it in items if it.get("_used")]
+    goods = sum(_amount(it) for it in used) if used and all(_amount(it) for it in used) else None
+    factor = None
+    if fees and opts.get("fee") == "prelim":
+        if goods:
+            factor = round(1 + fee_total / goods, 2)
+        else:
+            qinfo.append("Không tính được hệ số PRELIM (hạng mục đã khớp thiếu số lượng/thành tiền) – ghi giá gốc.")
+    for p in res:
+        for w in p["writes"]:
+            it = items[w.pop("_item")]
+            if factor:
+                w["formula"] = price_formula(it["price"], factor)
+                w["value"] = it["price"] * factor
+            if it.get("_bad") and w["sure"]:
+                w["sure"], w["why"] = False, "SL x đơn giá ≠ thành tiền ở báo giá" + (", " + w["why"] if w["why"] else "")
+            elif chk["ok"] is False and w["sure"]:
+                w["sure"], w["why"] = False, "báo giá không khớp tổng" + (", " + w["why"] if w["why"] else "")
+    unused = [{"ref": it["ref"], "desc": it["desc"][:90], "price": it["price"]} for it in items
+              if not it.get("_used") and not it.get("fee")]
+    return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused, "check": chk,
+            "fees": [{"ref": it["ref"], "desc": it["desc"][:90], "amount": _amount(it) or it["price"]} for it in fees],
+            "fee_total": fee_total, "fee_mode": opts.get("fee") or "", "factor": factor, "goods": goods,
+            "numfmt": NUMFMT, "sheets": res}
 
 # ------------------------------------------------------------------ chuyển phần còn lại cho Claude for Excel
 HANDOFF_SHEET = "TPM_CHO_CLAUDE"
@@ -448,7 +798,7 @@ def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
     src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name} – đính kèm)" if quote_name else "")
     prompt = (f"/dien-gia-pro Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}. "
               f"Mỗi dòng: làm theo cột 'Việc cần làm'; ghi giá vào đúng 'Ô đích' của sheet BOQ ở cột 'Sheet' "
-              f"(ô cùng cột SUPP với nhóm, nhãn \"{ncc} dd.mm\" theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
+              f"(ô cùng cột SUPP với nhóm, giá dạng công thức =số, nhãn \"HÃNG-dd.mm\" xanh đậm ở hàng trống ngay trên dòng giá theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
               f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
               f"Ghi kết quả từng dòng vào cột 'Kết quả (Claude ghi)'.")
     return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table)}
@@ -462,7 +812,8 @@ def handoff_json(payload):
 
 def plan_json(payload):
     d = json.loads(payload) if isinstance(payload, str) else payload
-    return json.dumps(plan(d["sheets"], d["quote"], d.get("ncc") or "NCC", d.get("date") or ""), ensure_ascii=False, default=str)
+    return json.dumps(plan(d["sheets"], d.get("quote"), d.get("ncc") or "NCC", d.get("date") or "", d.get("opts") or {},
+                           d.get("pdf_pages")), ensure_ascii=False, default=str)
 
 
 # ------------------------------------------------------------------ CLI cho skill
@@ -476,11 +827,12 @@ def _cli(argv):
     ap.add_argument("quote")
     ap.add_argument("--ncc", default="NCC")
     ap.add_argument("--date", default=datetime.date.today().strftime("%d.%m"))
+    ap.add_argument("--brand", default="")
     a = ap.parse_args(argv)
     wf, wv = openpyxl.load_workbook(a.boq), openpyxl.load_workbook(a.boq, data_only=True)
-    items, qinfo = read_quote(a.quote)
-    res = [plan_sheet(OpenpyxlGrid(wf[n], wv[n]), items, a.ncc, a.date) for n in wf.sheetnames]
-    print(json.dumps({"quote_info": qinfo, "sheets": [p for p in res if p["ok"]],
+    items, qinfo, totals = read_quote_full(a.quote)
+    res = [plan_sheet(OpenpyxlGrid(wf[n], wv[n]), items, a.ncc, a.date, {"brand": a.brand}) for n in wf.sheetnames]
+    print(json.dumps({"quote_info": qinfo, "check": reconcile(items, totals), "sheets": [p for p in res if p["ok"]],
                       "unused": [it["ref"] + " " + it["desc"] for it in items if not it.get("_used")]},
                      ensure_ascii=False, indent=1, default=str))
 

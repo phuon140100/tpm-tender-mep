@@ -729,8 +729,19 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert not any("vật tư phụ" in str(ws.cell(w["row"], D).value).lower() for w in p["writes"]), "Phần F: bỏ dòng vật tư phụ"
     up = [w for w in p["writes"] if "uPVC" in str(ws.cell(w["row"], D).value)]
     assert up and up[0]["value"] == 60000, up
-    assert p["labels"] and p["labels"][0]["text"].startswith("NCC GIẢ") and p["labels"][0]["text"].endswith("16.12"), p["labels"]
+    # (16.12.2026, theo skill điền giá tài khoản kia) nhãn HÃNG-dd.mm ở hàng KHÔNG phải dòng hạng mục, ngay trên dòng giá;
+    # giá ghi dạng công thức =số (không ROUND)
+    assert p["labels"] and all(re.fullmatch(r"[^-]+-16\.12", l["text"]) for l in p["labels"]), p["labels"]
+    assert any(l["text"] == "HÃNG A-16.12" for l in p["labels"]), p["labels"]
     assert all(l["addr"].startswith(R) for l in p["labels"]), p["labels"]
+    U = cols["unit"]
+    for l in p["labels"]:
+        lr = int(l["addr"][len(R):])
+        assert ws.cell(lr, U).value in (None, ""), ("nhãn không được ghi vào dòng hạng mục", l)
+        for a in l["for"]:
+            rr = int(a[len(R):])
+            assert lr < rr and all(ws.cell(x, U).value not in (None, "") for x in range(lr + 1, rr)), ("nhãn phải ngay trên cụm dòng giá", l)
+    assert all(w["formula"] == "=%d" % w["value"] for w in p["writes"]), [w["formula"] for w in p["writes"]]
     p3, cols3, ws3 = res["BILL 4.3"]
     b3 = {str(ws3.cell(w["row"], cols3["desc"]).value): w for w in p3["writes"]}
     assert b3["Cáp CXV 2x2.5mm2"]["value"] == 9000, b3
@@ -758,4 +769,102 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(r[3] == "Tìm giá trong báo giá" for r in H["rows"]), "dòng cùng nhóm chưa khớp phải chuyển"
     assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
     assert H["prompt"].startswith("/dien-gia-pro") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
+
+    # ---- (16.12.2026) bổ sung theo skill điền giá tài khoản kia
+    # nhãn
+    assert dien_ncc.make_label("Wilo", "15/12/2026") == "WILO-15.12"
+    assert dien_ncc.make_label("Wilo", "15.12", "Wilo VN", multi=True, discount=2, suffix="(VE)") == "WILO VN/WILO-15.12(2%)(VE)"
+    assert dien_ncc.price_formula(126500000) == "=126500000" and dien_ncc.price_formula(25000, 1.05) == "=25000*1.05"
+    # đọc số PDF: vá chữ số bị tách, số thập phân, bỏ "VAT 10%"
+    pg = dien_ncc.parse_group
+    assert pg("4 71,720,000") == 471720000 and pg("1,00") == 1.0 and pg("1.500,5") == 1500.5 and pg("1,500.5") == 1500.5
+    sp = dien_ncc.split_line("5 Tủ MSB 2000A tủ 1 4 71,720,000 4 71,720,000")
+    assert sp and sp["qty"] == 1 and sp["price"] == 471720000 and sp["unit"] == "tủ" and sp["text"] == "Tủ MSB 2000A", sp
+    sp = dien_ncc.split_line("4 Cáp CXV 4x25mm2 m 1.500,5 185.000 277.592.500")
+    assert sp and sp["qty"] == 1500.5 and sp["price"] == 185000, sp
+    sp = dien_ncc.split_line("6 Ống thép DN50 SCH40 m 36 210.000 7.560.000 VAT 10%")
+    assert sp and sp["price"] == 210000 and sp["amount"] == 7560000, sp
+    assert dien_ncc.split_line("7 Đèn LED bộ 1 85.000 85.000")["price"] == 85000, "dòng chỉ có 3 số vẫn đọc được"
+    # bơm: lưu lượng / cột áp (l/s quy đổi m3/h) + mã thiết bị
+    assert dien_ncc.qh("Bơm Q=30m3/h, H=40m") == dien_ncc.qh("Pump 8.33 l/s @ 40m") == {(30.0, 40.0)}, dien_ncc.qh("Pump 8.33 l/s @ 40m")
+    assert dien_ncc.codes("Bơm cấp nước WP-01 (AHU-1/2)") == {"WP-01", "AHU-1/2"}
+    assert lv("Bơm nước sinh hoạt WP-01, Q=30m3/h, H=40m", "Pump WP-01 8.33 l/s @ 40m head") == "sure", "trùng mã + Q/H"
+    assert lv("Bơm nước sinh hoạt WP-01, Q=30m3/h, H=40m", "Pump WP-01 30 m3/h @ 50m") is None, "khác cột áp"
+    # số lượng phân xử khi hai dòng báo giá ngang điểm khác giá
+    two = [{"text": "Van cổng DN100", "price": 1500000, "brand": "", "qty": 4}, {"text": "Van cổng DN100", "price": 1600000, "brand": "", "qty": 7}]
+    m = dien_ncc.best_match("Van cổng DN100", None, two, ["Van cổng DN100"], qty=7)
+    assert m["level"] == "sure" and m["i"] == 1, m
+    assert dien_ncc.best_match("Van cổng DN100", None, two, ["Van cổng DN100"], qty=5)["level"] == "review"
+    # PDF giả lập -> đối chiếu tổng -> phụ phí PRELIM
+    wv = openpyxl.load_workbook(path_k, data_only=True)
+    snap = snapshot_of(openpyxl.load_workbook(path_k), wv, "BILL 4.5")
+
+    def pdf(total):
+        return [["CÔNG TY GIẢ LẬP – BẢNG BÁO GIÁ", "STT Tên hàng ĐVT SL Đơn giá Thành tiền", "Ống PPR PN10",
+                 "1 DN25 m 100 25.000 2.500.000", "2 Van cổng DN100 cái 2 1 500.000 3.000.000",
+                 "3 Phí vận chuyển lô 1 500.000 500.000", f"Tổng cộng: {total}", "Thuế VAT 10% 600.000"], []]
+    P = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"}, pdf("6.000.000"))
+    assert P["items"] == 3 and P["check"]["ok"] is True, P["check"]
+    assert any("không có chữ" in x for x in P["quote_info"]), "trang PDF scan phải báo"
+    assert P["fee_total"] == 500000 and P["factor"] == 1.09, (P["fee_total"], P["factor"], P["goods"])
+    W = P["sheets"][0]["writes"]
+    assert W and all(w["formula"].endswith("*1.09") for w in W), [w["formula"] for w in W]
+    assert any(w["formula"] == "=25000*1.09" and w["sure"] for w in W), W
+    assert not any("vận chuyển" in u["desc"] for u in P["unused"]), "phụ phí không phải hạng mục chưa khớp"
+    P0 = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, pdf("6.000.000"))
+    assert P0["factor"] is None and all(w["formula"] == "=%d" % w["value"] for w in P0["sheets"][0]["writes"]), "chưa trả lời phụ phí -> giá gốc"
+    P2 = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, pdf("7.000.000"))
+    assert P2["check"]["ok"] is False and not any(w["sure"] for w in P2["sheets"][0]["writes"]), "lệch tổng -> mọi ô cần xem"
+    # báo giá cập nhật: ghi đè đúng cột đã có nhãn của NCC
+    ws2 = openpyxl.load_workbook(path_k)["BILL 4.5"]
+    lab = p["labels"][0]
+    ws2[lab["addr"]] = "HÃNG A-01.12"
+    for a in lab["for"]:
+        ws2[a] = 20000
+    pu = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A", "update": True})
+    wu = [w for w in pu["writes"] if w["addr"] in lab["for"]]
+    assert wu and all(w["overwrite"] and w["old"] == 20000 for w in wu), wu
+    assert any(l["addr"] == lab["addr"] and l["overwrite"] for l in pu["labels"]), pu["labels"]
+    pn = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A"})
+    assert not any(w["addr"] in lab["for"] for w in pn["writes"]), "không chọn cập nhật -> không ghi đè cột cũ"
     return "điền giá NCC OK (%d ô BILL 4.5, %d ô BILL 4.3, %d hạng mục báo giá chưa dùng)" % (len(p["writes"]), len(p3["writes"]), len(unused))
+
+
+def make_pdf_quote(out="/work/bg_pdf.xlsx"):
+    """Báo giá GIẢ LẬP để LibreOffice in ra PDF (thử đọc PDF đầu-cuối: PDF -> pdf.js -> dien_ncc.read_pdf_lines)."""
+    q = openpyxl.Workbook()
+    s = q.active
+    s.title = "BG"
+    s["A1"] = "BẢNG BÁO GIÁ (giả lập)"
+    for c, v in zip("ABCDEF", ["STT", "Tên hàng hóa", "ĐVT", "SL", "Đơn giá", "Thành tiền"]):
+        s[f"{c}3"] = v
+    rows = [(None, "Ống PPR PN10", None, None, None, None),
+            (1, "DN25", "m", 100, 25000, 2500000),
+            (2, "Van cổng DN100", "cái", 2, 1500000, 3000000),
+            (3, "Phí vận chuyển", "lô", 1, 500000, 500000),
+            (None, "Tổng cộng", None, None, None, 6000000)]
+    for i, r in enumerate(rows, start=4):
+        for c, v in zip("ABCDEF", r):
+            s[f"{c}{i}"] = v
+            if c in "EF" and v:
+                s[f"{c}{i}"].number_format = "#,##0"
+    for c, w in zip("ABCDEF", (6, 30, 8, 8, 14, 16)):
+        s.column_dimensions[c].width = w
+    q.save(out)
+    return out
+
+
+def check_pdf(pages_json, path_k):
+    """PDF thật (LibreOffice in từ make_pdf_quote, pdf.js tách dòng như add-in) -> đọc đúng SL/đơn giá/tổng, khớp BOQ."""
+    import dien_ncc
+    import chon_gia
+    pages = json.loads(pages_json)
+    items, info, totals = dien_ncc.read_pdf_lines(pages)
+    got = {(round(it["qty"], 2), it["price"]) for it in items}
+    assert got == {(100, 25000), (2, 1500000), (1, 500000)}, (got, pages)
+    assert any(it["fee"] for it in items) and 6000000 in totals, (items, totals)
+    assert dien_ncc.reconcile(items, totals)["ok"] is True
+    wf = openpyxl.load_workbook(path_k)
+    p = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(wf["BILL 4.5"], None), items, "NCC PDF", "16.12")
+    assert any(w["value"] == 25000 and w["sure"] for w in p["writes"]), p["writes"]
+    return "báo giá PDF đọc đúng (%d hạng mục, tổng khớp)" % len(items)

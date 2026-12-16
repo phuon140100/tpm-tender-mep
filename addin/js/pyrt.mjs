@@ -87,9 +87,10 @@ json.dumps(_o, ensure_ascii=False)`);
   return JSON.parse(r);
 }
 
-// Điền giá NCC từ báo giá (dien_ncc.py): file báo giá đã ghi ở /work/quote.xlsx
+// Điền giá NCC từ báo giá (dien_ncc.py): báo giá Excel đã ghi ở /work/quote.xlsx, hoặc PDF đã tách dòng (args.pdf_pages)
 export async function planNcc(py, args) {
-  py.globals.set("NCC_JSON", JSON.stringify({ sheets: args.sheets, quote: "/work/quote.xlsx", ncc: args.ncc, date: args.date }));
+  py.globals.set("NCC_JSON", JSON.stringify({ sheets: args.sheets, quote: args.pdf_pages ? null : "/work/quote.xlsx", pdf_pages: args.pdf_pages || null,
+    ncc: args.ncc, date: args.date, opts: args.opts || {} }));
   const r = await py.runPythonAsync(`import dien_ncc\ndien_ncc.plan_json(NCC_JSON)`);
   return JSON.parse(r);
 }

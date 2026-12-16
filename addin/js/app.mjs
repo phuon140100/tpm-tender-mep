@@ -610,16 +610,35 @@ $("n-file").onchange = (e) => {
 $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   if (!S.inExcel) throw new Error("Chức năng Điền giá chạy trên file đang mở trong Excel");
   if (!S.qfile) throw new Error("Chọn file báo giá trước (nút \"Chọn báo giá…\")");
-  if (/\.pdf$/i.test(S.qfile.name)) throw new Error("Báo giá PDF chưa đọc trực tiếp được: mở PDF bằng Excel (Data → Get Data → From PDF) hoặc xuất sang Excel, lưu .xlsx rồi chọn file đó");
   const ncc = $("n-ncc").value.trim();
   if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
+  const opts = { brand: $("n-brand").value.trim(), discount: $("n-disc").value.trim(), suffix: $("n-suffix").value.trim(),
+    fee: $("n-fee").value, update: $("n-upd").checked };
   const bytes = new Uint8Array(await S.qfile.arrayBuffer());
+  let args;
+  if (/\.pdf$/i.test(S.qfile.name)) {
+    status("Đang đọc chữ trong PDF…", "busy");
+    const { pdfLines } = await import("./pdftext.mjs" + new URL(import.meta.url).search);
+    const pdf_pages = await pdfLines(bytes);
+    if (!pdf_pages.some((p) => p.length)) throw new Error("PDF không có chữ (bản scan) – add-in không đoán số. Nhập tay hoặc dùng \"Chuyển cho Claude\".");
+    args = { pdf_pages };
+  } else args = { bytes };
   const sheets = await readSheets("all");
   if (!sheets.length) throw new Error("Không có sheet nào đã dựng khung WEC (nhóm FROM RATE SHEET)");
   status("Đang khớp báo giá với " + sheets.length + " sheet…", "busy");
-  S.nplan = await py("ncc", { bytes, sheets, ncc, date: $("n-date").value.trim() }, [bytes.buffer]);
+  S.nplan = await py("ncc", { ...args, sheets, ncc, date: $("n-date").value.trim(), opts }, args.bytes ? [bytes.buffer] : []);
   renderNcc();
 });
+
+// Phụ phí: HỎI trước (theo skill điền giá) – chưa chọn thì giá gốc
+function feeBox(P) {
+  if (!P.fees || !P.fees.length) return "";
+  const fmt = (v) => Number(v).toLocaleString("vi-VN");
+  const list = P.fees.map((f) => `${esc(f.desc)} (${fmt(f.amount)})`).join("; ");
+  const how = P.factor ? `Đang nhân hệ số PRELIM <b>${P.factor}</b> (= 1 + ${fmt(P.fee_total)} / ${fmt(P.goods)} hàng đã khớp).`
+    : (P.fee_mode === "prelim" ? "Chưa tính được hệ số PRELIM – đang ghi giá gốc." : "<b>Chưa chọn cách tính phụ phí</b> – đang ghi giá gốc. Chọn \"Nhân hệ số PRELIM\" ở ô Phụ phí rồi bấm Khớp báo giá lại nếu cần.");
+  return `<div class="hint bad"><b>Báo giá có phụ phí không có trong BOQ:</b> ${list}. ${how}</div>`;
+}
 
 function renderNcc() {
   const P = S.nplan;
@@ -628,11 +647,12 @@ function renderNcc() {
   const fmt = (v) => Number(v).toLocaleString("vi-VN");
   $("n-summary").innerHTML = `<div class="kpi"><div><b>${P.items}</b><span>hạng mục báo giá</span></div><div><b>${sure}</b><span>ô chắc chắn</span></div>
     <div><b>${rev}</b><span>ô cần xem</span></div><div><b>${P.unused.length}</b><span>báo giá chưa khớp</span></div></div>
+    ${feeBox(P)}${P.check && P.check.msg ? `<div class="hint ${P.check.ok === false ? "bad" : ""}"><b>Đối chiếu:</b> ${esc(P.check.msg)}</div>` : ""}
     <div class="hint">${P.quote_info.map(esc).join("<br>")}</div>`;
   const body = P.sheets.filter((p) => p.writes.length || p.info.length).map((p, si) => {
     const it = p.writes.map((w, wi) => `<div class="it" data-s="${esc(p.sheet)}" data-a="${esc(w.addr)}">
         <input type="checkbox" data-si="${si}" data-wi="${wi}" ${w.sure ? "checked" : ""} title="Điền ô này">
-        <code>${esc(w.addr)}</code><span>${esc(w.boq)} ← <b>${fmt(w.value)}</b> <span class="muted">${esc(w.quote)}${w.brand ? " · " + esc(w.brand) : ""}</span>
+        <code>${esc(w.addr)}</code><span>${esc(w.boq)} ← <b>${esc(w.formula || fmt(w.value))}</b>${w.overwrite ? ` <span class="why">ghi đè ${esc(String(w.old))}</span>` : ""} <span class="muted">${esc(w.quote)}${w.brand ? " · " + esc(w.brand) : ""}</span>
         ${w.why ? `<span class="why">${esc(w.why)}</span>` : ""}</span></div>`).join("");
     const nsure = p.writes.filter((w) => w.sure).length;
     return `<details ${p.writes.length < 60 ? "open" : ""}><summary><b>${esc(p.sheet)}</b> – chắc chắn ${nsure}, cần xem ${p.writes.length - nsure}</summary>
@@ -653,8 +673,8 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   S.nshown.forEach((p, si) => {
     const ws = p.writes.filter((w, wi) => { const cb = $("n-detail").querySelector(`input[data-si="${si}"][data-wi="${wi}"]`); return cb && cb.checked; });
     if (!ws.length) return;
-    const groups = new Set(ws.map((w) => w.group));
-    jobs.push({ sheet: p.sheet, writes: ws, labels: p.labels.filter((l) => groups.has(l.group)) });
+    const addrs = new Set(ws.map((w) => w.addr));
+    jobs.push({ sheet: p.sheet, writes: ws, labels: p.labels.filter((l) => (l.for || []).some((a) => addrs.has(a))) });
   });
   const n = jobs.reduce((a, j) => a + j.writes.length, 0);
   if (!n) return status("Chưa tick ô nào để điền.", "");
@@ -663,16 +683,17 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   await Excel.run(async (ctx) => {
     for (const j of jobs) {
       const sh = ctx.workbook.worksheets.getItem(j.sheet);
-      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.value, kind: "price", note: w.note })),
-        ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label" }))];
-      const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment"); return r; });
+      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite })),
+        ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label", ow: l.overwrite }))];
+      const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,numberFormat,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment"); return r; });
       await ctx.sync();
       rs.forEach((r, i) => {
         const c = cells[i];
-        if (r.formulas[0][0] !== "" && r.formulas[0][0] !== null) { skipped.push(j.sheet + "!" + c.addr); return; }   // ô đã có dữ liệu: không ghi đè
+        if (r.formulas[0][0] !== "" && r.formulas[0][0] !== null && !c.ow) { skipped.push(j.sheet + "!" + c.addr); return; }   // ô đã có dữ liệu: không ghi đè (trừ báo giá cập nhật)
         const f = r.format.font;
-        undo.push({ sheet: j.sheet, addr: c.addr, f: r.formulas[0][0], color: f.color, bold: f.bold, name: f.name, size: f.size, h: r.format.horizontalAlignment });
-        r.values = [[c.v]];
+        undo.push({ sheet: j.sheet, addr: c.addr, f: r.formulas[0][0], nf: r.numberFormat[0][0], color: f.color, bold: f.bold, name: f.name, size: f.size, h: r.format.horizontalAlignment });
+        if (c.kind === "price") { r.formulas = [[c.v]]; r.numberFormat = [[S.nplan.numfmt || "#,##0"]]; }
+        else r.values = [[c.v]];
         f.name = "Arial"; f.size = 10;
         f.color = c.kind === "label" ? "#0000FF" : "#000000";
         f.bold = c.kind === "label";
@@ -694,6 +715,7 @@ $("n-undo").onclick = () => guard("Đang hoàn tác…", async () => {
     for (const u of S.nundo) {
       const r = ctx.workbook.worksheets.getItem(u.sheet).getRange(u.addr), f = r.format.font;
       r.formulas = [[u.f]];
+      if (u.nf) r.numberFormat = [[u.nf]];
       if (u.color) f.color = u.color;
       if (u.bold !== null && u.bold !== undefined) f.bold = u.bold;
       if (u.name) f.name = u.name;

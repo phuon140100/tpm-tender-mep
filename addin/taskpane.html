@@ -133,11 +133,11 @@
     <section class="card">
       <h2>Điền giá NCC từ báo giá<button class="help-btn" title="Cách điền giá NCC" aria-label="Cách điền giá NCC">i</button></h2>
       <ul class="rules help">
-        <li>Chọn file báo giá <b>Excel</b> của NCC: add-in tự tìm cột Mô tả / Đơn giá / ĐVT / Hãng, rồi dò <b>mọi sheet BILL có khung</b>.</li>
-        <li>Khớp theo <b>kích thước</b> (DN, D, AxB, mm², A…) phải trùng + từ khóa Việt/Anh + mã vật tư (Code1_Sys). Không dùng AI, không tốn token.</li>
-        <li>Ghi vào <b>SUPP trống thấp nhất của từng nhóm dòng</b> (SUPP1 → SUPP2…), giá là số gốc (không làm tròn, không nội suy); nhãn "NCC (hãng) dd.mm" xanh đậm ở dòng tiêu đề nhóm. Bỏ dòng Vật tư phụ.</li>
-        <li><b>Chắc chắn</b>: đã tick sẵn. <b>Cần xem</b> (quy đổi D↔DN, chỉ một bên ghi kích thước, nhiều giá gần giống): tự tick nếu đúng.</li>
-        <li>Báo giá PDF: mở PDF bằng Excel (Data → Get Data → From PDF) hoặc xuất sang Excel rồi chọn file đó.</li>
+        <li>Chọn báo giá <b>Excel</b> (tự tìm cột Mô tả / ĐVT / SL / Đơn giá / Thành tiền / Hãng) hoặc <b>PDF có chữ</b> (tách SL × đơn giá = thành tiền cuối dòng; PDF scan: báo lại, không đoán). Dò <b>mọi sheet BILL có khung</b>.</li>
+        <li><b>Đối chiếu</b>: SL × đơn giá = thành tiền từng dòng, tổng các dòng = dòng Tổng cộng. Lệch → mọi ô về "cần xem".</li>
+        <li>Khớp theo <b>kích thước</b> (DN, D, AxB, mm², A…) phải trùng + từ khóa Việt/Anh + mã vật tư (Code1_Sys) + <b>mã thiết bị</b> (WP-01) + <b>Q/H bơm</b>; số lượng phân xử khi hai giá ngang nhau. Không dùng AI.</li>
+        <li>Ghi vào <b>SUPP trống thấp nhất của từng nhóm dòng</b>, giá dạng công thức <code>=25000</code> (PRELIM: <code>=25000*1.05</code>), không ROUND/nội suy. Nhãn <b>HÃNG-dd.mm</b> xanh đậm ở hàng trống ngay trên dòng giá (≥2 NCC cùng hãng: NCC/HÃNG-dd.mm). Bỏ dòng Vật tư phụ.</li>
+        <li><b>Chắc chắn</b>: đã tick sẵn. <b>Cần xem</b> (quy đổi D↔DN, chỉ một bên ghi kích thước, nhiều giá gần giống, lệch tổng): tự tick nếu đúng.</li>
       </ul>
       <div class="row">
         <label class="btn">Chọn báo giá…<input type="file" id="n-file" accept=".xlsx,.xlsm,.pdf" hidden></label>
@@ -146,7 +146,12 @@
       <div class="grid2">
         <label>Tên NCC (trên nhãn)<input id="n-ncc" placeholder="VD: NCC A"></label>
         <label>Ngày báo giá (dd.mm)<input id="n-date"></label>
+        <label>Hãng trên nhãn<input id="n-brand" placeholder="Trống: theo cột Hãng của báo giá"></label>
+        <label>Chiết khấu % (chỉ khi báo giá nêu)<input id="n-disc" placeholder="VD: 2"></label>
+        <label>Hậu tố nhãn<input id="n-suffix" placeholder="VD: (VE)"></label>
+        <label>Phụ phí (vận chuyển, bốc xếp…)<select id="n-fee"><option value="">Chưa chọn – ghi giá gốc</option><option value="prelim">Nhân hệ số PRELIM</option></select></label>
       </div>
+      <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ</label>
       <div class="row end"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>
     </section>
     <section class="card hidden" id="n-result">

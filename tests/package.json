@@ -2,6 +2,11 @@
   "name": "tpm-tender-mep-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node run.mjs" },
-  "devDependencies": { "pyodide": "314.0.8" }
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "pyodide": "314.0.8",
+    "pdfjs-dist": "4.10.38"
+  }
 }
