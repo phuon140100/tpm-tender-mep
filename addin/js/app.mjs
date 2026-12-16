@@ -28,7 +28,7 @@ document.addEventListener("click", (e) => {
 document.getElementById("status").onclick =() => { if (!document.getElementById("status").className.includes("busy")) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
-const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, codes: 240 };   // giây
+const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240 };   // giây
 let worker = null, seq = 0, stage = "";
 const waiting = new Map();
 function failAll(msg) {
@@ -705,6 +705,62 @@ $("n-undo").onclick = () => guard("Đang hoàn tác…", async () => {
   status(`Đã hoàn tác ${S.nundo.length} ô (ghi chú hãng nếu có cần xóa tay).`, "ok");
   S.nundo = null;
   $("n-undo").disabled = true;
+});
+
+// ---------------- Chuyển phần còn lại cho Claude for Excel (bảng do dien_ncc.handoff lập – không có quy tắc ở đây)
+const HSHEET = "TPM_CHO_CLAUDE";
+$("n-handoff").onclick = () => guard("Đang lập danh sách cho Claude…", async () => {
+  if (!S.inExcel) throw new Error("Chức năng này chạy trên file đang mở trong Excel");
+  if (!S.nplan || !S.nshown) throw new Error("Bấm \"Khớp báo giá\" trước");
+  const skipped = [];
+  S.nshown.forEach((p, si) => p.writes.forEach((w, wi) => {
+    const cb = $("n-detail").querySelector(`input[data-si="${si}"][data-wi="${wi}"]`);
+    if (cb && !cb.checked) skipped.push(`${p.sheet}!${w.addr}`);
+  }));
+  const H = await py("handoff", { plan: S.nplan, skipped, ncc: $("n-ncc").value.trim(), date: $("n-date").value.trim(),
+    quote_name: S.qfile ? S.qfile.name : "" });
+  if (!H.count) return status("Không còn việc nào cho Claude – mọi hạng mục đã khớp.", "ok");
+  await Excel.run(async (ctx) => {
+    let ws = ctx.workbook.worksheets.getItemOrNullObject(H.sheet);
+    await ctx.sync();
+    if (ws.isNullObject) ws = ctx.workbook.worksheets.add(H.sheet);
+    else ws.getRange().clear();                              // sheet riêng của add-in: ghi lại từ đầu
+    const data = [H.head, ...H.rows.map((r) => r.map((v) => (v === null || v === undefined ? "" : v)))];
+    const rg = ws.getRangeByIndexes(0, 0, data.length, H.head.length);
+    rg.values = data;
+    const hd = ws.getRangeByIndexes(0, 0, 1, H.head.length);
+    hd.format.font.bold = true;
+    hd.format.fill.color = "#F4E06E";
+    ws.freezePanes.freezeRows(1);
+    rg.format.autofitColumns();
+    ws.getRange("E:F").format.columnWidth = 260;
+    ws.getRange("E:F").format.wrapText = true;
+    ws.activate();
+    await ctx.sync();
+  });
+  $("n-prompt").value = H.prompt;
+  $("n-hbox").classList.remove("hidden");
+  status(`Đã ghi ${H.count} việc vào sheet ${H.sheet}. Chép câu lệnh, mở Claude for Excel, kéo file báo giá vào rồi dán.`, "ok");
+});
+
+$("n-copy").onclick = async () => {
+  const t = $("n-prompt");
+  try { await navigator.clipboard.writeText(t.value); }
+  catch (e) { t.select(); document.execCommand("copy"); }       // Excel cũ chặn clipboard API
+  status("Đã chép câu lệnh – dán vào ô chat của Claude for Excel.", "ok");
+};
+
+$("n-clean").onclick = () => guard("Đang dọn…", async () => {
+  if (!S.inExcel) throw new Error("Chức năng này chạy trên file đang mở trong Excel");
+  if (!(await ask(`Xóa sheet ${HSHEET} (sheet tạm của add-in cho Claude)? Các sheet khác không bị đụng tới.`, "Xóa sheet"))) return status("Đã hủy.", "");
+  await Excel.run(async (ctx) => {
+    const ws = ctx.workbook.worksheets.getItemOrNullObject(HSHEET);
+    await ctx.sync();
+    if (!ws.isNullObject) ws.delete();
+    await ctx.sync();
+  });
+  $("n-hbox").classList.add("hidden");
+  status(`Đã xóa sheet ${HSHEET}.`, "ok");
 });
 
 // ---------------------------------------------------------------- khởi động

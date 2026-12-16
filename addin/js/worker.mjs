@@ -3,7 +3,7 @@
 // mở pane bị rơi khi mạng chậm; 4 phút sau giao diện tưởng treo, tắt worker và làm hỏng lần dựng khung đang chạy.
 const early = [];
 self.onmessage = (ev) => { early.push(ev); };
-const { boot, scanWorkbook, buildFrame, planPrices, planNcc, codeList, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
+const { boot, scanWorkbook, buildFrame, planPrices, planNcc, nccHandoff, codeList, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
 
 const ROOT = new URL("../../", import.meta.url);           // gốc repo trên GitHub Pages
 let ready = null;
@@ -51,6 +51,7 @@ self.onmessage = async (ev) => {
       py.FS.writeFile("/work/quote.xlsx", args.bytes);
       result = await planNcc(py, args);
     }
+    else if (cmd === "handoff") result = await nccHandoff(py, args);
     else if (cmd === "codes") result = await codeList(py);
     else throw new Error("Lệnh không hợp lệ: " + cmd);
     self.postMessage({ type: "done", id, ok: true, result }, transfer);

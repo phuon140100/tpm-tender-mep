@@ -93,3 +93,10 @@ export async function planNcc(py, args) {
   const r = await py.runPythonAsync(`import dien_ncc\ndien_ncc.plan_json(NCC_JSON)`);
   return JSON.parse(r);
 }
+
+// Phần còn lại cho Claude for Excel (dien_ncc.handoff): bảng + câu lệnh dán sẵn
+export async function nccHandoff(py, args) {
+  py.globals.set("HANDOFF_JSON", JSON.stringify(args));
+  const r = await py.runPythonAsync(`import dien_ncc\ndien_ncc.handoff_json(HANDOFF_JSON)`);
+  return JSON.parse(r);
+}

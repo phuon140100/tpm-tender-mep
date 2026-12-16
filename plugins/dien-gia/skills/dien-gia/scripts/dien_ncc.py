@@ -327,7 +327,7 @@ def _code_col(g, hdr):
 
 def plan_sheet(g, items, ncc, date):
     cols = detect(g)
-    out = {"sheet": g.name, "ok": False, "writes": [], "labels": [], "info": []}
+    out = {"sheet": g.name, "ok": False, "writes": [], "labels": [], "info": [], "unmatched": []}
     if not cols or not cols.get("unit") or not cols.get("desc") or not cols["SUPP"]:
         return out
     out["ok"] = True
@@ -400,6 +400,10 @@ def plan_sheet(g, items, ncc, date):
                                   "score": m["score"], "why": m["why"], "boq": desc[:90], "quote": it["desc"][:90],
                                   "qref": it["ref"], "brand": it["brand"], "note": note})
             it["_used"] = True
+        hit_rows = {r for r, _, _ in hits}
+        for r, desc, _ in gr["rows"]:              # cùng nhóm với giá NCC này mà chưa khớp -> việc cho Claude
+            if r not in hit_rows and not VTP.search(norm(desc)):
+                out["unmatched"].append({"addr": f"{L}{r}", "row": r, "boq": str(desc)[:200], "group": gid})
         if gr["head"] is not None:
             txt = f"{ncc} ({main_b}) {date}" if main_b else f"{ncc} {date}"
             out["labels"].append({"addr": f"{L}{gr['head']}", "text": txt.strip(), "group": gid})
@@ -414,6 +418,46 @@ def plan(sheets, quote_path, ncc, date):
     unused = [{"ref": it["ref"], "desc": it["desc"][:90], "price": it["price"]} for it in items if not it.get("_used")]
     return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused,
             "sheets": [p for p in res if p["ok"]]}
+
+
+# ------------------------------------------------------------------ chuyển phần còn lại cho Claude for Excel
+HANDOFF_SHEET = "TPM_CHO_CLAUDE"
+HANDOFF_HEAD = ["STT", "Sheet", "Ô đích", "Việc cần làm", "Mô tả BOQ", "Gợi ý từ báo giá", "Giá gợi ý", "Lý do / ghi chú", "Kết quả (Claude ghi)"]
+
+
+def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
+    """Phần add-in KHÔNG tự làm -> bảng cho Claude for Excel + câu lệnh dán sẵn (chốt 16.12.2026).
+    skipped = địa chỉ 'Sheet!Ô' của các ô người dùng KHÔNG tick (cần xem / bỏ chọn).
+    Chỉ đưa: ô cần xem chưa tick, dòng cùng nhóm với giá NCC này mà chưa khớp, hạng mục báo giá chưa dùng
+    -> Claude chỉ đọc phần này (ít token), không đọc lại cả file."""
+    skipped = set(skipped)
+    rows = []
+    for p in plan_res.get("sheets", []):
+        for w in p.get("writes", []):
+            if f"{p['sheet']}!{w['addr']}" in skipped:
+                rows.append([p["sheet"], w["addr"], "Xác nhận hoặc tìm giá đúng", w["boq"],
+                             f"{w['quote']} ({w['qref']})" + (f" – {w['brand']}" if w.get("brand") else ""),
+                             w["value"], w.get("why") or "chưa chắc"])
+        for u in p.get("unmatched", []):
+            rows.append([p["sheet"], u["addr"], "Tìm giá trong báo giá", u["boq"], "", None,
+                         "cùng nhóm với các dòng đã có giá NCC này"])
+    for u in plan_res.get("unused", []):
+        rows.append(["", "", "Tìm dòng BOQ cho hạng mục báo giá", "", f"{u['desc']} ({u['ref']})", u["price"],
+                     "hạng mục báo giá chưa khớp dòng BOQ nào"])
+    table = [[i + 1] + r + [""] for i, r in enumerate(rows)]
+    src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name} – đính kèm)" if quote_name else "")
+    prompt = (f"/dien-gia-pro Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}. "
+              f"Mỗi dòng: làm theo cột 'Việc cần làm'; ghi giá vào đúng 'Ô đích' của sheet BOQ ở cột 'Sheet' "
+              f"(ô cùng cột SUPP với nhóm, nhãn \"{ncc} dd.mm\" theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
+              f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
+              f"Ghi kết quả từng dòng vào cột 'Kết quả (Claude ghi)'.")
+    return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table)}
+
+
+def handoff_json(payload):
+    d = json.loads(payload) if isinstance(payload, str) else payload
+    return json.dumps(handoff(d["plan"], d.get("skipped") or [], d.get("ncc") or "", d.get("date") or "",
+                              d.get("quote_name") or ""), ensure_ascii=False, default=str)
 
 
 def plan_json(payload):

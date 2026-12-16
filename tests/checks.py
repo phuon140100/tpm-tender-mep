@@ -745,4 +745,17 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     p2 = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws, None), items, "NCC 2", "17.12")
     ppr2 = [w for w in p2["writes"] if "PPR" in str(ws.cell(w["row"], D).value)]
     assert ppr2 and all(w["addr"].startswith(chon_gia.col_letter(cols["SUPP"][1])) for w in ppr2), ppr2
+    # (16.12.2026) "Chuyển cho Claude": chỉ phần add-in không tự làm, kèm câu lệnh cho Claude for Excel
+    van = byrow["Van cổng DN100"]
+    H = dien_ncc.handoff({"sheets": [p, p3], "unused": [{"ref": "Bao gia!7", "desc": "Van cổng gang DN80", "price": 1200000}]},
+                         skipped=["BILL 4.5!" + van["addr"]], ncc="NCC GIẢ", date="16.12", quote_name="baogia.xlsx")
+    assert H["sheet"] == "TPM_CHO_CLAUDE" and H["head"][2] == "Ô đích", H["head"]
+    todo = {(r[1], r[2]): r for r in H["rows"]}
+    assert ("BILL 4.5", van["addr"]) in todo and todo[("BILL 4.5", van["addr"])][6] == 1500000, "ô không tick phải chuyển cho Claude"
+    assert not any(r[2] == ppr[0]["addr"] and r[1] == "BILL 4.5" for r in H["rows"]), "ô đã tick (chắc chắn) không chuyển"
+    vtp_rows = {w_r for w_r in range(1, ws.max_row + 1) if "vật tư phụ" in str(ws.cell(w_r, D).value).lower()}
+    assert not any(r[1] == "BILL 4.5" and int(r[2][len(R):]) in vtp_rows for r in H["rows"] if r[2]), "không chuyển dòng vật tư phụ"
+    assert any(r[3] == "Tìm giá trong báo giá" for r in H["rows"]), "dòng cùng nhóm chưa khớp phải chuyển"
+    assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
+    assert H["prompt"].startswith("/dien-gia-pro") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
     return "điền giá NCC OK (%d ô BILL 4.5, %d ô BILL 4.3, %d hạng mục báo giá chưa dùng)" % (len(p["writes"]), len(p3["writes"]), len(unused))

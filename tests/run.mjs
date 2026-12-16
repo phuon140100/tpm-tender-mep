@@ -328,6 +328,7 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     const miss = ids.filter((id) => !html.includes(`id="${id}"`) && !app.includes(`id="${id}"`));   // id tạo động trong app.mjs cũng được
     if (miss.length) throw new Error("app.mjs dùng id không có trong taskpane.html: " + miss.join(", "));
     if (!/cmd === "ncc"/.test(wk) || !/ncc: \d+/.test(app)) throw new Error("thiếu lệnh ncc ở worker hoặc LIMIT");
+    if (!/cmd === "handoff"/.test(wk) || !/handoff: \d+/.test(app)) throw new Error("thiếu lệnh handoff (Chuyển cho Claude) ở worker hoặc LIMIT");
     ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối`);
   } catch (e) { bad("giao diện add-in", e); }
 
