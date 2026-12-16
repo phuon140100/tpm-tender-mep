@@ -212,7 +212,7 @@ _K_QTY = ("so luong", "s.luong", "s. luong", "sl", "quantity", "qty", "q'ty", "k
 _K_AMT = ("thanh tien", "amount", "total", "tong tien", "tong gia")
 # phụ phí không có trong BOQ (hỏi người dùng cách tính) và dòng tổng của báo giá
 _FEE = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|phi |chi phi|delivery|freight|transport(ation)?|packing|dong goi|"
-                  r"cuoc|phu phi|surcharge|handling)\b")
+                  r"cuoc|phu phi|surcharge|handling|kiem dinh|hieu chuan|commissioning|calibration)\b")
 _TOTAL = re.compile(r"(tong cong|tong gia tri|tong tien|tong so tien|cong tien|grand total|sub ?total|\btotal\b|"
                     r"^cong\s*($|[:(]|truoc|sau|chua|da |vat|hang))")
 
@@ -248,6 +248,32 @@ def _find_header(ws_rows):
     return None, None
 
 
+_WARN_RX = [  # cảnh báo đọc từ chữ của báo giá (theo skill điền giá tài khoản kia, chốt 16.12.2026)
+    (re.compile(r"hieu luc|validity|valid (until|for)|co gia tri (den|trong)"), "Báo giá có ghi thời hạn hiệu lực – kiểm tra còn hạn"),
+    (re.compile(r"\bmoq\b|minimum order|so luong (dat hang )?toi thieu|dat toi thieu"), "Báo giá có số lượng đặt tối thiểu (MOQ)"),
+    (re.compile(r"uoc luong|uoc tinh|tam tinh|estimate|budget(ary)? price|gia tham khao"), "Báo giá ghi 'ước lượng / tạm tính / tham khảo'"),
+]
+
+
+def quote_warnings(texts):
+    """Cảnh báo kèm báo cáo: hiệu lực, MOQ, giá ước lượng, VAT ghi mâu thuẫn (8% và 10%)."""
+    out, seen = [], set()
+    vats = set()
+    for t in texts:
+        n = norm(t)
+        if not n:
+            continue
+        for rx, msg in _WARN_RX:
+            if msg not in seen and rx.search(n):
+                seen.add(msg)
+                out.append(f"CẢNH BÁO: {msg} – \"{str(t).strip()[:80]}\"")
+        if "vat" in n or "thue" in n:
+            vats |= {m.replace(",", ".") for m in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", str(t))}
+    if len(vats) > 1:
+        out.append(f"CẢNH BÁO: VAT ghi mâu thuẫn trong báo giá ({', '.join(sorted(vats))}%) – hỏi lại NCC")
+    return out
+
+
 def read_quote(path):
     """Đọc mọi sheet của file báo giá -> (hạng mục, ghi chú). Xem read_quote_full."""
     items, info, _ = read_quote_full(path)
@@ -259,9 +285,10 @@ def read_quote_full(path):
     ghi chú, các số ở dòng Tổng cộng (để đối chiếu)."""
     import openpyxl
     wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    items, info, totals = [], [], []
+    items, info, totals, texts = [], [], [], []
     for ws in wb.worksheets:
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        texts += [" ".join(str(v) for v in r if isinstance(v, str)) for r in rows]
         h, cols = _find_header(rows)
         if h is None:
             info.append(f"Sheet '{ws.title}': không thấy hàng tiêu đề (Mô tả + Đơn giá) – bỏ qua")
@@ -294,7 +321,7 @@ def read_quote_full(path):
                           "fee": bool(_FEE.search(" " + norm(ds) + " "))})
         info.append(f"Sheet '{ws.title}': {sum(1 for x in items if x['ref'].startswith(ws.title + '!'))} hạng mục có giá "
                     f"(cột mô tả {col_letter(cols['desc'] + 1)}, đơn giá {col_letter(cols['price'] + 1)})")
-    return items, info, totals
+    return items, quote_warnings(texts) + info, totals
 
 
 # ------------------------------------------------------------------ báo giá PDF (chữ do add-in/pdf.js tách theo dòng)
@@ -392,7 +419,7 @@ def read_pdf_lines(pages):
                           "ref": f"PDF tr.{pn}", "qty": sp["qty"], "amount": sp["amount"],
                           "fee": bool(_FEE.search(" " + norm(text) + " "))})
         info.append(f"Trang {pn}: {len(items) - n0} hạng mục có SL x đơn giá = thành tiền")
-    return items, info, totals
+    return items, quote_warnings([x for pg in pages for x in pg]) + info, totals
 
 
 def reconcile(items, totals):
@@ -699,6 +726,10 @@ def plan_sheet(g, items, ncc, date, opts=None):
                                   "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"],
                                   "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"]})
             it["_used"] = True
+            bq = qty_of(r)
+            if it.get("qty") and bq and abs(it["qty"] - bq) > 1e-6:
+                w_ = out["writes"][-1]                 # chỉ ghi chú, không đổi mức chắc chắn
+                w_["why"] = (w_["why"] + ", " if w_["why"] else "") + f"SL báo giá {it['qty']:g} ≠ KL BOQ {bq:g}"
         # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
         labels = {}
         for r, _, _ in hits:
@@ -740,6 +771,8 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
         items, qinfo, totals = read_pdf_lines(pdf_pages)
     else:
         items, qinfo, totals = read_quote_full(quote_path)
+    if opts.get("total"):
+        totals = list(totals) + [float(opts["total"])]   # tổng báo giá người dùng nêu (báo giá không ghi dòng tổng)
     chk = reconcile(items, totals)
     grids = [s if not isinstance(s, dict) else SnapshotGrid(s["name"], s["values"], s["formulas"]) for s in sheets]
     res = [plan_sheet(g, items, ncc, date, opts) for g in grids]   # sheet: snapshot add-in (dict) hoặc OpenpyxlGrid (skill)
@@ -897,17 +930,24 @@ def _cli(argv):
     ap.add_argument("--fee", default="", choices=["", "prelim"], help="phụ phí: trống = chưa trả lời (giá gốc) | prelim")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--include", default="sure", help='"sure" | "all" | danh sách "Sheet!Ô,…" đã được duyệt')
-    ap.add_argument("--out", help="file kết quả (mặc định ghi đè file BOQ)")
+    ap.add_argument("--total", type=float, default=None, help="tổng báo giá (trước VAT) để đối chiếu khi báo giá không ghi dòng tổng")
+    ap.add_argument("--sheets", nargs="+", default=None, help="chỉ các sheet này (mặc định mọi sheet có khung)")
+    ap.add_argument("--out", help="file kết quả (mặc định <BOQ>_dienGia.xlsx – KHÔNG ghi đè file gốc)")
     a = ap.parse_args(argv)
     wf, wv = openpyxl.load_workbook(a.boq), openpyxl.load_workbook(a.boq, data_only=True)
-    grids = [OpenpyxlGrid(wf[n], wv[n]) for n in wf.sheetnames if n not in (HANDOFF_SHEET, "INDEX", "RATE")]
-    opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee}
+    names = a.sheets or [n for n in wf.sheetnames if n not in (HANDOFF_SHEET, "INDEX", "RATE")]
+    grids = [OpenpyxlGrid(wf[n], wv[n]) for n in names]
+    opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee, "total": a.total}
     is_pdf = a.quote.lower().endswith(".pdf")
     P = plan(grids, None if is_pdf else a.quote, a.ncc, a.date, opts, pdf_pages_from_file(a.quote) if is_pdf else None)
     if a.apply:
         inc = a.include if a.include in ("sure", "all") else {x.strip() for x in a.include.split(",") if x.strip()}
         P["applied"] = apply_plan(wf, P, inc)
-        wf.save(a.out or a.boq)
+        out = a.out or re.sub(r"(\.xls[xm])$", r"_dienGia\1", a.boq, flags=re.I)
+        if os.path.abspath(out) == os.path.abspath(a.boq):
+            raise SystemExit("Không ghi đè file BOQ gốc – chọn --out khác")
+        wf.save(out)
+        P["out"] = out
     print(json.dumps(P, ensure_ascii=False, indent=1, default=str))
 
 

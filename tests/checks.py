@@ -827,6 +827,15 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(l["addr"] == lab["addr"] and l["overwrite"] for l in pu["labels"]), pu["labels"]
     pn = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A"})
     assert not any(w["addr"] in lab["for"] for w in pn["writes"]), "không chọn cập nhật -> không ghi đè cột cũ"
+    # (16.12.2026, file DIEN GIA.txt) cảnh báo báo giá + phụ phí kiểm định + tổng người dùng nhập
+    W_ = dien_ncc.quote_warnings(["Báo giá có hiệu lực 30 ngày", "Đơn giá chưa gồm VAT 8%", "Thuế VAT 10%", "MOQ: 100 m", "Giá ước lượng"])
+    assert len(W_) == 4 and any("VAT ghi mâu thuẫn" in x for x in W_), W_
+    assert dien_ncc._FEE.search(" phi kiem dinh binh chua chay ") and dien_ncc._FEE.search(" commissioning ")
+    Pt = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"total": 6000000},
+                       [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Ống PPR PN10 DN25 m 100 25.000 2.500.000",
+                         "2 Van cổng DN100 cái 2 1 500.000 3.000.000", "3 Ống uPVC D110 m 5 100.000 500.000"]])
+    assert Pt["check"]["ok"] is True, Pt["check"]
+    assert any("SL báo giá" in (w["why"] or "") for x in Pt["sheets"] for w in x["writes"]), "SL báo giá khác KL BOQ phải ghi chú"
     # (16.12.2026) skill chạy ngoài add-in: plan() nhận OpenpyxlGrid + apply_plan ghi giống add-in
     wk = openpyxl.load_workbook(path_k)
     wkv = openpyxl.load_workbook(path_k, data_only=True)

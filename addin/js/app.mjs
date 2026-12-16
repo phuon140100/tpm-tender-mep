@@ -685,19 +685,20 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
       const sh = ctx.workbook.worksheets.getItem(j.sheet);
       const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite })),
         ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label", ow: l.overwrite }))];
-      const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,numberFormat,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment"); return r; });
+      const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,numberFormat,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment,format/wrapText"); return r; });
       await ctx.sync();
       rs.forEach((r, i) => {
         const c = cells[i];
         if (r.formulas[0][0] !== "" && r.formulas[0][0] !== null && !c.ow) { skipped.push(j.sheet + "!" + c.addr); return; }   // ô đã có dữ liệu: không ghi đè (trừ báo giá cập nhật)
         const f = r.format.font;
-        undo.push({ sheet: j.sheet, addr: c.addr, f: r.formulas[0][0], nf: r.numberFormat[0][0], color: f.color, bold: f.bold, name: f.name, size: f.size, h: r.format.horizontalAlignment });
+        undo.push({ sheet: j.sheet, addr: c.addr, f: r.formulas[0][0], nf: r.numberFormat[0][0], color: f.color, bold: f.bold, name: f.name, size: f.size, h: r.format.horizontalAlignment, wrap: r.format.wrapText });
         if (c.kind === "price") { r.formulas = [[c.v]]; r.numberFormat = [[S.nplan.numfmt || "#,##0"]]; }
         else r.values = [[c.v]];
         f.name = "Arial"; f.size = 10;
         f.color = c.kind === "label" ? "#0000FF" : "#000000";
         f.bold = c.kind === "label";
         r.format.horizontalAlignment = "Right";
+        if (c.kind === "label") r.format.wrapText = false;   // nhãn 1 dòng, không đụng viền (theo skill điền giá tài khoản kia)
         if (c.note) { try { ctx.workbook.comments.add(`'${j.sheet}'!${c.addr}`, c.note); } catch (e) { /* Excel cũ: bỏ ghi chú */ } }
       });
       await ctx.sync();
@@ -721,6 +722,7 @@ $("n-undo").onclick = () => guard("Đang hoàn tác…", async () => {
       if (u.name) f.name = u.name;
       if (u.size) f.size = u.size;
       if (u.h) r.format.horizontalAlignment = u.h;
+      if (u.wrap !== null && u.wrap !== undefined) r.format.wrapText = u.wrap;
     }
     await ctx.sync();
   });
