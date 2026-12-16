@@ -687,10 +687,55 @@ def plan_sheet(g, items, ncc, date, opts=None):
             m = best_match(text, code or None, items, lines, qty_of(r))
             if m:
                 hits.append((r, desc, m))
-        if not hits:
+        ns = []                                      # nội suy giá cáp – CHỈ khi người dùng yêu cầu (opts interp_cable)
+        if opts.get("interp_cable"):
+            hit_r = {r for r, _, _ in hits}
+            for r, desc, head in gr["rows"]:
+                if r in hit_r or VTP.search(norm(desc)):
+                    continue
+                text = (head + " " + desc) if (is_spec_only(desc) or len(words(desc)) <= 1) else desc
+                res_ = cable_interp(text, items)
+                if res_:
+                    ns.append((r, desc, res_))
+        if not hits and not ns:
             continue
         lo = gr["head"] if gr["head"] is not None else max(first, gr["rows"][0][0] - 1)
         hi = gr["rows"][-1][0]
+        ncc_col_ns = norm(opts.get("interp_col") or "").replace(" ", "") in ("ncc", "cotncc")
+        if ns and not ncc_col_ns:                    # nội suy: người dùng gõ cột KHÁC cột NCC (VD V, SUPP5)
+            ic = interp_column(opts.get("interp_col"), supp)
+            if ic is None:
+                out["info"].append(f"Nhóm dòng {lo}–{hi}: {len(ns)} ô nội suy được – chưa nhập cột ghi giá nội suy, không ghi")
+            else:
+                Li, nlab = col_letter(ic), {}
+                for r, desc, (f_, v_, why_, src_) in ns:
+                    if not empty(r, ic):
+                        out["info"].append(f"{Li}{r}: đã có dữ liệu – không ghi giá nội suy")
+                        continue
+                    out["writes"].append({"addr": f"{Li}{r}", "row": r, "value": v_, "formula": f_, "_div": None,
+                                          "group": f"{g.name}|NS|{lo}", "sure": True, "interp": True, "score": 0, "why": why_,
+                                          "_bq": None, "boq": desc[:90], "quote": "nội suy từ " + " / ".join(x["desc"][:40] for x in src_),
+                                          "qref": ", ".join(x["ref"] for x in src_), "brand": src_[0]["brand"], "note": "NS: " + why_,
+                                          "overwrite": False, "old": None, "_item": None})
+                    x = r - 1
+                    while x >= lo and item_row(x):
+                        x -= 1
+                    a = f"{Li}{x}"
+                    if x < lo or a in nlab:
+                        if a in nlab and nlab[a]:
+                            nlab[a]["for"].append(f"{Li}{r}")
+                        continue
+                    if not empty(x, ic):
+                        nlab[a] = None
+                        continue
+                    nlab[a] = {"addr": a, "text": make_label((opts.get("brand") or "").strip() or src_[0]["brand"] or ncc, date, ncc,
+                                                             False, None, "(NS)"),
+                               "group": f"{g.name}|NS|{lo}", "for": [f"{Li}{r}"], "overwrite": False}
+                out["labels"] += [lb for lb in nlab.values() if lb]
+            ns = []
+        if not hits and not ns:
+            continue
+
         label_rows = [r for r in range(lo, hi + 1) if not item_row(r)]
         col, overwrite = None, False
         if opts.get("update") and keys:              # báo giá cập nhật: cột đã có nhãn của NCC/hãng này
@@ -709,8 +754,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
             out["info"].append(f"Nhóm dòng {gr['rows'][0][0]}–{hi}: hết cột SUPP trống – không ghi ({len(hits)} dòng khớp)")
             continue
         brands = {}
-        for _, _, m in hits:
-            b = items[m["i"]]["brand"]
+        for b in [items[m["i"]]["brand"] for _, _, m in hits] + [x[3][0]["brand"] for _, _, x in ns]:
             if b:
                 brands[b] = brands.get(b, 0) + 1
         main_b = max(brands, key=brands.get) if brands else ""
@@ -721,7 +765,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
         text = make_label(brand, date, ncc, multi, opts.get("discount"), opts.get("suffix"))
         gid = f"{g.name}|{gr['head'] or gr['rows'][0][0]}"
         L = col_letter(col)
-        for r, desc, m in hits:
+        for r, desc, m in list(hits):
             it = items[m["i"]]
             note = f"Hãng: {it['brand']}" if it["brand"] and norm(it["brand"]) != norm(brand) else ""
             old = g.formula(r, col) or g.value(r, col)
@@ -747,6 +791,16 @@ def plan_sheet(g, items, ncc, date, opts=None):
             if it.get("qty") and bq and abs(it["qty"] * (div or 1) - bq) > 1e-6:
                 w_ = out["writes"][-1]                 # chỉ ghi chú, không đổi mức chắc chắn
                 w_["why"] = (w_["why"] + ", " if w_["why"] else "") + f"SL báo giá {it['qty'] * (div or 1):g} ≠ KL BOQ {bq:g}"
+        for r, desc, (f_, v_, why_, src_) in ns:   # nội suy ghi vào CỘT CỦA NCC này (mặc định – biết giá lấy của NCC nào)
+            if not empty(r, col) and not overwrite:
+                out["info"].append(f"{L}{r}: đã có dữ liệu – không ghi giá nội suy")
+                continue
+            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": v_, "formula": f_, "_div": None, "group": gid,
+                                  "sure": True, "interp": True, "score": 0, "why": why_, "_bq": None, "boq": desc[:90],
+                                  "quote": "nội suy từ " + " / ".join(x["desc"][:40] for x in src_),
+                                  "qref": ", ".join(x["ref"] for x in src_), "brand": src_[0]["brand"], "note": "NS: " + why_,
+                                  "overwrite": bool(overwrite and not empty(r, col)), "old": g.formula(r, col) or g.value(r, col), "_item": None})
+            hits.append((r, desc, None))
         # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
         labels = {}
         for r, _, _ in hits:
@@ -768,7 +822,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
             if labels[a]:
                 labels[a]["for"].append(f"{L}{r}")
         out["labels"] += [lb for lb in labels.values() if lb]
-        hit_rows = {r for r, _, _ in hits}
+        hit_rows = {r for r, _, _ in hits} | {w["row"] for w in out["writes"] if w.get("interp")}
         for r, desc, _ in gr["rows"]:              # cùng nhóm với giá NCC này mà chưa khớp -> việc cho Claude
             if r not in hit_rows and not VTP.search(norm(desc)):
                 out["unmatched"].append({"addr": f"{L}{r}", "row": r, "boq": str(desc)[:200], "group": gid})
@@ -852,6 +906,105 @@ def unit_conv(boq_unit, it):
     return None
 
 
+# ---- NỘI SUY GIÁ CÁP (CHỈ khi người dùng yêu cầu – chốt 16.12.2026, theo skill dien-gia-pro Phần A.4):
+#  ưu tiên cùng loại + cùng tiết diện, khác số lõi (nội suy theo lõi / chia-nhân số lõi), sau đó nội suy theo tiết diện
+#  giữa 2 cỡ kẹp hai bên. Cùng báo giá (cùng NCC). Không ngoại suy. Ghi công thức thể hiện cách tính, chữ ĐỎ #FF0000.
+_CAB_CORE = [re.compile(r"(?<![\d.,])(\d{1,2})\s*c\s*(?:x|-|\*)?\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm|mm)?"),
+             re.compile(r"(?<![\d.,])(\d{1,2})\s*(?:x|\*)\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)"),
+             re.compile(r"(?<![\d.,])(\d{1,2})\s*(?:loi|core|cores)\D{0,6}(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")]
+_CAB_ONE = re.compile(r"(?<![\d.,x])(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")
+
+
+def cable_spec(text):
+    """Cáp điện lực: {'key': loại (ruột, cách điện, vỏ, chống cháy, giáp, trung thế), 'cores': số lõi, 'mm2': tiết diện}.
+    Cáp có lõi tiếp địa riêng (4x25+1x16, 3C+E) hoặc nhiều cỡ -> None (không nội suy)."""
+    t = norm(text).replace("×", "x")
+    if not re.search(r"\b(cap|cable|cxv|cvv|cv|dsta|swa)\b", t) or "+" in t or re.search(r"\+\s*e\b|\bc\s*\+", t):
+        return None
+    cs = {(int(m.group(1)), _f(m.group(2))) for rx in _CAB_CORE for m in rx.finditer(t)}
+    if len(cs) > 1:
+        return None
+    if cs:
+        cores, mm2 = cs.pop()
+    else:
+        one = {_f(m.group(1)) for m in _CAB_ONE.finditer(t)}
+        if len(one) != 1:
+            return None
+        cores, mm2 = 1, one.pop()
+    if not (1 <= cores <= 61 and 0.5 <= mm2 <= 1000):
+        return None
+    k = []
+    k.append("al" if re.search(r"\bal\b|nhom|alum", t) else "cu")
+    if re.search(r"cxv|xlpe", t): k.append("xlpe")
+    if re.search(r"cvv|\bcv\b|pvc", t) and "xlpe" not in k: k.append("pvc")
+    if re.search(r"lszh|lsoh|lsfh|hfr|halogen", t): k.append("lszh")
+    if re.search(r"\bfr\b|chong chay|chiu lua|fire resist|\bmica\b", t): k.append("fr")
+    if re.search(r"dsta|\bsta\b|swa|awa|giap|armou?r", t): k.append("arm")
+    if re.search(r"chong nhieu|screen|shield", t): k.append("scr")
+    kv = [_f(x) for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*kv", t)]
+    if kv and max(kv) > 1.5: k.append(f"mv{max(kv):g}")
+    return {"key": "/".join(k), "cores": cores, "mm2": mm2}
+
+
+def _lin(p1, x1, p2, x2, x):
+    """Công thức nội suy tuyến tính hiển thị cách tính (không ROUND)."""
+    a, b = (str(int(p)) if float(p).is_integer() else f"{p:g}" for p in (p1, p2))
+    return f"={a}+({b}-{a})*({x:g}-{x1:g})/({x2:g}-{x1:g})", p1 + (p2 - p1) * (x - x1) / (x2 - x1)
+
+
+def interp_column(spec, supp):
+    """Cột ghi giá nội suy do NGƯỜI DÙNG gõ: chữ cái cột ('V') hoặc 'SUPP5' ('NCC' = cột của NCC, xử lý trong plan_sheet).
+    Không nhập / sai -> None (không ghi)."""
+    t = re.sub(r"\s+", "", str(spec or "")).upper()
+    m = re.fullmatch(r"SUPP(\d)", t)
+    if m:
+        n = int(m.group(1))
+        return supp[n - 1] if 1 <= n <= len(supp) else None
+    if re.fullmatch(r"[A-Z]{1,3}", t):
+        n = 0
+        for ch in t:
+            n = n * 26 + ord(ch) - 64
+        return n
+    return None
+
+
+def cable_interp(boq_text, items):
+    """Giá nội suy cho 1 dòng cáp BOQ từ các dòng cáp của báo giá -> (công thức, giá, lý do) hoặc None."""
+    tb = cable_spec(boq_text)
+    if not tb:
+        return None
+    pts = []
+    for it in items:
+        if it.get("fee") or not it.get("price"):
+            continue
+        sq = it.setdefault("_cab", cable_spec(it["text"]) or False)
+        if sq and sq["key"] == tb["key"] and unit_class(it.get("unit")) in ("dai", None):
+            pts.append((sq, it))
+    same = [(s_["cores"], it) for s_, it in pts if s_["mm2"] == tb["mm2"]]
+    if any(c == tb["cores"] for c, _ in same):
+        return None                                   # có giá đúng cỡ -> không nội suy (đã khớp thẳng)
+    lo = max(((c, it) for c, it in same if c < tb["cores"]), default=None, key=lambda x: x[0])
+    hi = min(((c, it) for c, it in same if c > tb["cores"]), default=None, key=lambda x: x[0])
+    sz = f"{tb['mm2']:g}mm2"
+    if lo and hi:                                     # 1a. nội suy theo số lõi
+        f, v = _lin(lo[1]["price"], lo[0], hi[1]["price"], hi[0], tb["cores"])
+        return f, v, f"NỘI SUY theo lõi {sz}: {lo[0]}C={lo[1]['price']:,.0f} ({lo[1]['ref']}), {hi[0]}C={hi[1]['price']:,.0f} ({hi[1]['ref']})", [lo[1], hi[1]]
+    near = lo or hi
+    if near:                                          # 1b. chia/nhân số lõi (cùng tiết diện)
+        p = near[1]["price"]
+        ps = str(int(p)) if float(p).is_integer() else f"{p:g}"
+        return f"={ps}/{near[0]}*{tb['cores']}", p / near[0] * tb["cores"], \
+            f"NỘI SUY theo số lõi {sz}: {near[0]}C={p:,.0f} ({near[1]['ref']}) ÷{near[0]}×{tb['cores']}", [near[1]]
+    sc = [(s_["mm2"], it) for s_, it in pts if s_["cores"] == tb["cores"]]   # 2. nội suy theo tiết diện
+    lo = max(((m, it) for m, it in sc if m < tb["mm2"]), default=None, key=lambda x: x[0])
+    hi = min(((m, it) for m, it in sc if m > tb["mm2"]), default=None, key=lambda x: x[0])
+    if lo and hi:
+        f, v = _lin(lo[1]["price"], lo[0], hi[1]["price"], hi[0], tb["mm2"])
+        return f, v, (f"NỘI SUY theo tiết diện {tb['cores']}C: {lo[0]:g}mm2={lo[1]['price']:,.0f} ({lo[1]['ref']}), "
+                      f"{hi[0]:g}mm2={hi[1]['price']:,.0f} ({hi[1]['ref']})"), [lo[1], hi[1]]
+    return None
+
+
 def _amount(it):
     if it.get("amount"):
         return it["amount"]
@@ -888,7 +1041,8 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     by = {}
     for p in res:
         for w in p["writes"]:
-            by.setdefault(w["_item"], []).append((p, w))
+            if w["_item"] is not None:            # ô nội suy không tham gia luật 1-1
+                by.setdefault(w["_item"], []).append((p, w))
     for i, lst in by.items():
         it = items[i]
         if len(lst) < 2 or not it.get("qty"):
@@ -936,7 +1090,14 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
                 fr["factor"] = round(1 + fr["amount"] / fr["goods"], 2) if fr["goods"] else None
     for p in res:
         for w in p["writes"]:
-            it = items[w.pop("_item")]
+            ii = w.pop("_item")
+            if ii is None:                             # ô NỘI SUY cáp: giữ công thức nội suy (giá gốc báo giá, không nhân PRELIM)
+                w.pop("_bq", None)
+                w.pop("_div", None)
+                if chk["ok"] is False and w["sure"]:
+                    w["sure"], w["why"] = False, "báo giá không khớp tổng, " + w["why"]
+                continue
+            it = items[ii]
             w.pop("_bq", None)
             div = w.pop("_div", None)
             fx = round(1 + add[id(it)], 2) if id(it) in add else None
@@ -1039,7 +1200,7 @@ def apply_plan(wb, P, include="sure"):
                 continue
             c.value = w["formula"]
             c.number_format = P.get("numfmt") or NUMFMT
-            c.font = Font(name="Arial", size=10, bold=False, color="000000")
+            c.font = Font(name="Arial", size=10, bold=False, color="FF0000" if w.get("interp") else "000000")   # nội suy: chữ đỏ
             c.alignment = Alignment(horizontal="right", vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text)
             if w.get("note"):
                 c.comment = Comment(w["note"], "TPM")
@@ -1078,6 +1239,8 @@ def _cli(argv):
     ap.add_argument("--suffix", default="", help='hậu tố nhãn, VD "(VE)"')
     ap.add_argument("--update", action="store_true", help="báo giá cập nhật: ghi đè cột cũ của NCC/hãng này")
     ap.add_argument("--fee", default="", choices=["", "prelim"], help="phụ phí: trống = chưa trả lời (giá gốc) | prelim")
+    ap.add_argument("--noi-suy-cap", action="store_true", help="CHỈ khi người dùng yêu cầu: nội suy giá cáp (theo lõi, rồi tiết diện)")
+    ap.add_argument("--cot-noi-suy", default="", help="BẮT BUỘC khi nội suy (HỎI người dùng): NCC = cột của NCC có giá dùng để nội suy (ưu tiên), hoặc cột khác V / SUPP5")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--include", default="sure", help='"sure" | "all" | danh sách "Sheet!Ô,…" đã được duyệt')
     ap.add_argument("--total", type=float, default=None, help="tổng báo giá (trước VAT) để đối chiếu khi báo giá không ghi dòng tổng")
@@ -1087,7 +1250,10 @@ def _cli(argv):
     wf, wv = openpyxl.load_workbook(a.boq), openpyxl.load_workbook(a.boq, data_only=True)
     names = a.sheets or [n for n in wf.sheetnames if n not in (HANDOFF_SHEET, "INDEX", "RATE")]
     grids = [OpenpyxlGrid(wf[n], wv[n]) for n in names]
-    opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee, "total": a.total}
+    opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee, "total": a.total,
+            "interp_cable": a.noi_suy_cap, "interp_col": a.cot_noi_suy}
+    if a.noi_suy_cap and not a.cot_noi_suy:
+        ap.error("nội suy cần --cot-noi-suy: HỎI người dùng điền giá nội suy vào cột nào")
     is_pdf = a.quote.lower().endswith(".pdf")
     P = plan(grids, None if is_pdf else a.quote, a.ncc, a.date, opts, pdf_pages_from_file(a.quote) if is_pdf else None)
     if a.apply:

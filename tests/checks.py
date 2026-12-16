@@ -885,6 +885,40 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     wc = [w for w in Pc["sheets"][0]["writes"] if "uPVC" in w["boq"]]
     assert wc and wc[0]["formula"] == "=240000/4" and wc[0]["value"] == 60000 and "quy đổi" in wc[0]["why"] and "ĐVT khác" not in wc[0]["why"], wc
     assert dien_ncc.price_formula(580000, 1.05, 8) == "=580000/8*1.05"
+    # (16.12.2026) NỘI SUY GIÁ CÁP – chỉ khi người dùng yêu cầu, ghi vào CỘT NGƯỜI DÙNG GÕ, chữ đỏ
+    cs = dien_ncc.cable_spec
+    assert cs("Cáp CXV 2x2.5mm2") == {"key": "cu/xlpe", "cores": 2, "mm2": 2.5}
+    assert cs("Cáp điện Cu/XLPE/PVC 4C-16mm2")["cores"] == 4 and cs("Cu/XLPE/PVC/FR 3C x 25mm2 cáp")["key"] == "cu/xlpe/fr"
+    assert cs("Cáp Cu/XLPE/PVC 4x25+1x16mm2") is None and cs("Ống PPR DN25") is None
+    assert dien_ncc.interp_column("v", [18, 19]) == 22 and dien_ncc.interp_column("SUPP 2", [18, 19]) == 19
+    assert dien_ncc.interp_column("", [18]) is None and dien_ncc.interp_column("SUPP9", [18]) is None
+    ci = lambda t, its: dien_ncc.cable_interp(t, [dict(x, ref=f"Q{i}", desc=x["text"], brand="CADIVI") for i, x in enumerate(its)])
+    f_, v_, w_, _ = ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 2C-25mm2", "price": 200000, "unit": "m"},
+                                           {"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}])
+    assert f_ == "=200000+(380000-200000)*(3-2)/(4-2)" and v_ == 290000 and "lõi" in w_, (f_, v_)
+    f_, v_, _, _ = ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}])
+    assert f_ == "=380000/4*3" and v_ == 285000
+    f_, v_, w_, _ = ci("Cáp CXV 3C-35mm2", [{"text": "Cáp CXV 3C-25mm2", "price": 300000, "unit": "m"},
+                                           {"text": "Cáp CXV 3C-50mm2", "price": 550000, "unit": "m"}])
+    assert f_ == "=300000+(550000-300000)*(35-25)/(50-25)" and v_ == 400000 and "tiết diện" in w_
+    assert ci("Cáp CXV 3C-70mm2", [{"text": "Cáp CXV 3C-25mm2", "price": 1, "unit": "m"}, {"text": "Cáp CXV 3C-50mm2", "price": 2, "unit": "m"}]) is None, "không ngoại suy"
+    assert ci("Cáp CXV 3C-35mm2", [{"text": "Cáp CVV 3C-25mm2", "price": 1, "unit": "m"}, {"text": "Cáp CXV/FR 3C-50mm2", "price": 2, "unit": "m"}]) is None, "khác loại cáp"
+    qc = [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Cáp CXV 2x1.5mm2 m 100 10.000 1.000.000",
+           "2 Cáp CXV 2x4mm2 m 100 20.000 2.000.000", "Tổng cộng: 3.000.000"]]
+    sne = snapshot_of(wq, wq, "BILL 4.3")              # sheet điện có "Cáp CXV 2x2.5mm2"
+    P0 = dien_ncc.plan([sne], None, "NCC GIẢ", "16.12", {}, qc)
+    assert not [w for w in P0["sheets"][0]["writes"] if w.get("interp")], "không yêu cầu -> không nội suy"
+    Pn = dien_ncc.plan([sne], None, "NCC GIẢ", "16.12", {"interp_cable": True}, qc)
+    assert not [w for w in Pn["sheets"][0]["writes"] if w.get("interp")] and any("chưa nhập cột" in x for x in Pn["sheets"][0]["info"]), Pn["sheets"][0]["info"]
+    Pv = dien_ncc.plan([sne], None, "NCC GIẢ", "16.12", {"interp_cable": True, "interp_col": "W"}, qc)
+    wn = [w for w in Pv["sheets"][0]["writes"] if w.get("interp")]
+    assert len(wn) == 1 and wn[0]["addr"].startswith("W") and wn[0]["formula"] == "=10000+(20000-10000)*(2.5-1.5)/(4-1.5)", wn
+    assert any(lb["text"].endswith("(NS)") and wn[0]["addr"] in lb["for"] for lb in Pv["sheets"][0]["labels"]), Pv["sheets"][0]["labels"]
+    # ưu tiên cột của NCC (người dùng gõ "NCC"): ô nội suy vào đúng cột SUPP của NCC, chung nhãn NCC
+    Pk = dien_ncc.plan([sne], None, "NCC GIẢ", "16.12", {"interp_cable": True, "interp_col": "NCC"}, qc)
+    wk = [w for w in Pk["sheets"][0]["writes"] if w.get("interp")]
+    assert len(wk) == 1 and wk[0]["addr"][0] in "RSTUVWX" and wk[0]["formula"] == wn[0]["formula"], wk
+    assert any(wk[0]["addr"] in lb["for"] and not lb["text"].endswith("(NS)") for lb in Pk["sheets"][0]["labels"]), Pk["sheets"][0]["labels"]
     # (1) PRELIM theo phạm vi: phí kiểm định van chỉ nhân cho van; vận chuyển nhân cho mọi hạng mục
     Ps = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"},
                        pq(tot_q, ["2 Van cổng DN100 cái 2 1.500.000 3.000.000", "3 Phí kiểm định van cổng lô 1 300.000 300.000",

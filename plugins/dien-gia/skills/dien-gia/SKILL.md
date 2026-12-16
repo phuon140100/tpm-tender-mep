@@ -10,7 +10,8 @@ description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền 
 | "điền giá NCC", gửi báo giá Excel/PDF, "báo giá cập nhật" | Phần A (+ F, G) |
 | có sheet `TPM_CHO_CLAUDE` / dán câu lệnh "Chuyển cho Claude" của add-in | Phần A.8 |
 | "điền nhân công", "rà soát lệch >25%" | làm theo mô tả người dùng, luôn áp dụng Phần F, G |
-| "nội suy giá" (nói rõ) | Phần H – KHÔNG BAO GIỜ tự nội suy khi không được yêu cầu |
+| "nội suy giá" (nói rõ) | Phần H – KHÔNG BAO GIỜ tự nội suy khi không được yêu cầu; LUÔN HỎI ghi vào cột nào |
+| "nội suy giá cáp" (nói rõ) / add-in tick "Nội suy giá cáp" | Phần H.0 |
 Phần F (vật tư phụ) và G (cấm MAX/ROUND/nội suy) áp dụng cho MỌI thao tác.
 
 > **DÙNG CHUNG MÃ VỚI ADD-IN EXCEL "TPM Tender MEP"** (repo GitHub `phuon140100/tpm-tender-mep`). Quy tắc nằm trong `scripts/chon_gia.py` (Phần E, F, G) và `scripts/dien_ncc.py` (Phần A); add-in (tab "Điền giá") chạy CHÍNH hai file này. Khi sửa quy tắc: sửa script + mục tương ứng dưới đây, thêm phép thử `tests/checks.py`, `cd tests && npm test` (0 lỗi), đẩy lên GitHub, đóng gói lại skill (`tools/dong-goi-skill.ps1`). Không sửa quy tắc chỉ bằng lời trong SKILL.md.
@@ -91,7 +92,17 @@ Khi chạy trên sheet có hàng vật tư phụ, hàng đó luôn theo quy tắ
 - P và Q chữ xanh dương #0000FF.
 - Khi điền giá NCC hoặc nhân công: bỏ qua hàng vật tư phụ ở cột SUPP/SUBC, đồng thời đảm bảo P, Q của hàng đó đúng công thức trên (trống thì ghi, khác mẫu thì báo và hỏi).
 
-## Phần H – Nội suy giá (CHỈ khi người dùng nói "nội suy giá") – chưa có trong add-in, làm bằng skill
+## Phần H – Nội suy giá (CHỈ khi người dùng nói "nội suy giá")
+**Cột ghi giá nội suy – áp dụng cho MỌI giá nội suy (chốt 16.12.2026, người dùng yêu cầu):** trước khi ghi LUÔN HỎI "điền giá nội suy vào cột nào?"; gợi ý mặc định = **cột của NCC có giá dùng để nội suy** (ghi chung cột + nhãn của NCC đó để biết giá lấy từ NCC nào); người dùng gõ cột khác (VD V, SUPP5) thì ghi vào cột đó, nhãn `HÃNG-dd.mm(NS)`. Chưa có câu trả lời -> không ghi. Ô đã có dữ liệu -> không ghi đè, báo lại.
+
+### H.0 – Nội suy giá CÁP (có trong add-in + `dien_ncc.py`, theo skill dien-gia-pro Phần A.4)
+Bật: add-in tick "Nội suy giá cáp" + ô "Điền giá nội suy vào cột nào?" (để sẵn `NCC`); script `--noi-suy-cap --cot-noi-suy NCC|V|SUPP5` (thiếu cột -> script dừng, bắt hỏi). Chỉ cho dòng cáp BOQ chưa khớp được giá thật, dùng các dòng cáp CÙNG báo giá (cùng NCC), cùng loại (ruột Cu/Al, XLPE/PVC, LSZH, FR, giáp, trung thế), ĐVT m:
+1. Cùng tiết diện, khác số lõi: có lõi kẹp hai bên -> nội suy theo lõi `=200000+(380000-200000)*(3-2)/(4-2)`; chỉ có một bên -> chia/nhân số lõi `=380000/4*3`.
+2. Không có -> cùng số lõi, nội suy theo tiết diện giữa 2 cỡ kẹp hai bên `=300000+(550000-300000)*(35-25)/(50-25)`.
+3. Không ngoại suy (ngoài dải -> để trống, báo); cáp có lõi tiếp địa riêng (4x25+1x16, 3C+E) không nội suy; có giá đúng cỡ thì không nội suy.
+4. Ô nội suy: công thức hiện cách tính (không ROUND), chữ ĐỎ #FF0000, ghi chú ô "NS: …" nêu 2 điểm gốc (dòng báo giá). Add-in đánh dấu "NỘI SUY", người dùng duyệt trước khi điền.
+
+### H.1 – Nội suy các hệ khác (làm bằng skill, chưa có trong add-in)
 Cơ sở dữ liệu: file `DU_LIEU_NOI_SUY_GIA.xlsx` trong thư mục THƯ VIỆN GIÁ\_DU_LIEU_NOI_SUY (đọc qua thiết bị; nếu không truy cập được thì yêu cầu người dùng đính kèm). Đọc sheet HUONG_DAN trước, rồi GIA_DU_AN (điểm giá gốc theo hệ: thang máy, XLNT, hồ bơi, FM-200 S-TEC, Firepro, Stat-X, LPG, phụ kiện báo cháy xả khí), NOI_SUY_MAU (đường giá + công thức), THIEU_DU_LIEU. Phần TL_* và TEXT_TRICH_XUAT_THU_VIEN.txt là giá niêm yết thư viện (loại D): chỉ làm hệ số/xu hướng, không thay giá chào thầu.
 1. Chỉ dùng điểm gốc loại A (báo giá NCC có ngày); loại B (giá WEC đã điền) và C (BOQ NCC chưa rõ ngày) chỉ khi không có A và phải ghi rõ nguồn.
 2. Hai điểm liền kề phải cùng NCC/hãng, cùng dòng sản phẩm, cùng điều kiện giá (chưa VAT, phạm vi VT/NC), cách nhau không quá ~90 ngày; điểm cần tìm nằm GIỮA hai điểm. Công thức tuyến tính: Giá = Giá_dưới + (Giá_trên − Giá_dưới) × (t − x_dưới)/(x_trên − x_dưới).

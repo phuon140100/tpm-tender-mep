@@ -152,6 +152,8 @@
         <label>Phụ phí (vận chuyển, bốc xếp…)<select id="n-fee"><option value="">Chưa chọn – ghi giá gốc</option><option value="prelim">Nhân hệ số PRELIM</option></select></label>
       </div>
       <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ</label>
+      <label class="radio" title="Chỉ khi bạn cần: cáp BOQ không có đúng cỡ trong báo giá -> nội suy theo số lõi (cùng tiết diện), rồi theo tiết diện giữa 2 cỡ kẹp hai bên, cùng loại cáp, không ngoại suy. Ô nội suy chữ ĐỎ, công thức hiện cách tính."><input type="checkbox" id="n-ncap"> Nội suy giá cáp (chỉ khi cần) – ô nội suy ghi chữ đỏ</label>
+      <label id="n-ncol-w" class="hidden">Điền giá nội suy vào cột nào? <b>NCC</b> = cột của NCC có giá dùng để nội suy (ưu tiên, chung nhãn NCC). Cột khác: gõ chữ cột VD <b>V</b> hoặc <b>SUPP5</b><input id="n-ncol" value="NCC" placeholder="Bắt buộc khi nội suy"></label>
       <div class="row end"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>
     </section>
     <section class="card hidden" id="n-result">

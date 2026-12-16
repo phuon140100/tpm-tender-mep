@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.58)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.59)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.59 | Nội suy giá CÁP (theo skill dien-gia-pro A.4) – CHỈ khi người dùng tick/yêu cầu: cùng tiết diện khác lõi (nội suy lõi / chia-nhân lõi), rồi theo tiết diện; cùng báo giá, cùng loại cáp, không ngoại suy; ô chữ đỏ, công thức hiện cách tính, ghi chú NS. Mọi giá nội suy LUÔN hỏi cột ghi: mặc định NCC (cột của NCC có giá gốc, chung nhãn), gõ cột khác (V/SUPP5) -> nhãn (NS). CLI --noi-suy-cap --cot-noi-suy |
 | 1.0.58 | Người dùng yêu cầu: báo giá theo cây/ống/thanh/cuộn có ghi chiều dài (1 cây = 8m, dài 5,8m, L=4m, 8m/cây, cuộn 15m) -> tự quy đổi về giá/m của BOQ (=giá/8); theo tấm có kích thước -> giá/m2. Bỏ cụm chiều dài khỏi phép khớp, SL quy đổi khi so KL. Không có quy cách -> vẫn "cần xem" |
 | 1.0.57 | Người dùng duyệt 3 luật khớp giá: PRELIM theo phạm vi từng phụ phí (phí có tên đối tượng chỉ nhân cho hạng mục có các từ đó), ĐVT khác nhóm -> cần xem, một dòng báo giá – một dòng BOQ (trừ tổng KL = SL báo giá; báo giá không SL thì không phân xử). Đính chính: skill điền giá gốc (DIEN GIA.txt) nằm trên CHÍNH tài khoản này, không phải tài khoản kia. Bảng soát MIS (đơn giá không SL, cùng ĐVT) không đổi |
 | 1.0.56 | Đối chiếu file "DIEN GIA.txt" (bản mới skill điền giá gốc (chat Claude)): cảnh báo báo giá (hiệu lực, MOQ, ước lượng, VAT mâu thuẫn), ghi chú SL báo giá ≠ KL BOQ, phụ phí thêm kiểm định/hiệu chuẩn/commissioning, tổng người dùng nhập (--total), --sheets, CLI không ghi đè file gốc (_dienGia.xlsx), nhãn 1 dòng. SKILL.md: nguyên tắc vàng, khác đơn vị (=giá/2.92), bình quân co ngang/dọc, gộp hệ/cụm, nhiều dòng BOQ chung 1 dòng (tổng SL), cỡ gần nhất chỉ khi tổng SL khớp, PRELIM theo phạm vi, "cột mới"/VE, báo cáo theo nhóm ô |

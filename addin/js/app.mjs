@@ -613,7 +613,11 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   const ncc = $("n-ncc").value.trim();
   if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
   const opts = { brand: $("n-brand").value.trim(), discount: $("n-disc").value.trim(), suffix: $("n-suffix").value.trim(),
-    fee: $("n-fee").value, update: $("n-upd").checked };
+    fee: $("n-fee").value, update: $("n-upd").checked, interp_cable: $("n-ncap").checked, interp_col: $("n-ncol").value.trim() };
+  if (opts.interp_cable && !/^(SUPP\s*\d|[A-Za-z]{1,3}|ncc|cột ncc)$/i.test(opts.interp_col)) {
+    $("n-ncol").focus();
+    throw new Error("Nội suy giá: gõ cột cần điền giá nội suy (NCC = cột của NCC, hoặc VD V / SUPP5) rồi bấm Khớp báo giá lại.");
+  }
   const bytes = new Uint8Array(await S.qfile.arrayBuffer());
   let args;
   if (/\.pdf$/i.test(S.qfile.name)) {
@@ -657,7 +661,7 @@ function renderNcc() {
   const body = P.sheets.filter((p) => p.writes.length || p.info.length).map((p, si) => {
     const it = p.writes.map((w, wi) => `<div class="it" data-s="${esc(p.sheet)}" data-a="${esc(w.addr)}">
         <input type="checkbox" data-si="${si}" data-wi="${wi}" ${w.sure ? "checked" : ""} title="Điền ô này">
-        <code>${esc(w.addr)}</code><span>${esc(w.boq)} ← <b>${esc(w.formula || fmt(w.value))}</b>${w.overwrite ? ` <span class="why">ghi đè ${esc(String(w.old))}</span>` : ""} <span class="muted">${esc(w.quote)}${w.brand ? " · " + esc(w.brand) : ""}</span>
+        <code>${esc(w.addr)}</code><span>${w.interp ? '<span class="why" style="color:#c00">NỘI SUY</span> ' : ""}${esc(w.boq)} ← <b>${esc(w.formula || fmt(w.value))}</b>${w.overwrite ? ` <span class="why">ghi đè ${esc(String(w.old))}</span>` : ""} <span class="muted">${esc(w.quote)}${w.brand ? " · " + esc(w.brand) : ""}</span>
         ${w.why ? `<span class="why">${esc(w.why)}</span>` : ""}</span></div>`).join("");
     const nsure = p.writes.filter((w) => w.sure).length;
     return `<details ${p.writes.length < 60 ? "open" : ""}><summary><b>${esc(p.sheet)}</b> – chắc chắn ${nsure}, cần xem ${p.writes.length - nsure}</summary>
@@ -671,6 +675,8 @@ function renderNcc() {
   $("n-result").classList.remove("hidden");
   status(sure + rev ? "Xem lại: ô \"cần xem\" chưa tick – tick nếu đúng rồi bấm \"Điền vào Excel\". Bấm một dòng để nhảy tới ô." : "Không khớp được hạng mục nào.", sure + rev ? "ok" : "");
 }
+
+$("n-ncap").onchange = () => $("n-ncol-w").classList.toggle("hidden", !$("n-ncap").checked);
 
 $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   if (!S.nshown) return;
@@ -688,7 +694,7 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   await Excel.run(async (ctx) => {
     for (const j of jobs) {
       const sh = ctx.workbook.worksheets.getItem(j.sheet);
-      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite })),
+      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite, ns: !!w.interp })),
         ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label", ow: l.overwrite }))];
       const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,numberFormat,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment,format/wrapText"); return r; });
       await ctx.sync();
@@ -700,7 +706,7 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
         if (c.kind === "price") { r.formulas = [[c.v]]; r.numberFormat = [[S.nplan.numfmt || "#,##0"]]; }
         else r.values = [[c.v]];
         f.name = "Arial"; f.size = 10;
-        f.color = c.kind === "label" ? "#0000FF" : "#000000";
+        f.color = c.kind === "label" ? "#0000FF" : (c.ns ? "#FF0000" : "#000000");   // ô nội suy cáp: chữ đỏ
         f.bold = c.kind === "label";
         r.format.horizontalAlignment = "Right";
         if (c.kind === "label") r.format.wrapText = false;   // nhãn 1 dòng, không đụng viền (theo skill điền giá gốc (chat Claude))
