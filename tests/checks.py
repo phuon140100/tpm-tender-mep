@@ -885,6 +885,26 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     wc = [w for w in Pc["sheets"][0]["writes"] if "uPVC" in w["boq"]]
     assert wc and wc[0]["formula"] == "=240000/4" and wc[0]["value"] == 60000 and "quy đổi" in wc[0]["why"] and "ĐVT khác" not in wc[0]["why"], wc
     assert dien_ncc.price_formula(580000, 1.05, 8) == "=580000/8*1.05"
+    # (16.12.2026) soát BOQ thật – 5 lỗi khớp người dùng duyệt sửa
+    D = dien_ncc
+    sc_ = lambda b, q, **k: D.score(b, None, dict({"text": q, "price": 1}, **k), [b])
+    assert sc_("Cu/PVC 1C-16mm2", "PVC 1C x 16 mm2")[1] == "sure", sc_("Cu/PVC 1C-16mm2", "PVC 1C x 16 mm2")
+    assert sc_("Cu/XLPE/PVC 1C-50mm2", "XP 1C x 50 mm2")[1] == "review", "XP = XLPE (BOQ ghi thêm vỏ PVC -> cần xem)"
+    assert sc_("Cu/XLPE/PVC 1C-50mm2", "PVC 1C x 50 mm2")[1] is None, "XLPE ≠ PVC"
+    assert sc_("Cu/PVC 1C-16mm2", "PVC 4C x 16 mm2")[1] is None, "khác số lõi"
+    assert sc_("Cu/XLPE/PVC/DSTA/PVC 3 x 1C-95mm2 (24kV)", "XP 1C x 95 mm2")[1] is None, "trung thế"
+    assert "195150" not in D.numbers(D.canon("Ống cam xoắn HDPE 195/150 XYZ195150"))
+    assert D.sizes(D.canon("Ống HDPE 195/150"))["d"] == D.sizes(D.canon("HDPE conduit D195/150"))["d"]
+    assert not D._FEE.search(" " + D.norm("Ống luồn tròn uPVC - Medium duty phi 20mm") + " ") and D._FEE.search(" phi van chuyen ")
+    assert D.pack_info({"text": "Ống điện Medium PVC D20 MD20 cây/2.92m", "unit": None})["pack"]["val"] == 2.92
+    assert sc_("DB-2.1", "DB-2.1 (Form 2B, IP54 Outdoor)")[1] == "sure", sc_("DB-2.1", "DB-2.1 (Form 2B, IP54 Outdoor)")
+    assert sc_("Main switchboard MSB-01", "MSB-01 (Hãng A, Form 3B, IP42)")[1] == "sure"
+    assert sc_("DB-2.1", "DB-2.2 (Form 2B, IP54 Outdoor)")[1] is None, "khác mã tủ"
+    assert sc_("Tủ DB IP65", "Tủ DB IP54")[1] != "sure", "BOQ có ghi IP -> vẫn so"
+    m_ = D.best_match("HDPE conduit D65/50", None, [{"text": "Ống cam xoắn HDPE 65/50 XYZ6550 Việt Nam", "price": 15000, "qty": 470},
+                                                   {"text": "Ống cam xoắn HDPE 105/80 XYZ10580 Việt Nam", "price": 29000, "qty": 1000}], None, 470)
+    assert m_ and m_["i"] == 0 and m_["level"] == "review", m_
+    assert D.best_match("HDPE conduit D65/50", None, [{"text": "Ống cam xoắn HDPE 65/50", "price": 1, "qty": 10}], None, 470) is None, "SL khác -> không"
     # (16.12.2026) NỘI SUY GIÁ CÁP – chỉ khi người dùng yêu cầu, ghi vào CỘT NGƯỜI DÙNG GÕ, chữ đỏ
     cs = dien_ncc.cable_spec
     assert cs("Cáp CXV 2x2.5mm2") == {"key": "cu/xlpe", "cores": 2, "mm2": 2.5}

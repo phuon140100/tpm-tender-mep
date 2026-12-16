@@ -28,6 +28,7 @@ Bổ sung 16.12.2026 theo skill điền giá gốc của người dùng (chat Cl
 import json
 import os
 import re
+import functools
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -211,7 +212,7 @@ _K_SPEC = ("quy cach", "model", "ma hieu", "ma hang", "specification", "spec", "
 _K_QTY = ("so luong", "s.luong", "s. luong", "sl", "quantity", "qty", "q'ty", "khoi luong", "kl")
 _K_AMT = ("thanh tien", "amount", "total", "tong tien", "tong gia")
 # phụ phí không có trong BOQ (hỏi người dùng cách tính) và dòng tổng của báo giá
-_FEE = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|phi |chi phi|delivery|freight|transport(ation)?|packing|dong goi|"
+_FEE = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|phi(?! ?\d)(?! ?d\d) |chi phi|delivery|freight|transport(ation)?|packing|dong goi|"
                   r"cuoc|phu phi|surcharge|handling|kiem dinh|hieu chuan|commissioning|calibration)\b")
 _TOTAL = re.compile(r"(tong cong|tong gia tri|tong tien|tong so tien|cong tien|grand total|sub ?total|\btotal\b|"
                     r"^cong\s*($|[:(]|truoc|sau|chua|da |vat|hang))")
@@ -480,8 +481,57 @@ def line_cover(boq_lines, wq):
     return best
 
 
+# ---- chuẩn hóa cách ghi trước khi so (chốt 16.12.2026 – soát BOQ thật, người dùng duyệt):
+#  (1) cỡ cáp "1C x 4 mm2" / "2x2.5mm2" / "4 C - 16 mm2" -> "1c-4mm2"; "XP" = XLPE
+#  (2) mã hàng ghép số của chính quy cách (XYZ195150 với 195/150, MD20 với D20, AB26315370 với 263x153x70) -> bỏ
+_CAB1 = re.compile(r"(?<![\d.,])(\d{1,2})\s*c\s*(?:x|\*|-)?\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")
+_CAB2 = re.compile(r"(?<![\d.,x+])(\d{1,2})\s*(?:x|\*)\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")
+_SPEC_NUM = re.compile(r"\b(?:ip|ik)\s*\d{2}\b|\bform\s*\d\s*[ab]?\b")
+
+
+@functools.lru_cache(maxsize=20000)
+def canon(text):
+    t = norm(text)
+    t = _CAB1.sub(r"\1c-\2mm2", t)
+    t = _CAB2.sub(r"\1c-\2mm2", t)
+    t = re.sub(r"\bxp\b", "xlpe", t)
+    if re.search(r"\d+c-[\d.]+mm2", t) and not re.search(r"\b(al|nhom|alu\w*|cu)\b", t):
+        t += " cu"                                   # cáp không ghi ruột -> ruột đồng
+    if re.search(r"\b(hdpe|ong|conduit|pipe)\b", t):   # ống HDPE ghi OD/ID "195/150" = "D195/150"
+        t = re.sub(r"(?<![\w/.])(\d{2,3})/(\d{2,3})(?![\w/])", r"d\1/\2", t)
+    for tok in set(re.findall(r"\b[a-z]+\d{2,}[a-z0-9]*\b", t)):
+        dg = "".join(re.findall(r"\d", tok))
+        rest = re.findall(r"\d+", re.sub(r"\b" + re.escape(tok) + r"\b", " ", t))
+        if any("".join(rest[i:j]) == dg for i in range(len(rest)) for j in range(i + 1, len(rest) + 1)):
+            t = re.sub(r"\b" + re.escape(tok) + r"\b", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _ins(t):
+    """Cách điện cáp: xlpe / pvc (vỏ PVC của cáp XLPE không tính) – chỉ khi có cỡ cáp Nc-Smm2."""
+    if not re.search(r"\d+c-[\d.]+mm2", t):
+        return None
+    return "xlpe" if re.search(r"xlpe|cxv", t) else ("pvc" if re.search(r"\bpvc\b|\bcvv\b|\bcv\b", t) else None)
+
+
 def score(boq_text, code, item, boq_lines=None):
     """Điểm khớp 0..1 + mức: 'sure' / 'review' / None."""
+    raw_item = item
+    boq_text = canon(boq_text)
+    boq_lines = [canon(x) for x in boq_lines] if boq_lines else None
+    if "_ct" not in item:
+        item["_ct"] = canon(str(item["text"]))
+    item = dict(item, text=item["_ct"])
+    for k in ("_s", "_qh", "_w", "_c", "_n", "_t"):
+        if k in raw_item:
+            item[k] = raw_item[k]
+    ib, iq = _ins(boq_text), _ins(item["text"])
+    if ib and iq and ib != iq:
+        return 0.0, None, "khác loại cách điện cáp (XLPE/PVC)"
+    kb = {_f(x) for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*kv\b", boq_text)}
+    kq = {_f(x) for x in re.findall(r"(\d+(?:[.,]\d+)?)\s*kv\b", item["text"])}
+    if ib and kb and max(kb) > 1.5 and not (kq and max(kq) > 1.5):
+        return 0.0, None, "BOQ cáp trung thế, báo giá không ghi kV trung thế"
     sb, sq = sizes(boq_text), item.setdefault("_s", sizes(item["text"]))
     hb, hq = qh(boq_text), item.setdefault("_qh", qh(item["text"]))
     duty = False                                   # lưu lượng + cột áp trùng (l/s ↔ m3/h đã quy đổi)
@@ -514,12 +564,16 @@ def score(boq_text, code, item, boq_lines=None):
         why.append("Q/H khớp")
     if sc != "conv" and not duty:
         nq, nb = item.setdefault("_n", numbers(item["text"])), numbers(boq_text)
+        if not _SPEC_NUM.search(boq_text):          # (3) IP54 / Form 2B: BOQ không ghi -> không tính là "số khác"
+            nq = numbers(_SPEC_NUM.sub(" ", item["text"]))
         if nq - nb:
             if nq and nb and not (nq & nb):
                 return 0.0, None, "khác số"
             exact = False
             why.append("số khác: " + ",".join(sorted(nq - nb))[:30])
     tb, tq = tags(boq_text), item.setdefault("_t", tags(item["text"]))
+    if not _SPEC_NUM.search(boq_text):
+        tq = tags(_SPEC_NUM.sub(" ", item["text"]))
     if tb or tq:
         if tb and tq and not (tb & tq):
             return 0.0, None, "khác mã hiệu"
@@ -542,11 +596,22 @@ def score(boq_text, code, item, boq_lines=None):
     lvl = None
     if s >= (0.6 if sc == "one" else 0.5):
         lvl = "review"
+    for k in ("_s", "_qh", "_w", "_c", "_n", "_t"):
+        if k in item:
+            raw_item[k] = item[k]
     cb1 = line_cover(boq_lines or [boq_text], wq)
+    lead = canon(re.split(r"\s*[(\[]", str(raw_item["text"]).split("\n")[0])[0])
+    name_exact = (len(lead) >= 4 and bool(re.search(r"[-\d]", lead)) and not re.fullmatch(r"[\d.,\s]+", lead)
+                  and (boq_text == lead or boq_text.endswith(" " + lead)))
+    if name_exact and not lvl:
+        lvl = "review"
     if sc == "ok" and exact and cq >= 0.85 and cb1 >= 0.75 and s >= (0.6 if (sb or sq) else 0.75) and not (code and qc and qc != code):
         lvl = "sure"
     elif code_ok and duty and sc in ("ok", "one") and not (code and qc and qc != code):
         lvl = "sure"                               # thiết bị: trùng cả mã (WP-01) lẫn Q/H – dù tên gọi khác nhau
+    elif name_exact and exact and sc in ("ok", "one") and not (code and qc and qc != code):
+        lvl, s = "sure", max(s, 0.95)             # BOQ chỉ ghi tên/mã thiết bị (DB-2.1, MSB-01), báo giá ghi đúng tên đó + quy cách trong ngoặc
+        why.append("tên thiết bị trùng")
     elif lvl and cq < 0.85:
         why.append("báo giá có từ không có ở BOQ")
     elif lvl and cb1 < 0.75:
@@ -562,6 +627,19 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None):
         s, lvl, why = score(boq_text, code, it, boq_lines)
         if lvl:
             cand.append((s, lvl, why, i))
+    if not cand and qty:                           # EN/VN khác chữ: trùng cỡ + mọi số + SL = KL BOQ -> cần xem (chốt 16.12.2026)
+        bt = canon(boq_text)
+        sb_, nb_ = sizes(bt), numbers(bt)
+        fb = []
+        for i, it in enumerate(items):
+            if it.get("fee") or not it.get("qty") or abs(it["qty"] - qty) > 1e-6:
+                continue
+            qt = canon(str(it["text"]))
+            sq_ = sizes(qt)
+            if sb_ and sq_ and size_check(sb_, sq_) == "ok" and numbers(qt) <= nb_:
+                fb.append(i)
+        if len(fb) == 1:
+            return {"i": fb[0], "score": 0.5, "level": "review", "why": "chữ khác (EN/VN) – khớp cỡ, số và SL = KL BOQ"}
     if not cand:
         return None
     cand.sort(key=lambda x: -x[0])
@@ -854,7 +932,7 @@ def unit_class(u):
 _NUMP = r"(\d+(?:[.,]\d+)?)"
 _PACK_LEN = [
     re.compile(r"\b1\s*(?:cay|ong|thanh|cuon|roll|coil)\s*(?:=|la|dai|:)\s*" + _NUMP + r"\s*(?:m|met)\b(?![m23²³])"),
-    re.compile(r"\b(?:cay|ong|thanh|cuon|roll|coil|chieu dai|dai|length|l)\s*(?:=|:|dai)?\s*" + _NUMP + r"\s*(?:m|met)\b(?![m23²³])"),
+    re.compile(r"\b(?:cay|ong|thanh|cuon|roll|coil|chieu dai|dai|length|l)\s*(?:=|:|dai|/)?\s*" + _NUMP + r"\s*(?:m|met)\b(?![m23²³])"),
     re.compile(_NUMP + r"\s*(?:m|met)\s*/\s*(?:cay|ong|thanh|cuon|roll|coil)\b"),
 ]
 _PACK_AREA = re.compile(r"\b(?:tam\s*)?" + _NUMP + r"\s*(mm|m)?\s*x\s*" + _NUMP + r"\s*(mm|m)\b")
