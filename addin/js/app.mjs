@@ -472,6 +472,7 @@ $("k-inplace").onclick = () => guard("Đang ghi khung vào file đang mở…", 
   status("✔ ĐÃ GHI KHUNG VÀO FILE ĐANG MỞ – kiểm tra rồi bấm Lưu (Ctrl+S).", "ok");
 });
 $("k-download").onclick = () => {
+  if (!S.result || !S.result.bytes) return status("Chưa có khung để tải – bấm \"Dựng khung\" trước.", "bad");
   const blob = new Blob([S.result.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: S.result.name });
   document.body.appendChild(a); a.click(); a.remove();

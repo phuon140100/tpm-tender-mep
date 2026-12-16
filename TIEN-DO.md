@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.63)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.64)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.64 | Phân biệt PHÍ (vào PRELIM) và PHỤ KIỆN (cộng thẳng vào thiết bị): thành tiền phụ kiện tính chung thiết bị khi tính hệ số PRELIM (trước bị bỏ sót), thêm từ phí bảo trì/bảo dưỡng/chạy thử/testing; báo "Đối chiếu PRELIM" (tổng sau hệ số so với hàng + phụ phí). Kiểm tra giao diện trong trình duyệt: quét/dựng khung/tải file BOQ giả, Điền giá đầu–cuối qua worker với báo giá OCR giả – không lỗi; chặn lỗi bấm "Tải file về" khi chưa dựng; lời giải thích tab Điền giá cập nhật OCR/phụ kiện/tỷ giá |
 | 1.0.63 | Người dùng duyệt "add-in tự đề xuất công thức cộng gộp (cần xem)": vỏ MBA/bộ nguồn phụ là phụ kiện, phụ kiện theo công suất và theo tổng SL nhóm; thiết bị EN/VN theo công suất duy nhất; Dyn11/kV/số tiêu chuẩn không phải mã hiệu; BOQ không ghi cỡ -> cỡ nhỏ nhất (cần xem); ngoặc so với từ chính dòng BOQ. Soát toàn BOQ thật: 370/508 ô trùng giá, 0 ô chắc chắn sai thật. Lưu ý: 1 báo giá MBA ghi giá 2 cỡ ngược so với bản điền gốc – add-in theo chữ báo giá |
 | 1.0.62 | Tiếp soát toàn BOQ thật: thêm ~16 ô trùng giá, 0 ô "chắc chắn" sai thật (1 ô chỉ khác hệ số PRELIM). PDF mô tả nhiều dòng (dòng sau dòng giá), cột Q(m3/h) H(m) bảng bơm, m/h = m3/h, Q/H trùng mà khác model -> cần xem, phụ kiện "khớp nối nhanh" cộng vào giá bơm =(a+b) |
 | 1.0.61 | Soát TOÀN BỘ BOQ thật (4 sheet, ~30 nhãn NCC, ~508 ô giá đáp án điền bằng skill; file thật ngoài repo): trùng giá 211 -> 344 ô, 0 ô "chắc chắn" sai. **OCR PDF scan trong add-in** (Tesseract.js, 2 lượt chữ + chữ số, ghép theo hàng bảng, đối chiếu thành tiền bị che); ô Tỷ giá + Hệ số nhân thêm (CLI --rate/--mult); ngoại tệ/VND; cột giá 1+2+3; cột quy cách; hạng mục bổ sung = phụ phí; ghép dòng trùng tên theo thứ tự; bình quân co ngang/dọc; cáp không số lõi = 1 lõi; 12,7/22(24)kV; thuật ngữ trong ngoặc; kế thừa cỡ tiêu đề nhóm báo giá |
@@ -78,7 +79,7 @@
 - **Điền giá NCC v1.0.54 chưa chạy trong Excel thật** (ghi công thức + #,##0, comment hãng, ghi đè khi báo giá cập nhật, pdf.js tải từ CDN trong WebView). Chờ người dùng thử với báo giá thật (Excel + PDF) và gửi ảnh nếu lỗi.
 - Chưa làm (để Claude qua "Chuyển cho Claude"): cụm "bao gồm" =a+b (VD module tủ trung thế + bộ nguồn phụ, sum module RMU), báo giá gộp nhiều bộ cho nhiều dòng BOQ, phụ phí "cộng thẳng vào từng dòng", nội suy ngoài cáp.
 - Soát toàn BOQ thật v1.0.63 còn thiếu ~120 ô: module tủ trung thế (ghép thứ tự + cộng LA từng module), RMU sum, ống PVC BOQ không ghi cỡ (người dùng chọn D20), PDF bơm (đọc tổng lệch), PDF mô tả nhiều dòng (tiếp địa), máy biến áp + vỏ IP21 (=a+b). Harness ở scratchpad (không commit) – viết lại khi cần.
-- CHỜ người dùng quyết: PRELIM chia phụ phí chung cho tổng hàng ĐÃ KHỚP (quy tắc đã duyệt) hay cho TOÀN BỘ hàng trong báo giá (bản điền gốc ra hệ số nhỏ hơn vì add-in còn hạng mục chưa khớp).
+- PRELIM giữ chia cho hàng ĐÃ KHỚP (tổng sau PRELIM = hàng đã khớp + phụ phí, chỉ lệch do làm tròn); add-in báo số hạng mục chưa khớp để người dùng khớp thêm rồi chạy lại.
 - OCR mới thử trong trình duyệt (tests/ocr_probe.html, báo giá giả) + phép so; chưa thử trong Excel thật.
 - Câu lệnh handoff gọi `/dien-gia` (tên skill trong repo, từ 1.0.55). Claude for Excel cần skill `dien-gia` bản mới: tải `dist/dien-gia.zip` lên claude.ai (Settings → Capabilities → Skills) thay bản cũ. Chưa thử skill trong Claude for Excel thật.
 

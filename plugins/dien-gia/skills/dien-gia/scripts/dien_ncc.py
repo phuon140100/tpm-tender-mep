@@ -219,7 +219,7 @@ _K_QTY = ("so luong", "s.luong", "s. luong", "sl", "quantity", "qty", "q'ty", "k
 _K_AMT = ("thanh tien", "amount", "total", "tong tien", "tong gia")
 # phụ phí không có trong BOQ (hỏi người dùng cách tính) và dòng tổng của báo giá
 _FEE = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|phi(?! ?\d)(?! ?d\d)(?! gia cong) |chi phi|delivery|freight|transport(ation)?|packing|dong goi|"
-                  r"cuoc|phu phi|surcharge|handling|kiem dinh|hieu chuan|commissioning|calibration)\b")
+                  r"cuoc|phu phi|surcharge|handling|kiem dinh|hieu chuan|commissioning|calibration|bao tri|bao duong|maintenance|chay thu|testing)\b")
 _EXTRA = re.compile(r"hang muc bo sung|additional items?|optional items?|hang muc tuy chon")
 _TOTAL = re.compile(r"(tong cong|tong gia tri|tong tien|tong so tien|cong tien|grand total|sub ?total|\btotal\b|"
                     r"^cong\s*($|[:(]|truoc|sau|chua|da |vat|hang))")
@@ -1129,6 +1129,8 @@ def plan_sheet(g, items, ncc, date, opts=None):
             if it.get("cur") and not rate:
                 why = (why + ", " if why else "") + f"giá {it['cur']} – chưa nhập tỷ giá"
             acc = [items[j]["price"] for j in it.get("acc", ())]
+            for j in it.get("acc", ()):
+                items[j]["_used"] = True                # phụ kiện đã cộng vào thiết bị này
             if acc:
                 why = (why + ", " if why else "") + "cộng phụ kiện đi kèm dòng dưới báo giá: " + "; ".join(items[j]["desc"][:40] for j in it["acc"])
             fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc), price_value(it["price"], None, div, rate, opts.get("mult"), acc)
@@ -1459,17 +1461,25 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     #     round(1 + Σ phí áp cho nó / tổng thành tiền phạm vi của phí, 2).
     fees = [it for it in items if it.get("fee")]
     fee_total = sum(_amount(it) or it["price"] for it in fees)
-    used = [it for it in items if it.get("_used")]
-    goods = sum(_amount(it) for it in used) if used and all(_amount(it) for it in used) else None
+    used = [it for it in items if it.get("_used") and it.get("acc_of") is None]
+    accs = {id(it): [items[j] for j in it.get("acc", ()) if items[j].get("_used")] for it in used}
+    # PHỤ KIỆN (khớp nối nhanh, vỏ MBA…) đã cộng thẳng vào giá thiết bị -> thành tiền của nó tính chung với thiết bị đó;
+    # PRELIM chỉ lấy từ PHÍ (vận chuyển, kiểm định, chạy thử, bảo trì…), không lấy từ phụ kiện
+    _amt0 = _amount
+
+    def _amt(it):
+        a = _amt0(it)
+        return (a + sum(_amt0(x) or 0 for x in accs.get(id(it), ()))) if a else a
+    goods = sum(_amt(it) for it in used) if used and all(_amt(it) for it in used) else None
     factor, add, fee_rows = None, {}, []
     for f in fees:
-        amt = _amount(f) or f["price"]
+        amt = _amt(f) or f["price"]
         sc = fee_scope(f["text"])
         tgt = [it for it in used if sc and sc <= words(it["text"])] if sc else list(used)
         note = ""
         if sc and not tgt:
             tgt, note = list(used), "không thấy hạng mục thuộc phạm vi – áp cho mọi hạng mục"
-        gsum = sum(_amount(it) for it in tgt) if tgt and all(_amount(it) for it in tgt) else None
+        gsum = sum(_amt(it) for it in tgt) if tgt and all(_amt(it) for it in tgt) else None
         fee_rows.append({"ref": f["ref"], "desc": f["desc"][:90], "amount": amt, "scope": " ".join(sorted(sc)) if sc and not note else "",
                          "n": len(tgt), "goods": gsum, "note": note})
         if opts.get("fee") == "prelim" and gsum:
@@ -1483,6 +1493,15 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
             factor = fs_.pop() if len(fs_) == 1 and len(add) == len(used) else None
             for fr in fee_rows:
                 fr["factor"] = round(1 + fr["amount"] / fr["goods"], 2) if fr["goods"] else None
+            # đối chiếu tổng sau PRELIM: hàng đã khớp (gồm phụ kiện) x hệ số  so với  hàng đã khớp + phụ phí
+            if goods:
+                after = sum(_amt(it) * round(1 + add.get(id(it), 0), 2) for it in used)
+                want = goods + sum(fr["amount"] for fr in fee_rows if fr["goods"])
+                left = [it for it in items if not it.get("fee") and not it.get("_used") and _amt0(it)]
+                qinfo.append(f"Đối chiếu PRELIM: hàng đã khớp {goods:,.0f} x hệ số = {after:,.0f}; hàng đã khớp + phụ phí = {want:,.0f} "
+                             f"(lệch {after - want:+,.0f} do làm tròn hệ số 2 số lẻ)."
+                             + (f" Còn {len(left)} hạng mục báo giá chưa khớp ({sum(_amt0(x) for x in left):,.0f}) – phụ phí đang dồn hết cho hàng đã khớp; "
+                                "khi điền thêm các hạng mục đó hãy khớp lại để hệ số đúng." if left else ""))
     for p in res:
         for w in p["writes"]:
             ii = w.pop("_item")

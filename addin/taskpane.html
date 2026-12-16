@@ -133,7 +133,8 @@
     <section class="card">
       <h2>Điền giá NCC từ báo giá<button class="help-btn" title="Cách điền giá NCC" aria-label="Cách điền giá NCC">i</button></h2>
       <ul class="rules help">
-        <li>Chọn báo giá <b>Excel</b> (tự tìm cột Mô tả / ĐVT / SL / Đơn giá / Thành tiền / Hãng) hoặc <b>PDF có chữ</b> (tách SL × đơn giá = thành tiền cuối dòng; PDF scan: báo lại, không đoán). Dò <b>mọi sheet BILL có khung</b>.</li>
+        <li>Chọn báo giá <b>Excel</b> (tự tìm cột Mô tả / ĐVT / SL / Đơn giá / Thành tiền / Hãng) hoặc <b>PDF</b> (tách SL × đơn giá = thành tiền cuối dòng; mô tả nhiều dòng tự gom). <b>PDF scan</b>: add-in tự đọc bằng OCR ngay trong pane (lần đầu tải ~15 MB, ~5 giây/trang), số vẫn qua đối chiếu – ô đọc từ OCR ghi lý do "đọc OCR". Dò <b>mọi sheet BILL có khung</b>.</li>
+        <li><b>Phụ phí</b> (vận chuyển, kiểm định, chạy thử, bảo trì…) chỉ tính khi chọn "Nhân hệ số PRELIM". <b>Phụ kiện</b> gắn với thiết bị (khớp nối nhanh của bơm, vỏ MBA, bộ nguồn phụ) cộng thẳng vào giá thiết bị đó <code>=(bơm+khớp nối)</code> – cần xem. Báo giá ngoại tệ: nhập <b>Tỷ giá</b>; muốn nhân thêm: <b>Hệ số nhân thêm</b>.</li>
         <li><b>Đối chiếu</b>: SL × đơn giá = thành tiền từng dòng, tổng các dòng = dòng Tổng cộng. Lệch → mọi ô về "cần xem".</li>
         <li>Khớp theo <b>kích thước</b> (DN, D, AxB, mm², A…) phải trùng + từ khóa Việt/Anh + mã vật tư (Code1_Sys) + <b>mã thiết bị</b> (WP-01) + <b>Q/H bơm</b>; số lượng phân xử khi hai giá ngang nhau. Không dùng AI.</li>
         <li>Ghi vào <b>SUPP trống thấp nhất của từng nhóm dòng</b>, giá dạng công thức <code>=25000</code> (PRELIM: <code>=25000*1.05</code>), không ROUND/nội suy. Nhãn <b>HÃNG-dd.mm</b> xanh đậm ở hàng trống ngay trên dòng giá (≥2 NCC cùng hãng: NCC/HÃNG-dd.mm). Bỏ dòng Vật tư phụ.</li>

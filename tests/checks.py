@@ -1011,6 +1011,14 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
                                                          {"text": "Phí gia công co ngang (H. Elbow Workmanship) - 1000A", "price": 2, "qty": 3},
                                                          {"text": "Phí gia công co dọc (V. Elbow Workmanship) - 1000A", "price": 4, "qty": 3}], None, None, "Busway 1000A")
     assert me_ and me_.get("avg") == [(3, 2), (3, 4)], me_
+    # (17.12.2026) PHỤ KIỆN cộng thẳng vào thiết bị và tính chung thành tiền thiết bị khi tính PRELIM; PRELIM chỉ lấy từ PHÍ
+    Pk_ = dien_ncc.plan([snap], None, "NCC GIẢ", "17.12", {"fee": "prelim"},
+                        [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Van cổng DN100 cái 2 1.500.000 3.000.000",
+                          "2 Khớp nối nhanh DN100 cái 2 500.000 1.000.000", "3 Phí vận chuyển lô 1 400.000 400.000", "Tổng cộng 4.400.000"]])
+    wk_ = [w for w in Pk_["sheets"][0]["writes"] if "Van cổng" in w["boq"]]
+    assert wk_ and wk_[0]["formula"] == "=(1500000+500000)*1.1" and not wk_[0]["sure"], wk_
+    assert any("Đối chiếu PRELIM" in x and "4,400,000" in x for x in Pk_["quote_info"]), Pk_["quote_info"]
+    assert D._FEE.search(" chi phi bao tri he thong ") and D._FEE.search(" phi chay thu ")
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 
