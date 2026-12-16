@@ -15,6 +15,8 @@
   bơm → PPUMP, cáp tín hiệu PCCC → CABF, đầu dò BMS, thermostat → MEQUIP…).
   Người dùng đã tự dựng khung PKU trong Excel thật bằng v1.0.25: 0 lỗi công thức, 1.741 dòng hạng mục đều có mã, không ghi đè ô gốc.
 - Đã đối chiếu với file làm bằng skill (BNM): sheet P&D, Fire khớp 100% số dòng hạng mục.
+- **Điền giá NCC (v1.0.52–1.0.54, `dien_ncc.py`, không AI):** chuẩn vận hành = skill điền giá ở tài khoản Claude kia (người dùng gửi mã 16.12.2026: dien_gia_core / dien_gia_excel). Lấy theo skill đó: nhãn HÃNG-dd.mm ở hàng trống trên dòng giá, giá dạng công thức, hỏi phụ phí, báo giá cập nhật, đối chiếu tổng, đọc PDF. GIỮ bộ khớp của add-in: đã chạy thử bộ ghép của skill kia trên MIS (giá SUPP team điền làm đáp án) – nó tự điền sai 68 ô (không tính ACMV), chạy >15 phút, một dòng báo giá chỉ điền 1 dòng BOQ; add-in 0 ô. MIS v1.0.54: ~3.600 ô đáp án, đúng 2.752, "chắc" 1.899, "chắc" sai 66 (đều do file đáp án ACMV lệch 1 dòng).
+- Phần AI chỉ hỗ trợ: nút "Chuyển cho Claude" (v1.0.53) ghi việc còn lại vào sheet TPM_CHO_CLAUDE + câu lệnh cho Claude for Excel (add-in không gọi API).
 
 ### Quy tắc chốt gần đây (chi tiết ở SKILL.md)
 | Bản | Quy tắc |
@@ -64,10 +66,14 @@
 - 15.12.2026: người dùng tạo lại khung MIS bằng add-in v1.0.28 – 0 lỗi công thức, trùng từng ô với bản dựng cục bộ;
   người dùng đã tự kiểm mã sheet Lifts: ổn. Không còn việc dở cho MIS.
 - Cách so mã với file chuẩn: script so theo mô tả (Code1_Sys hàng 9) – viết lại khi cần, không commit file thật.
+- **Điền giá NCC v1.0.54 chưa chạy trong Excel thật** (ghi công thức + #,##0, comment hãng, ghi đè khi báo giá cập nhật, pdf.js tải từ CDN trong WebView). Chờ người dùng thử với báo giá thật (Excel + PDF) và gửi ảnh nếu lỗi.
+- Chưa làm (để Claude qua "Chuyển cho Claude"): cụm "bao gồm" =a+b, báo giá gộp nhiều bộ cho nhiều dòng BOQ, phụ phí "cộng thẳng vào từng dòng" (skill kia chưa nói cách chia), OCR PDF scan, nội suy (chỉ khi người dùng nói "nội suy giá").
+- Câu lệnh handoff đang gọi `/dien-gia-pro`; tài khoản kia đặt tên skill khác (VD `/điền-giá-promax`) thì sửa câu lệnh trước khi dán.
 
 ## Nhật ký phiên
 - 15.12.2026 (tài khoản 1): v1.0.19 → v1.0.25 (Excluded/Rate only, PART, SANT, giao diện bước 3, bề rộng pane); lập sổ bàn giao này. Chuyển sang tài khoản 2.
 - 15.12.2026 (tài khoản 2): v1.0.26 – soát BOQ MIS người dùng chạy bằng add-in so với khung chính thức VER 01; sửa nhận hệ theo tên sheet, PART phân cấp, gộp tiêu đề WEC ở Summary. v1.0.27 – đổi luật gán mã theo VER 01.
+- 16.12.2026: v1.0.51 (PPRP, SGLS, HDPEP PCCC) → v1.0.52 điền giá NCC từ báo giá Excel (không AI) → v1.0.53 nút Chuyển cho Claude → v1.0.54 điền giá theo chuẩn skill tài khoản kia (PDF, đối chiếu tổng, nhãn, công thức, phụ phí, báo giá cập nhật). Kiểm thử 38/38 (có [3c] PDF đầu-cuối, cần LibreOffice + pdfjs-dist trong tests).
 
 ## Môi trường thử trên máy chủ repo (không có trong repo)
 - File BOQ thật + kết quả thử nằm ở thư mục `THU-ADDIN` **cạnh** thư mục repo (ngoài git). Không bao giờ chép vào repo.
