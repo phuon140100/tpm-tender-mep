@@ -66,7 +66,8 @@ _PHRASE = [  # cụm Việt/Anh -> 1 token chung (sau norm: không dấu, chữ 
     (r"\bmang cap\b|\bcable tray\b", " mangcap "), (r"\bmay bom\b|\bpump(s)?\b", " bom "), (r"\bfan(s)?\b", " quat "),
     (r"\bpipe(s)?\b|\btube(s)?\b", " ong "), (r"\bvalve(s)?\b", " van "), (r"\bcable(s)?\b|\bwire(s)?\b", " cap "),
     (r"\blight(s|ing)?\b|\blamp(s)?\b|\bluminaire(s)?\b", " den "), (r"\belbow(s)?\b", " co "), (r"\btee(s)?\b", " te "),
-    (r"\breducer(s)?\b", " con "), (r"\bconduit(s)?\b", " ongluon "), (r"\bong luon\b", " ongluon "),
+    (r"\breducer(s)?\b", " con "), (r"\bconduit(s)?\b", " ongluon "), (r"\bong luon\b|\bong dien\b", " ongluon "),
+    (r"\bmay bien ap\b|\btransfo?r?m?ers?\b|\btransfromers?\b|\bmba\b", " mba "),
     (r"\bthep\b|\bsteel\b", " thep "), (r"\bgang\b|\bcast iron\b|\bductile\b", " gang "), (r"\binox\b|\bstainless\b", " inox "),
     (r"\bupvc\b|\bu-pvc\b", " upvc "), (r"\bma kem\b|\bgalvani[sz]ed\b|\bgi\b", " makem "),
     (r"\bcung cap\b|\blap dat\b|\bsupply\b|\binstall(ation)?\b", " "),
@@ -164,7 +165,8 @@ def tags(text):
     out = set()
     for ch in re.split(r"[\s,;:()\[\]/]+", first):
         ch = ch.strip(".-")
-        if len(ch) >= 3 and re.search(r"\d", ch) and re.search(r"[a-z]", ch) and not _SIZE_CHUNK.match(ch):
+        if (len(ch) >= 3 and re.search(r"\d", ch) and re.search(r"[a-z]", ch) and not _SIZE_CHUNK.match(ch)
+                and not re.fullmatch(r"dyn-?\d+|yyn-?\d+|ip\d+|ik\d+|pn\d+|ie\d|[\d.,]+k?v|tc\d+|tcvn\d+|qcvn\d+|iec\d+|bs\d+|astm\w*|jis\w*", ch)):   # tổ đấu dây MBA, cấp bảo vệ, điện áp, số hiệu tiêu chuẩn: không phải mã hiệu
             out.add(ch)
     return out
 
@@ -174,7 +176,7 @@ _CODE = re.compile(r"\b([A-Z]{2,}(?:-[A-Z0-9]+)*-\d+(?:[/,]\d+)*)\b")
 
 def codes(text):
     """Mã thiết bị kiểu WP-01, AHU-1/2, FCU-2F-03 (theo skill điền giá gốc (chat Claude))."""
-    return {c.replace(",", "/") for c in _CODE.findall(norm(text).upper())}
+    return {c.replace(",", "/") for c in _CODE.findall(norm(text).upper()) if not re.fullmatch(r"(DYN|YYN|IEC|TCVN|QCVN)-?[\d/]+", c)}
 
 
 _FLOW = r"(\d+(?:[.,]\d+)?)\s*(m3\s*/?\s*h|m³\s*/?\s*h|cmh|l\s*/\s*s|lps)"
@@ -618,7 +620,7 @@ def canon(text):
     t = re.sub(r"(?<![\d,.])-?0?[.,]?6/1\s*kv\b", " ", t)   # 0,6/1kV (cả OCR "-06/1kV") = cấp hạ thế chuẩn, không so
     t = re.sub(r"\d+(?:[.,]\d+)?/\d+(?:[.,]\d+)?\s*\((\d+(?:[.,]\d+)?)\)\s*kv\b", r"(\1kv)", t)   # 12,7/22(24)kV = cấp 24kV
     t = re.sub(r"\bxp\b", "xlpe", t)
-    t = re.sub(r"\bflangend\b", "flange end", t)
+    t = re.sub(r"\bflangend\b|\bflanged end\b", "flange end", t)
     t = re.sub(r"\b([a-z]{2,5}(?:-[a-z]{1,3})?)-(\d{2,4})\s*x\s*(\d{2,4})\b", r"\1 \2x\3", t)   # EAG-300 x 300 = loại EAG cỡ 300x300
     if re.search(r"\d+c-[\d.]+mm2", t) and not re.search(r"\b(al|nhom|alu\w*|cu)\b", t):
         t += " cu"                                   # cáp không ghi ruột -> ruột đồng
@@ -641,7 +643,7 @@ def _ins(t):
     return "xlpe" if re.search(r"xlpe|cxv", t) else ("pvc" if re.search(r"\bpvc\b|\bcvv\b|\bcv\b", t) else None)
 
 
-def score(boq_text, code, item, boq_lines=None):
+def score(boq_text, code, item, boq_lines=None, own=None):
     """Điểm khớp 0..1 + mức: 'sure' / 'review' / None."""
     raw_item = item
     boq_text = canon(boq_text)
@@ -726,13 +728,14 @@ def score(boq_text, code, item, boq_lines=None):
     elif sc == "ok" and "dim" in sb and "dim" in sq and wb and len(inter) / len(wb) >= 0.6 and len(inter) >= 2:
         lvl, s = "review", max(s, 0.5)             # mô tả báo giá dài, BOQ (tiêu đề + cỡ) nằm gần trọn trong đó, cùng cỡ AxB
         why.append("BOQ nằm trong mô tả báo giá")
-    elif sc == "ok" and sb and sq and wb and wb <= wq:
+    ow = words(canon(own)) if own else wb       # từ của CHÍNH dòng BOQ (không gồm tiêu đề nhóm ghép vào)
+    if sc == "ok" and sb and sq and wb and wb <= wq and not lvl:
         lvl, s = "review", max(s, 0.5)             # mọi từ của BOQ có trong mô tả báo giá, cùng cỡ
         why.append("BOQ nằm trong mô tả báo giá")
     if duty and not lvl and sc in ("ok", "one"):
         lvl, s = "review", max(s, 0.5)             # bơm: lưu lượng + cột áp trùng (BOQ thường chỉ ghi Q/H) -> cần xem
     par = [words(canon(x)) for x in re.findall(r"\(([^()]{3,40})\)", str(raw_item["text"]))]
-    par_hit = any(p and p <= wb for p in par)
+    par_hit = any(p and (p <= wb or (ow and ow <= p)) for p in par)
     if par_hit and sc == "ok" and sb and sq and not (cb_ and cq_ and not code_ok):
         lvl = "sure" if exact else "review"        # NCC ghi thuật ngữ BOQ trong ngoặc: "Change of Direction 90° (Elbow)"
         s = max(s, 0.9)
@@ -773,7 +776,8 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
     for i, it in enumerate(items):
         if it.get("fee") or it.get("acc_of") is not None:
             continue                               # phụ phí / phụ kiện đã cộng vào hạng mục chính: không khớp riêng
-        s, lvl, why = score(boq_text, code, it, boq_lines)
+        s, lvl, why = score(boq_text, code, it, boq_lines,
+                            boq_text[len(head):] if head and boq_text.startswith(head) and len(boq_text) > len(head) else None)
         if lvl:
             cand.append((s, lvl, why, i))
     if not cand and qty:                           # EN/VN khác chữ: trùng cỡ + mọi số + SL = KL BOQ -> cần xem (chốt 16.12.2026)
@@ -782,7 +786,7 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
         wb_ = words(bt) | words(canon(head or ""))
         fb = []
         for i, it in enumerate(items):
-            if it.get("fee") or not it.get("qty") or abs(it["qty"] - qty) > 1e-6:
+            if it.get("fee") or it.get("acc_of") is not None or not it.get("qty") or abs(it["qty"] - qty) > 1e-6:
                 continue
             qt = canon(str(it["text"]))
             sq_ = sizes(qt)
@@ -794,6 +798,39 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
             fb = [i for o, i in ov if o == mx]
         if len(fb) == 1:
             return {"i": fb[0], "score": 0.5, "level": "review", "why": "chữ khác (EN/VN) – khớp cỡ, số và SL = KL BOQ"}
+    if not cand:                                   # thiết bị EN/VN: đúng MỘT dòng báo giá cùng công suất (kVA/kW/A) + cùng loại -> cần xem
+        bt = canon(boq_text)
+        rb = sizes(bt).get("rate")
+        wbt = words(bt)
+        if rb:
+            fr = [i for i, it in enumerate(items) if not it.get("fee") and it.get("acc_of") is None
+                  and sizes(canon(str(it["text"]))).get("rate") == rb and wbt & words(canon(str(it["text"])))]
+            if len(fr) == 1:
+                return {"i": fr[0], "score": 0.5, "level": "review", "why": "chữ khác (EN/VN) – cùng loại thiết bị và công suất " + ",".join(sorted(rb))}
+    items_nos = items
+    if cand and not sizes(canon(boq_text)) and sizes(canon(str(items[max(cand)[3]]["text"]))):
+        cand_bak, cand = cand, []                  # BOQ không ghi cỡ mà báo giá có cỡ: xét cả nhóm cỡ cùng loại bên dưới
+    else:
+        cand_bak = None
+    if not cand and not sizes(canon(boq_text)):    # BOQ không ghi cỡ, báo giá có nhiều cỡ cùng loại -> đề xuất cỡ nhỏ nhất (cần xem)
+        wb_ = words(canon(boq_text)) | words(canon(head or ""))
+        bw = words(canon(boq_text))
+        pool = []
+        for i, it in enumerate(items_nos):
+            if it.get("fee") or it.get("acc_of") is not None:
+                continue
+            qt = canon(str(it["text"]))
+            sq_ = sizes(qt)
+            k = next((x for x in ("d", "dn", "mm2", "dim") if x in sq_), None)
+            if k and bw and bw <= words(qt):
+                v = min(_f(re.split(r"[x/]", x)[0]) for x in sq_[k])
+                pool.append((v, k, i))
+        if len({(k, v) for v, k, _ in pool}) >= 2 and len({k for _, k, _ in pool}) == 1:
+            v, k, i = min(pool)
+            return {"i": i, "score": 0.5, "level": "review",
+                    "why": f"BOQ không ghi cỡ – đề xuất cỡ nhỏ nhất của báo giá ({items[i]['desc'][:30]}), kiểm lại"}
+    if cand_bak and not cand:
+        cand = cand_bak
     if not cand:
         return None
     cand.sort(key=lambda x: -x[0])
@@ -864,7 +901,7 @@ def _fnum(p):
     return str(int(p)) if float(p).is_integer() else repr(float(p))
 
 
-_ACC = re.compile(r"^\W*(\d+\W+)?(khop noi nhanh|bo khop noi nhanh|auto ?coupling|de khop noi)\b")
+_ACC = re.compile(r"^\W*(\d+\W+)?(khop noi nhanh|bo khop noi nhanh|auto ?coupling|de khop noi|vo mba|vo may bien ap|vo bao ve mba|vo tu cho mba|vo tu mba|vo tu cho may bien ap|bo nguon phu|nguon phu)\b")
 
 
 def mark_accessories(items):
@@ -872,10 +909,35 @@ def mark_accessories(items):
     một hạng mục chính, cùng SL -> cộng vào giá hạng mục đó =(bơm+khớp nối), luôn "cần xem"; không khớp riêng vào BOQ."""
     for i in range(1, len(items)):
         it, pv = items[i], items[i - 1]
-        if (_ACC.match(norm(it["desc"])) and not pv.get("fee") and not _ACC.match(norm(pv["desc"]))
-                and pv.get("acc_of") is None and (not it.get("qty") or not pv.get("qty") or it["qty"] == pv["qty"])):
+        if not _ACC.match(norm(it["desc"])):
+            continue
+        ra = sizes(canon(it["desc"])).get("rate")
+        if ra:                                     # phụ kiện ghi công suất ("vỏ tủ cho MBA 630kVA") -> hạng mục chính cùng công suất phía trên
+            hit = [j for j in range(i - 1, max(-1, i - 7), -1) if not items[j].get("fee") and items[j].get("acc_of") is None
+                   and not _ACC.match(norm(items[j]["desc"])) and sizes(canon(items[j]["desc"])).get("rate") == ra
+                   and (not it.get("qty") or not items[j].get("qty") or it["qty"] == items[j]["qty"])]
+            if len(hit) == 1:
+                it["acc_of"] = hit[0]
+                items[hit[0]].setdefault("acc", []).append(i)
+                continue
+        if (not pv.get("fee") and not _ACC.match(norm(pv["desc"])) and pv.get("acc_of") is None
+                and (not it.get("qty") or not pv.get("qty") or it["qty"] == pv["qty"])):
             it["acc_of"] = i - 1
             pv.setdefault("acc", []).append(i)
+            continue
+        # SL phụ kiện = tổng SL các hạng mục liền trên (VD vỏ MBA SL 3 = MBA 630kVA x2 + 800kVA x1) -> cộng cho từng hạng mục
+        run, cum, j = [], 0, i - 1
+        while j >= 0 and it.get("qty") and cum < it["qty"]:
+            x = items[j]
+            if x.get("fee") or _ACC.match(norm(x["desc"])) or x.get("acc_of") is not None or not x.get("qty"):
+                break
+            run.append(j)
+            cum += x["qty"]
+            j -= 1
+        if len(run) >= 2 and abs(cum - it["qty"]) < 1e-6:
+            it["acc_of"] = run[0]
+            for j in run:
+                items[j].setdefault("acc", []).append(i)
 
 
 def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None):

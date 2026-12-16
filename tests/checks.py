@@ -989,6 +989,28 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert ia_[0]["acc"] == [1] and ia_[1]["acc_of"] == 0
     assert D.price_formula(15000000, 1.02, add=[2500000]) == "=(15000000+2500000)*1.02" and D.price_formula(15000000, add=[2500000]) == "=15000000+2500000"
     assert D.price_value(15000000, None, add=[2500000]) == 17500000
+    # (17.12.2026) cộng gộp phụ kiện: vỏ MBA SL = tổng SL các MBA phía trên; vỏ ghi công suất -> MBA cùng công suất
+    ib_ = [{"desc": "Máy biến áp khô 1000kVA", "qty": 2, "price": 500000000}, {"desc": "Máy biến áp khô 1250kVA", "qty": 1, "price": 600000000},
+           {"desc": "Vỏ MBA IP21", "qty": 3, "price": 40000000}]
+    D.mark_accessories(ib_)
+    assert ib_[0]["acc"] == [2] and ib_[1]["acc"] == [2], ib_
+    ic_ = [{"desc": "MBA khô 1000kVA", "qty": 1, "price": 1}, {"desc": "MBA khô 1250kVA", "qty": 2, "price": 2},
+           {"desc": "Vỏ tủ cho MBA 1000KVA IP21", "qty": 1, "price": 3}, {"desc": "Vỏ tủ cho MBA 1250KVA IP21", "qty": 2, "price": 4}]
+    D.mark_accessories(ic_)
+    assert ic_[0]["acc"] == [2] and ic_[1]["acc"] == [3], ic_
+    # thiết bị EN/VN: đúng một dòng cùng loại + cùng công suất -> cần xem; Dyn11 / 22kV / số hiệu tiêu chuẩn không phải mã hiệu
+    mt_ = D.best_match("Dry transformer TR-01, 1250kVA, 22kV/0.4kV", None, [dict(x, text=x["desc"]) for x in ib_])
+    assert mt_ and mt_["i"] == 1 and mt_["level"] == "review", mt_
+    assert D.tags(D.canon("Máy biến áp khô 22/0,4kV, Dyn-11, IP00, theo TC8525")) == set()
+    # BOQ không ghi cỡ, báo giá nhiều cỡ cùng loại -> đề xuất cỡ nhỏ nhất (cần xem)
+    pv_ = [{"text": "Ống điện PVC D25", "desc": "Ống điện PVC D25", "price": 2}, {"text": "Ống điện PVC D20", "desc": "Ống điện PVC D20", "price": 1}]
+    mp_ = D.best_match("PVC conduit", None, pv_)
+    assert mp_ and mp_["i"] == 1 and mp_["level"] == "review" and "cỡ nhỏ nhất" in mp_["why"], mp_
+    # thuật ngữ trong ngoặc khớp từ của chính dòng BOQ (tiêu đề nhóm ghép vào không làm lệch)
+    me_ = D.best_match("Busway 1000A Elbow 1000A", None, [{"text": "Thanh dẫn (Feeder) 1000A", "price": 1, "qty": 13},
+                                                         {"text": "Phí gia công co ngang (H. Elbow Workmanship) - 1000A", "price": 2, "qty": 3},
+                                                         {"text": "Phí gia công co dọc (V. Elbow Workmanship) - 1000A", "price": 4, "qty": 3}], None, None, "Busway 1000A")
+    assert me_ and me_.get("avg") == [(3, 2), (3, 4)], me_
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 
