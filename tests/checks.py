@@ -961,7 +961,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     # (17.12.2026) tên hạng mục là chính: BOQ "Feeder 1250A" = báo giá "Thanh dẫn (Feeder)- DÒNG SP - 1250A 3P4W…" -> chắc chắn
     assert sc_("Feeder 1250A", "Thanh dẫn (Feeder)- XY-WAY - 1250A 3P4W+GE AL-AL IP54 INDOOR")[1] == "sure", sc_("Feeder 1250A", "Thanh dẫn (Feeder)- XY-WAY - 1250A 3P4W+GE AL-AL IP54 INDOOR")
     assert sc_("MCCB 4P 100A", "MCCB 3P 100A")[1] != "sure", "BOQ ghi số cực khác báo giá -> không chắc chắn"
-    # (17.12.2026) công thức ghi số đầy đủ: bình quân co ngang/co dọc không ra 2.58e+06; tỷ giá/hệ số lớn không bị rút gọn
+    # (17.12.2026) công thức ghi số đầy đủ: không ra dạng 2.58e+06; tỷ giá/hệ số lớn không bị rút gọn
     assert D.price_formula(1234567, None, 2.5, 1234567.5, None) == "=1234567*1234567.5/2.5", D.price_formula(1234567, None, 2.5, 1234567.5, None)
     assert "+".join(f"{D._fnum(q)}*{D._fnum(p)}" for q, p in [(5, 3000000.0), (4, 5000000.0)]) == "5*3000000+4*5000000"
     assert "e+" not in D.price_formula(9876543.21, 1.05, None, None, None)
@@ -1017,7 +1017,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     me_ = D.best_match("Busway 1000A Elbow 1000A", None, [{"text": "Thanh dẫn (Feeder) 1000A", "price": 1, "qty": 13},
                                                          {"text": "Phí gia công co ngang (H. Elbow Workmanship) - 1000A", "price": 2, "qty": 3},
                                                          {"text": "Phí gia công co dọc (V. Elbow Workmanship) - 1000A", "price": 4, "qty": 3}], None, None, "Busway 1000A")
-    assert me_ and me_.get("avg") == [(3, 2), (3, 4)], me_
+    assert me_ and "avg" not in me_ and me_["i"] == 2 and me_["level"] == "review" and "2 giá" in me_["why"], me_   # 17.12.2026: không bình quân – gợi ý giá thật cao nhất, cần xem
     # (17.12.2026) PHỤ KIỆN cộng thẳng vào thiết bị và tính chung thành tiền thiết bị khi tính PRELIM; PRELIM chỉ lấy từ PHÍ
     Pk_ = dien_ncc.plan([snap], None, "NCC GIẢ", "17.12", {"fee": "prelim"},
                         [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Van cổng DN100 cái 2 1.500.000 3.000.000",

@@ -861,14 +861,17 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
         return None
     cand.sort(key=lambda x: -x[0])
     s, lvl, why, i = cand[0]
-    # (16.12.2026) co ngang + co dọc (H/V elbow) báo giá riêng, BOQ chỉ một dòng Elbow -> bình quân theo SL báo giá
+    # BOQ một dòng co/cút không ghi ngang/dọc, báo giá tách co ngang + co dọc khác giá. KHÔNG tính bình quân (người dùng
+    # chốt 17.12.2026: bình quân tạo ra giá không có trong báo giá -> lệch dự toán). Gợi ý giá CAO NHẤT có thật trong báo giá,
+    # luôn "cần xem", lý do liệt kê đủ các giá để người dùng chọn đúng loại.
     if re.search(r"\b(elbow|co|cut)\b", norm(boq_text)) and not re.search(_ORI, norm(boq_text)):
         top = [c for c in cand if c[0] >= s - 0.08]
         ori = [c for c in top if re.search(_ORI, norm(items[c[3]]["text"])) and items[c[3]].get("qty")]
         if len(ori) >= 2 and len({items[c[3]]["price"] for c in ori}) >= 2:
-            parts = [(items[c[3]]["qty"], items[c[3]]["price"]) for c in ori]
-            return {"i": ori[0][3], "score": round(s, 2), "level": "review", "avg": parts, "src": [c[3] for c in ori],
-                    "why": "co ngang + co dọc báo giá riêng – bình quân theo SL báo giá"}
+            hi = max(ori, key=lambda c: items[c[3]]["price"])
+            opts_ = "; ".join(f"{(items[c[3]].get('desc') or items[c[3]]['text'])[:45]} = {items[c[3]]['price']:,.0f}" for c in ori)
+            return {"i": hi[3], "score": round(s, 2), "level": "review", "src": [c[3] for c in ori],
+                    "why": "BOQ không ghi ngang/dọc, báo giá có " + str(len(ori)) + " giá: " + opts_ + " – đang gợi ý giá cao nhất, chọn đúng loại"}
     
     if lvl == "review" and qty:                     # nhiều giá ngang điểm: đúng một dòng có SL = KL BOQ -> chọn dòng đó
         close = [c for c in cand if c[0] > s - 0.05]
@@ -1160,13 +1163,9 @@ def plan_sheet(g, items, ncc, date, opts=None):
             if acc:
                 why = (why + ", " if why else "") + "cộng phụ kiện đi kèm dòng dưới báo giá: " + "; ".join(items[j]["desc"][:40] for j in it["acc"])
             fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc), price_value(it["price"], None, div, rate, opts.get("mult"), acc)
-            if m.get("avg"):                             # bình quân theo SL: =(3*20000+3*30000)/6
-                n_ = sum(q for q, _ in m["avg"])
-                fml = "=(" + "+".join(f"{_fnum(q)}*{_fnum(p)}" for q, p in m["avg"]) + f")/{_fnum(n_)}"   # số đầy đủ, không 2.58e+06
-                val = sum(q * p for q, p in m["avg"]) / n_
-                for j_ in m["src"]:
-                    items[j_]["_used"] = True
-            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": val, "formula": fml, "_avg": bool(m.get("avg")),
+            for j_ in m.get("src", ()):                   # co ngang/co dọc: các giá đã liệt kê ở lý do
+                items[j_]["_used"] = True
+            out["writes"].append({"addr": f"{L}{r}", "row": r, "value": val, "formula": fml,
                                   "_div": div, "_rate": rate, "_acc": acc,
                                   "group": gid, "sure": m["level"] == "sure" and not unit_bad and not (it.get("cur") and not rate) and not acc,
                                   "score": m["score"],
@@ -1544,8 +1543,6 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
             w.pop("_bq", None)
             div, rate = w.pop("_div", None), w.pop("_rate", None)
             fx = round(1 + add[id(it)], 2) if id(it) in add else None
-            if w.pop("_avg", False):
-                fx = None                              # ô bình quân giữ công thức bình quân
             if fx and fx != 1:
                 w["formula"] = price_formula(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"))
                 w["value"] = price_value(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"))
