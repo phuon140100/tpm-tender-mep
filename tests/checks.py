@@ -1053,6 +1053,27 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     D.mark_accessories(it_)
     assert it_[0].get("acc") == [1, 2] and it_[2]["fee"] is False, it_[:3]
     assert it_[3].get("acc_of") is None and it_[4]["fee"] and it_[6]["fee"] and it_[6].get("acc_of") is None, it_[3:]
+    # (17.12.2026) theo file nguyên tắc skill gốc: giá gồm VAT -> cảnh báo; nhiều phương án -> cảnh báo; cột giá sau giảm
+    assert any("ĐÃ GỒM VAT" in x for x in D.quote_warnings(["Đơn giá trên đã bao gồm VAT 10%"]))
+    assert not any("ĐÃ GỒM VAT" in x for x in D.quote_warnings(["Đơn giá chưa bao gồm VAT"]))
+    assert any("NHIỀU PHƯƠNG ÁN" in x for x in D.quote_warnings(["OPTION 2: Hệ thống báo cháy địa chỉ"]))
+    assert D._find_header([["STT", "Mô tả", "ĐVT", "SL", "Đơn giá", "Đơn giá sau giảm", "Thành tiền"]])[1]["price"] == 5
+    # phụ kiện không có dòng BOQ riêng: ắc quy -> tủ (theo tỉ lệ), đế -> các loại đầu báo, món chung cụm bình chia đều cho số bình
+    na_ = [{"desc": "Tủ điều khiển xả khí 2 vùng", "qty": 1, "price": 10000000}, {"desc": "Ắc quy 12V 7Ah", "qty": 2, "price": 500000},
+           {"desc": "Đầu báo khói quang", "qty": 10, "price": 400000}, {"desc": "Đầu báo nhiệt", "qty": 5, "price": 300000},
+           {"desc": "Đế đầu báo", "qty": 15, "price": 50000}, {"desc": "Bình FM200 80kg", "qty": 2, "price": 40000000},
+           {"desc": "Bình FM200 120kg", "qty": 1, "price": 55000000}, {"desc": "Đồng hồ áp lực bình", "qty": 3, "price": 300000},
+           {"desc": "Công tắc áp lực", "qty": 3, "price": 600000}]
+    D.mark_named_accessories(na_, "Tủ điều khiển | Đầu báo khói | Đầu báo nhiệt | Bình FM200 80kg | Bình FM200 120kg")
+    assert na_[0]["acc"] == [1] and na_[0]["acc_k"] == {1: 2}, na_[0]
+    assert 4 in na_[2]["acc"] and 4 in na_[3]["acc"], na_[2:4]
+    assert na_[5]["acc_pool"] == ([7, 8], 3) and na_[6]["acc_pool"] == ([7, 8], 3), na_[5]
+    assert D.price_formula(10000000, None, None, None, None, [("k", 2, 500000)]) == "=10000000+2*500000"
+    assert D.price_formula(40000000, None, None, None, None, [("pool", [900000, 1800000], 3)]) == "=40000000+(900000+1800000)/3"
+    assert D.price_formula(45, None, None, 26200, None, [("pool", [9, 18], 3)]) == "=(45+(9+18)/3)*26200"
+    nb_ = [{"desc": "Tủ điều khiển", "qty": 1, "price": 1}, {"desc": "Ắc quy 12V", "qty": 2, "price": 1}]
+    D.mark_named_accessories(nb_, "Tủ điều khiển | Ắc quy dự phòng 12V")
+    assert nb_[1].get("acc_of") is None, "BOQ có dòng ắc quy riêng -> không gộp"
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 

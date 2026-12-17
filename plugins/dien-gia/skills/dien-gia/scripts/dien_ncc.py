@@ -246,6 +246,13 @@ def _find_header(ws_rows):
         comb = comb or [j for j, v in enumerate(cells) if v and "+" in v and any(k in v for k in _K_PRICE)]
         if comb:
             cols["price"] = comb[-1]
+        # (17.12.2026, theo skill điền giá gốc) báo giá có cột "giá sau giảm / sau CK / net" -> lấy cột đó, không tự nhân chiết khấu
+        net = [j for j, v in enumerate(cells) if v and re.search(r"sau (giam|ck|chiet khau)|net price|gia net|after discount|discounted", v)
+               and not any(k in v for k in _K_NOT_PRICE)]
+        net = net or [j for j, v in enumerate(below) if v and re.search(r"sau (giam|ck|chiet khau)|net price|gia net|after discount|discounted", v)
+                      and not any(k in v for k in _K_NOT_PRICE)]
+        if net:
+            cols["price"], cols["net"] = net[0], True
         # ngoại tệ: tiêu đề cột giá (hoặc ô gộp phía trên) ghi USD/EUR
         for v in [cells[j] for j in range(len(cells)) if j <= cols["price"]] + [below[cols["price"]] if cols["price"] < len(below) else ""]:
             m_ = re.search(r"\b(usd|eur|sgd|jpy|cny|rmb)\b|us\$", v or "")
@@ -293,7 +300,21 @@ def quote_warnings(texts):
             vats |= {m.replace(",", ".") for m in re.findall(r"(\d+(?:[.,]\d+)?)\s*%", str(t))}
     if len(vats) > 1:
         out.append(f"CẢNH BÁO: VAT ghi mâu thuẫn trong báo giá ({', '.join(sorted(vats))}%) – hỏi lại NCC")
+    # (17.12.2026, theo skill điền giá gốc) giá đã gồm VAT -> ghi giá gốc, BÁO (không tự chia); nhiều phương án -> hỏi
+    for t in texts:
+        n = norm(t)
+        if (re.search(r"(da |gia )?(bao gom|gom|co) (ca )?(thue )?(vat|gtgt)|incl(uding|usive|\.)? (of )?vat|vat incl", n)
+                and not re.search(r"chua (bao )?gom|khong (bao )?gom|chua co|excl|not incl|without", n)):
+            out.append(f"CẢNH BÁO: giá báo ĐÃ GỒM VAT – add-in ghi giá gốc, không tự chia; kiểm tra lại – \"{str(t).strip()[:80]}\"")
+            break
+    if any(_OPTION.search(norm(t)) for t in texts):
+        out.append("CẢNH BÁO: " + OPTION_MSG)
     return out
+
+
+_OPTION = re.compile(r"\b(option|phuong an|p\.?a\.?)\s*(0?2|ii|b)\b")
+OPTION_MSG = ("báo giá có NHIỀU PHƯƠNG ÁN (Option 1 / 2) – mọi ô về \"cần xem\"; chọn phương án nào thì tick dòng đó. "
+              "Cần cả hai: phương án 2 ghi cột kế bên, nhãn thêm 'OP2' (Hậu tố nhãn = OP2)")
 
 
 def read_quote(path):
@@ -948,6 +969,66 @@ def _comp_line(it):
     return bool(_COMP.search(d)) and not _COMP_GEN.search(d) and not _LOT_UNIT.match(norm(it.get("unit") or "").strip(" ."))
 
 
+# (17.12.2026, theo skill điền giá gốc – phần PCCC/FM200) phụ kiện KHÔNG có dòng BOQ riêng, ghép THEO TÊN vào thiết bị:
+#   ắc quy -> tủ điều khiển (2 ắc quy/tủ: '+2*giá'); đế đầu báo -> đầu báo; các món chung của cụm bình (đồng hồ áp, van/bộ
+#   kích hoạt, công tắc áp, ống đồng, ống góp, van 1 chiều, ống mềm, kẹp bình…) -> chia đều cho số bình '+(a+b+c)/n'.
+# Chỉ khi BOQ KHÔNG có dòng cho món đó (BOQ có thì để khớp bình thường). Luôn "cần xem".
+_NAMED_ACC = [
+    (re.compile(r"\b(ac quy|battery|batteries)\b"), re.compile(r"\b(tu (dieu khien|trung tam|bao chay|xa khi)|control panel|panel|fire alarm panel|tu)\b")),
+    (re.compile(r"\b(de dau bao|de cam bien|detector base|base)\b"), re.compile(r"\b(dau bao|detector)\b")),
+]
+_POOL_ACC = re.compile(r"\b(dong ho ap|pressure gauge|van kich hoat|bo kich hoat|actuator|cong tac ap|pressure switch|ong dong|copper tube|"
+                       r"ong gop|manifold|van 1 chieu|van mot chieu|check valve|ong mem|ong noi mem|flexible hose|discharge hose|hose|kep binh|"
+                       r"cylinder bracket|cylinder clamp|clamp|gia do binh|solenoid)\b")
+_CYL = re.compile(r"\b(binh|cylinder)\b.*\b(fm.?200|hfc|novec|inergen|co2|khi|gas|\d+(\.\d+)? ?(kg|l|lit))\b|\b(fm.?200|novec|inergen)\b.*\b(binh|cylinder)\b")
+
+
+def mark_named_accessories(items, boq_text=""):
+    boq = " " + norm(boq_text) + " "
+    free = lambda i: items[i].get("acc_of") is None and not items[i].get("fee") and not items[i].get("acc")
+    for i, it in enumerate(items):
+        d = " " + norm(it["desc"]) + " "
+        if not free(i) or not it.get("qty"):
+            continue
+        for rx_acc, rx_main in _NAMED_ACC:
+            mm = rx_acc.search(d)
+            if not mm or mm.start() > 6 or rx_acc.search(boq):   # tên phải BẮT ĐẦU bằng phụ kiện; BOQ có dòng riêng -> không gộp
+                continue
+            mains = [j for j, x in enumerate(items) if j != i and x.get("acc_of") is None and not x.get("fee") and x.get("qty")
+                     and rx_main.search(" " + norm(x["desc"]) + " ") and not rx_acc.search(" " + norm(x["desc"]) + " ")]
+            tot = sum(items[j]["qty"] for j in mains)
+            if not mains:
+                continue
+            if len(mains) == 1 and abs(it["qty"] / items[mains[0]]["qty"] - round(it["qty"] / items[mains[0]]["qty"])) < 1e-6:
+                k = round(it["qty"] / items[mains[0]]["qty"])
+                tg = [(mains[0], k)]
+            elif abs(it["qty"] - tot) < 1e-6:
+                tg = [(j, 1) for j in mains]          # đế: SL = tổng SL các loại đầu báo -> mỗi đầu báo 1 đế
+            else:
+                continue
+            it["acc_of"] = tg[0][0]
+            for j, k in tg:
+                items[j].setdefault("acc", []).append(i)
+                if k != 1:
+                    items[j].setdefault("acc_k", {})[i] = k
+            break
+    # món chung cụm bình
+    cyl = [j for j, x in enumerate(items) if x.get("qty") and x.get("acc_of") is None and not x.get("fee") and _CYL.search(norm(x["desc"]))
+           and not _POOL_ACC.search(norm(x["desc"]))]
+    if not cyl:
+        return
+    pool = [i for i, x in enumerate(items) if free(i) and i not in cyl and x.get("qty") and min(cyl) <= i <= max(cyl) + 20
+            and _POOL_ACC.search(" " + norm(x["desc"]) + " ")
+            and not (_POOL_ACC.search(" " + norm(x["desc"]) + " ").group(1) in boq)]
+    if not pool:
+        return
+    n = sum(items[j]["qty"] for j in cyl)
+    for i in pool:
+        items[i]["acc_of"] = cyl[0]
+    for j in cyl:
+        items[j]["acc_pool"] = (pool, n)
+
+
 def mark_accessories(items):
     """Phụ kiện đi kèm (chốt 16.12.2026, theo cách điền của người dùng): dòng "Khớp nối nhanh / Auto coupling" NGAY DƯỚI
     một hạng mục chính, cùng SL -> cộng vào giá hạng mục đó =(bơm+khớp nối), luôn "cần xem"; không khớp riêng vào BOQ."""
@@ -998,7 +1079,7 @@ def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None):
     ngoại tệ: =45*26200 (giá USD x tỷ giá); hệ số người dùng nêu (nhập khẩu…): =45*26200*1.69."""
     body = _fnum(p)
     if add:                                        # phụ kiện đi kèm cộng vào: =(15000000+2500000)*1.02
-        body += "".join("+" + _fnum(a) for a in add)
+        body += "".join("+" + _add_term(a)[0] for a in add)
         if rate or div or (factor and factor != 1) or (mult and mult != 1):
             body = "(" + body + ")"
     if rate:
@@ -1011,8 +1092,18 @@ def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None):
     return "=" + body
 
 
+def _add_term(a):
+    """Phụ kiện cộng vào giá: số -> '+a'; ('k', 2, p) -> '+2*p' (2 ắc quy/tủ); ('pool', [a, b, c], 9) -> '+(a+b+c)/9'
+    (món chung của cụm bình chia đều cho số bình – theo skill điền giá gốc)."""
+    if isinstance(a, (tuple, list)) and a and a[0] == "k":
+        return f"{_fnum(a[1])}*{_fnum(a[2])}", a[1] * a[2]
+    if isinstance(a, (tuple, list)) and a and a[0] == "pool":
+        return "(" + "+".join(_fnum(x) for x in a[1]) + f")/{_fnum(a[2])}", sum(a[1]) / a[2]
+    return _fnum(a), a
+
+
 def price_value(p, factor=None, div=None, rate=None, mult=None, add=None):
-    return (p + sum(add or ())) * (rate or 1) / (div or 1) * (factor or 1) * (mult or 1)
+    return (p + sum(_add_term(a)[1] for a in (add or ()))) * (rate or 1) / (div or 1) * (factor or 1) * (mult or 1)
 
 
 def plan_sheet(g, items, ncc, date, opts=None):
@@ -1181,7 +1272,13 @@ def plan_sheet(g, items, ncc, date, opts=None):
             rate = (opts.get("rate") or None) if it.get("cur") else None
             if it.get("cur") and not rate:
                 why = (why + ", " if why else "") + f"giá {it['cur']} – chưa nhập tỷ giá"
-            acc = [items[j]["price"] for j in it.get("acc", ())]
+            acc = [items[j]["price"] if it.get("acc_k", {}).get(j, 1) == 1 else ("k", it["acc_k"][j], items[j]["price"])
+                   for j in it.get("acc", ())]
+            if it.get("acc_pool"):                       # món chung cụm bình chia đều cho số bình
+                js_, n_ = it["acc_pool"]
+                acc.append(("pool", [items[j]["qty"] * items[j]["price"] for j in js_], n_))
+                for j in js_:
+                    items[j]["_used"] = True
             for j in it.get("acc", ()):
                 items[j]["_used"] = True                # phụ kiện đã cộng vào thiết bị này
             if acc:
@@ -1453,10 +1550,13 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     else:
         items, qinfo, totals = read_quote_full(quote_path)
     mark_accessories(items)
+    grids = [s if not isinstance(s, dict) else SnapshotGrid(s["name"], s["values"], s["formulas"]) for s in sheets]
+    boq_text = " | ".join(str(g.value(r, c)) for g in grids for r in range(1, g.max_row + 1) for c in range(1, min(g.max_col, 12) + 1)
+                          if isinstance(g.value(r, c), str))
+    mark_named_accessories(items, boq_text)
     if opts.get("total"):
         totals = list(totals) + [float(opts["total"])]   # tổng báo giá người dùng nêu (báo giá không ghi dòng tổng)
     chk = reconcile(items, totals)
-    grids = [s if not isinstance(s, dict) else SnapshotGrid(s["name"], s["values"], s["formulas"]) for s in sheets]
     res = [plan_sheet(g, items, ncc, date, opts) for g in grids]   # sheet: snapshot add-in (dict) hoặc OpenpyxlGrid (skill)
     res = [p for p in res if p["ok"]]
     # (4) DÒNG TRÙNG TÊN – GHÉP THEO THỨ TỰ (chốt 16.12.2026, soát BOQ thật): báo giá có nhiều dòng cùng mô tả khác giá
@@ -1512,6 +1612,11 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     fee_total = sum(_amount(it) or it["price"] for it in fees)
     used = [it for it in items if it.get("_used") and it.get("acc_of") is None]
     accs = {id(it): [items[j] for j in it.get("acc", ()) if items[j].get("_used")] for it in used}
+    _pool_done = set()
+    for it in used:                                  # món chung cụm bình: thành tiền tính 1 lần (gắn vào bình đầu tiên)
+        if it.get("acc_pool") and id(tuple(it["acc_pool"][0])) not in _pool_done and tuple(it["acc_pool"][0]) not in _pool_done:
+            _pool_done.add(tuple(it["acc_pool"][0]))
+            accs[id(it)] = accs.get(id(it), []) + [items[j] for j in it["acc_pool"][0]]
     # PHỤ KIỆN (khớp nối nhanh, vỏ MBA…) đã cộng thẳng vào giá thiết bị -> thành tiền của nó tính chung với thiết bị đó;
     # PRELIM chỉ lấy từ PHÍ (vận chuyển, kiểm định, chạy thử, bảo trì…), không lấy từ phụ kiện
     _amt0 = _amount
@@ -1578,6 +1683,11 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
                 w["sure"], w["why"] = False, "SL x đơn giá ≠ thành tiền ở báo giá" + (", " + w["why"] if w["why"] else "")
             elif chk["ok"] is False and w["sure"]:
                 w["sure"], w["why"] = False, "báo giá không khớp tổng" + (", " + w["why"] if w["why"] else "")
+    if any(OPTION_MSG in x for x in qinfo):           # nhiều phương án: không tự chọn -> mọi ô cần xem
+        for p in res:
+            for w in p["writes"]:
+                if w.get("sure"):
+                    w["sure"], w["why"] = False, "báo giá nhiều phương án" + (", " + w["why"] if w["why"] else "")
     unused = [{"ref": it["ref"], "desc": it["desc"][:90], "price": it["price"]} for it in items
               if not it.get("_used") and not it.get("fee")]
     return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused, "check": chk,

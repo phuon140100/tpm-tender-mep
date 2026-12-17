@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.71)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.72)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.72 | Theo file nguyên tắc skill gốc (DIEN GIA.txt): cảnh báo giá đã gồm VAT; ưu tiên cột "giá sau giảm/net"; báo giá nhiều phương án (Option 1/2) -> mọi ô cần xem + hướng dẫn OP2; phụ kiện không có dòng BOQ ghép theo tên: ắc quy -> tủ theo tỉ lệ (+2*giá), đế -> đầu báo, món chung cụm bình khí chia đều cho số bình (+(a+b+c)/n). Giữ nhãn Arial 10 (người dùng chọn). So BOQ thật: không đổi |
 | 1.0.71 | Cộng THÀNH PHẦN của cùng thiết bị (bộ phụ kiện lắp đặt, phí hiệu chuẩn/kiểm định… ngay dưới, cùng SL, ĐVT cái/bộ) vào giá thiết bị; phí chung cả lô vẫn PRELIM; hàng đứng riêng không gộp (người dùng duyệt 17.12.2026). So BOQ thật: không đổi |
 | 1.0.70 | Luật co chốt (người dùng 17.12.2026): BOQ tách co ngang/co dọc -> điền đúng từng loại; BOQ chỉ một dòng co -> luôn giá CAO HƠN có thật (an toàn), không bình quân dù KL bằng nhau, không cộng các loại lại; lý do ghi đủ các giá + SL. Ghi chú busway: giá co/đầu nối thường là giá nhân công, chiều dài đã trong mét thanh dẫn. |
 | 1.0.69 | BỎ tính giá bình quân (co ngang + co dọc báo giá riêng, BOQ một dòng Elbow): chỉ ghi giá có thật trong báo giá – gợi ý giá cao nhất, cần xem, lý do liệt kê đủ các giá; skill cũng không tự chia tổng tiền cho khối lượng khác (người dùng chốt 17.12.2026). Bản BOQ đã điền trước đó còn 2 ô Elbow dùng bình quân |
