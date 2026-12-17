@@ -374,6 +374,10 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
       if (!/class="u002"/.test(sec)) throw new Error(tab + ": thiếu nút #002");
     }
     if (!/initMagButtons\(\)/.test(app)) throw new Error("chưa gắn chuyển động nút #002");
+    // (17.12.2026) nút hiện thô trong Excel: kiểu dáng nút phải ở style.css, nạp chuyển động lỗi không được làm hỏng add-in
+    const css = await readFile(path.join(ROOT, "addin/css/style.css"), "utf8");
+    if (!/\.u002-btn\{/.test(css) || !/\.u002-fill\{/.test(css)) throw new Error("CSS nút #002 phải nằm trong style.css");
+    if (!/import\("\.\/magbtn\.mjs" \+ QV\)\.then\([\s\S]{0,80}\.catch\(/.test(app)) throw new Error("nạp magbtn.mjs phải có .catch (không chặn add-in)");
     if (/Chọn file BOQ/.test(app)) throw new Error("còn lời nhắc dùng \"Chọn file BOQ\" đã bỏ");
     ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối, Chuyển cho Claude tự chép câu lệnh`);
   } catch (e) { bad("giao diện add-in", e); }

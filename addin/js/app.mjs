@@ -14,8 +14,9 @@ const S = { scan: null, bytes: null, fileName: "", roles: {}, result: null, plan
 let statusTimer = null, TH = null;
 const { createThinking } = await import("./thinking.mjs" + QV);
 const { createDropzone } = await import("./dropzone.mjs" + QV);
-const { initMagButtons } = await import("./magbtn.mjs" + QV);
-initMagButtons();                     // nút mũi tên #002 đầu tab Tạo khung / Gửi giá (chỉ dùng file đang mở – chốt 17.12.2026)
+// nút mũi tên #002 đầu tab Tạo khung / Gửi giá: chỉ là chuyển động – nạp lỗi thì bỏ qua, KHÔNG được làm hỏng add-in
+// (lỗi 17.12.2026: nút hiện thô, add-in không chạy). Kiểu dáng nút ở style.css nên vẫn hiển thị đúng.
+import("./magbtn.mjs" + QV).then((m) => m.initMagButtons()).catch((e) => console.warn("Không nạp được chuyển động nút:", e));
 function status(msg, kind = "") {
   const el = $("status");
   clearTimeout(statusTimer);
