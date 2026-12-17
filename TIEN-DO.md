@@ -79,6 +79,10 @@
 | 1.0.54 | Điền giá NCC theo chuẩn skill điền giá gốc (chat Claude): đọc báo giá PDF có chữ (pdf.js tách dòng, SL×giá=tiền, vá chữ số tách), đối chiếu từng dòng + tổng (lệch -> cần xem), khớp thêm mã thiết bị / Q-H bơm / SL phân xử, nhãn HÃNG-dd.mm ở hàng trống ngay trên dòng giá (NCC/HÃNG khi ≥2 NCC cùng hãng, đuôi chiết khấu/hậu tố), giá dạng công thức =số, hỏi phụ phí (PRELIM round 2 số), báo giá cập nhật ghi đè cột cũ. Thử PDF đầu-cuối trong tests [3c] |
 
 ## Việc dở / ý tưởng tiếp theo
+- **17.12.2026 (v1.0.64–1.0.74) chờ người dùng thử trong Excel thật:** ô thả file + dòng tiến trình mới; tự đọc Tên NCC/ngày/hãng khi thả báo giá; ghi đè báo giá cập nhật nhận lại cột cũ theo mọi cách viết tên NCC (tên liền, tên công ty, tên miền email, chữ cái đầu); nhãn theo hãng từng hạng mục, tiền tố NCC/ chỉ khi NCC là đại lý.
+- Người dùng tự sửa trong file BNM đã điền: 2 ô Elbow từng ghi bình quân (sheet Electrical) -> theo luật mới lấy giá cao hơn; cột ghi nhầm ở lần chạy v1.0.72 (nhãn chỉ hãng) cần Hoàn tác rồi chạy lại với "Báo giá cập nhật".
+- Luật mới chưa có báo giá thật để thử: FM200 / báo cháy (ắc quy theo tủ, đế đầu báo, món chung cụm bình), báo giá Option 1/2, cột giá sau giảm, cảnh báo giá gồm VAT.
+- Đọc Tên NCC từ báo giá: đúng ~25/38 báo giá thật (ngày ~36/38) – người dùng sửa tay ô NCC khi sai.
 - EHL (alias): khung add-in v1.0.29 so với khung nộp chính thức của người dùng – còn lệch QUY ƯỚC (khung nộp EHL khác khung MIS VER 01):
   CONDPVC không tách theo hệ, tủ/bình chữa cháy = FEQUIP, cáp nguồn ELV/ĐHKK = CABS, cáp tín hiệu báo cháy = CABE,
   cáp âm thanh = PA, louver = AIRG, quạt trần = SSSO. **Người dùng chốt 15.12.2026: GIỮ THEO MIS VER 01** (không đổi theo EHL).
