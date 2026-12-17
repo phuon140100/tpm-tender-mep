@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 17.12.2026 – v1.0.80)
+## Trạng thái (cập nhật 17.12.2026 – v1.0.81)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -65,6 +65,7 @@
 | 1.0.78 | Người dùng chốt: tab Tạo khung và Gửi giá CHỈ dùng file đang mở (bỏ "Chọn file BOQ…" / "chọn file…"); nút đầu tab là nút mũi tên từ hút (mẫu UI #002, js/magbtn.mjs). Excel cũ không ghi thẳng được (thiếu ExcelApi 1.13) -> dựng rồi mở kết quả thành file mới thay vì báo lỗi |
 | 1.0.79 | Sửa nút #002 hiện thô trong Excel thật (người dùng gửi ảnh): CSS nút chuyển từ JS vào style.css; nạp chuyển động (magbtn.mjs) lỗi thì bỏ qua, không làm hỏng add-in. Phép thử [10] kiểm cả hai |
 | 1.0.80 | Chống nhấp nháy nút #002 thô lúc mở pane (bản CSS cũ trong bộ nhớ đệm hiện trước): HTML ẩn nút, style.css bản mới mới hiện lại |
+| 1.0.81 | Nút #002 thu gọn (người dùng yêu cầu): vùng nút 200 -> 104px, nút cao 60px, chữ 16px, vòng 44px; dòng "Đang dùng" sát nút |
 | 1.0.71 | Cộng THÀNH PHẦN của cùng thiết bị (bộ phụ kiện lắp đặt, phí hiệu chuẩn/kiểm định… ngay dưới, cùng SL, ĐVT cái/bộ) vào giá thiết bị; phí chung cả lô vẫn PRELIM; hàng đứng riêng không gộp (người dùng duyệt 17.12.2026). So BOQ thật: không đổi |
 | 1.0.70 | Luật co chốt (người dùng 17.12.2026): BOQ tách co ngang/co dọc -> điền đúng từng loại; BOQ chỉ một dòng co -> luôn giá CAO HƠN có thật (an toàn), không bình quân dù KL bằng nhau, không cộng các loại lại; lý do ghi đủ các giá + SL. Ghi chú busway: giá co/đầu nối thường là giá nhân công, chiều dài đã trong mét thanh dẫn. |
 | 1.0.69 | BỎ tính giá bình quân (co ngang + co dọc báo giá riêng, BOQ một dòng Elbow): chỉ ghi giá có thật trong báo giá – gợi ý giá cao nhất, cần xem, lý do liệt kê đủ các giá; skill cũng không tự chia tổng tiền cho khối lượng khác (người dùng chốt 17.12.2026). Bản BOQ đã điền trước đó còn 2 ô Elbow dùng bình quân |
