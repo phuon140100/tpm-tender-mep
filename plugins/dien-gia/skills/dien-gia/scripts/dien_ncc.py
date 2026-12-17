@@ -1685,8 +1685,8 @@ def quote_meta(lines, items=None, name=""):
                 if cand:
                     cands.append((cand, sg[:80], False))
                     break
-    # tên công ty có trong TÊN FILE thường là bên nhận ("…-WEALTHCONS.xlsx") -> ưu tiên công ty khác
-    pick = next((c for c in cands if not c[2]), cands[0] if cands else None)   # tên file có cả tên NCC ("Quotation Wilo…") -> vẫn lấy
+    # tên công ty có trong TÊN FILE thường là bên nhận ("…-CONGTY_NHAN.xlsx") -> ưu tiên công ty khác
+    pick = next((c for c in cands if not c[2]), cands[0] if cands else None)   # tên file có cả tên NCC ("Quotation HANG_X…") -> vẫn lấy
     if pick:
         comp = pick[0]
         out["why"]["ncc"] = pick[1]
