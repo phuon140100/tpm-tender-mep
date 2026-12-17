@@ -11,11 +11,25 @@ const S = { scan: null, bytes: null, fileName: "", roles: {}, result: null, plan
 // ---------------------------------------------------------------- trạng thái / worker
 // Thông báo NỔI ở đáy pane (không che tiêu đề/tab – lỗi 15.12.2026): đang chạy -> giữ tới khi xong;
 // xong/thông tin -> tự ẩn sau vài giây; lỗi -> giữ tới khi bấm vào để tắt.
-let statusTimer = null;
+let statusTimer = null, TH = null;
+const { createThinking } = await import("./thinking.mjs" + QV);
+const { createDropzone } = await import("./dropzone.mjs" + QV);
 function status(msg, kind = "") {
   const el = $("status");
   clearTimeout(statusTimer);
   if (!msg) return el.classList.add("hidden");
+  // đang chạy: các bước hiện thành dòng "đang làm" (chữ có vệt sáng, sao xoay; bấm xem các bước); xong -> gập lại "… · Ns"
+  if (kind === "busy" || (TH && TH.running)) {
+    if (!TH || !el.contains(TH.el)) { el.textContent = ""; TH = createThinking(el); }
+    el.className = "status thinking " + kind;
+    if (kind === "busy") return TH.step(msg);
+    TH.finish(msg, kind);
+    // tự ẩn khi xong (trừ lỗi), nhưng không ẩn lúc người dùng đang mở xem các bước / đang trỏ chuột vào
+    const hide = () => (el.matches(":hover") || TH.el.querySelector("[aria-expanded=true]")) ? (statusTimer = setTimeout(hide, 2000)) : el.classList.add("hidden");
+    if (kind !== "bad") statusTimer = setTimeout(hide, Math.min(12000, 6000 + msg.length * 30));
+    return;
+  }
+  TH = null;
   el.className = "status " + kind;
   el.innerHTML = (kind === "busy" ? '<span class="spin"></span>' : "") + esc(msg) + (kind === "bad" ? ' <span class="x">✕</span>' : "");
   if (kind !== "busy" && kind !== "bad") statusTimer = setTimeout(() => el.classList.add("hidden"), Math.min(9000, 4000 + msg.length * 30));
@@ -25,7 +39,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest(".help-btn");
   if (b) { e.preventDefault(); b.closest(".card").classList.toggle("show-help"); }
 });
-document.getElementById("status").onclick =() => { if (!document.getElementById("status").className.includes("busy")) status(""); };
+document.getElementById("status").onclick = (e) => { const c = document.getElementById("status").className; if (!c.includes("busy") && (!c.includes("thinking") || e.target.closest(".x"))) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
 const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240 };   // giây
@@ -98,7 +112,7 @@ function friendly(e) {
   return last.slice(0, 300);
 }
 async function guard(label, fn) {
-  try { status(label, "busy"); await fn(); }
+  try { status(label, "busy"); await fn(); if (TH && TH.running) status("Xong", "ok"); }
   catch (e) { console.error(e); status("Lỗi: " + friendly(e), "bad"); }
 }
 
@@ -599,18 +613,37 @@ $("g-undo").onclick = () => guard("Đang hoàn tác…", async () => {
   const d = new Date();
   $("n-date").value = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0");
 }
-$("n-file").onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  S.qfile = f;
-  $("n-fname").textContent = f.name;
-  $("n-ncc").value = f.name.replace(/\.[^.]+$/, "").replace(/^(b[aá]o\s*gi[aá]|bg|quotation)[\s_-]*/i, "").slice(0, 30);
-  e.target.value = "";
-};
+// Báo giá: thả/chọn file -> đọc Tên NCC, Ngày báo giá, Hãng ngay trong báo giá (dien_ncc.quote_meta, chốt 17.12.2026).
+// Các ô khác (chiết khấu, hậu tố, tỷ giá…) chỉ áp dụng khi người dùng tự gõ.
+async function quotePages(f, bytes) {
+  const { pdfLines } = await import("./pdftext.mjs" + QV);
+  return pdfLines(bytes);
+}
+const NDROP = createDropzone($("n-drop"), {
+  input: $("n-file"), accept: [".xlsx", ".xlsm", ".pdf"], label: "Chọn hoặc thả file báo giá", hint: "Excel hoặc PDF",
+  onFile: async (f) => {
+    S.qfile = f; S.qpages = null;
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const args = /\.pdf$/i.test(f.name) ? { pdf_pages: (S.qpages = await quotePages(f, bytes)) } : { bytes };
+    let M = { ncc: "", date: "", brand: "", why: {} };
+    try { M = await py("meta", { ...args, name: f.name }, args.bytes ? [bytes.buffer] : []); }
+    catch (e) { console.warn("meta", e); }
+    $("n-ncc").value = M.ncc || "";
+    if (M.date) $("n-date").value = M.date;
+    $("n-brand").value = M.brand || "";
+    const why = [];
+    why.push(M.ncc ? "Tên NCC ← “" + (M.why.ncc || "") + "”" : "Không thấy tên NCC trong báo giá – gõ tay");
+    why.push(M.date ? "Ngày ← " + (M.why.date === "tên file" ? "tên file" : "“" + (M.why.date || "") + "”") : "Không thấy ngày báo giá – kiểm tra ô Ngày");
+    if (M.brand) why.push("Hãng ← cột Hãng của báo giá");
+    $("n-meta").textContent = "Đọc từ báo giá: " + why.join(" · ") + ". Sửa nếu chưa đúng.";
+    $("n-meta").classList.remove("hidden");
+    if (!M.ncc) $("n-ncc").focus();
+  },
+});
 
 $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   if (!S.inExcel) throw new Error("Chức năng Điền giá chạy trên file đang mở trong Excel");
-  if (!S.qfile) throw new Error("Chọn file báo giá trước (nút \"Chọn báo giá…\")");
+  if (!S.qfile) throw new Error("Chọn file báo giá trước (thả file vào ô báo giá)");
   const ncc = $("n-ncc").value.trim();
   if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
   const opts = { brand: $("n-brand").value.trim(), discount: $("n-disc").value.trim(), suffix: $("n-suffix").value.trim(),
@@ -625,7 +658,7 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   if (/\.pdf$/i.test(S.qfile.name)) {
     status("Đang đọc chữ trong PDF…", "busy");
     const { pdfLines, ocrScanPages } = await import("./pdftext.mjs" + new URL(import.meta.url).search);
-    let pdf_pages = await pdfLines(bytes);
+    let pdf_pages = S.qpages || await pdfLines(bytes);
     if (pdf_pages.some((p) => !p.length)) {
       // PDF scan (chốt 16.12.2026): OCR ngay trong add-in (Tesseract.js, miễn phí, không dùng AI); kết quả vẫn qua
       // đối chiếu SL x đơn giá = thành tiền + tổng; dòng không đối chiếu được -> "cần xem" / Chuyển cho Claude

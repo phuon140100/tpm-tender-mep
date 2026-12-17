@@ -95,6 +95,12 @@ export async function planNcc(py, args) {
   return JSON.parse(r);
 }
 
+// Đọc Tên NCC / Ngày / Hãng từ báo giá (dien_ncc.meta_json) – tự điền khi chọn file
+export async function nccMeta(py, args) {
+  py.globals.set("META_JSON", JSON.stringify({ quote: args.pdf_pages ? null : "/work/quote.xlsx", pdf_pages: args.pdf_pages || null, name: args.name || "" }));
+  return JSON.parse(await py.runPythonAsync(`import dien_ncc\ndien_ncc.meta_json(META_JSON)`));
+}
+
 // Phần còn lại cho Claude for Excel (dien_ncc.handoff): bảng + câu lệnh dán sẵn
 export async function nccHandoff(py, args) {
   py.globals.set("HANDOFF_JSON", JSON.stringify(args));

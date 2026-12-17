@@ -1019,6 +1019,14 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert wk_ and wk_[0]["formula"] == "=(1500000+500000)*1.1" and not wk_[0]["sure"], wk_
     assert any("Đối chiếu PRELIM" in x and "4,400,000" in x for x in Pk_["quote_info"]), Pk_["quote_info"]
     assert D._FEE.search(" chi phi bao tri he thong ") and D._FEE.search(" phi chay thu ")
+    # (17.12.2026) chọn báo giá là tự đọc Tên NCC (bên báo giá, không phải bên nhận), Ngày, Hãng
+    M_ = dien_ncc.quote_meta(["CÔNG TY TNHH THƯƠNG MẠI KỸ THUẬT ALPHA BETA", "Địa chỉ: 1 Đường A", "Kính gửi: CÔNG TY CP XÂY DỰNG GAMMA",
+                              "Ngày: 05/11/2026   Hiệu lực đến 30/11/2026"], [{"brand": "HÃNG X"}, {"brand": "HÃNG X"}, {"brand": "Y"}], "BG GAMMA.xlsx")
+    assert (M_["ncc"], M_["date"], M_["brand"]) == ("ALPHA BETA", "05.11", "HÃNG X"), M_
+    M_ = dien_ncc.quote_meta(["Kính gửi | CÔNG TY GAMMA", "CÔNG TY CỔ PHẦN DELTA (DELTA CABLES)"], [], "x.xlsx")
+    assert M_["ncc"] == "DELTA" and M_["date"] == "", M_
+    M_ = dien_ncc.quote_meta(["Kính gửi: GAMMA JSC", "OMEGA CO., LTD", "SIGMA PUMPS CO., LTD"], [], "Quotation Sigma - GAMMA - 20261203.pdf")
+    assert M_["ncc"] == "OMEGA" and M_["date"] == "03.12", M_     # ưu tiên công ty không có trong tên file; ngày lấy từ tên file
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 

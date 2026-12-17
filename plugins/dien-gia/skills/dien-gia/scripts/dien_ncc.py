@@ -30,6 +30,7 @@ import os
 import re
 import functools
 import sys
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chon_gia import SnapshotGrid, detect, norm, col_letter, is_num, VTP, STOP  # noqa: E402
@@ -1571,6 +1572,182 @@ def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
               f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
               f"Ghi kết quả từng dòng vào cột 'Kết quả (Claude ghi)'.")
     return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table)}
+
+
+# ---- THÔNG TIN BÁO GIÁ (chốt 17.12.2026, người dùng yêu cầu): chọn file là tự điền Tên NCC, Ngày báo giá, Hãng ----
+_RECIP = re.compile(r"\b(kinh gui|gui den|gui toi|to|kg|attn|attention|nguoi nhan|ben nhan|ben mua|khach hang|customer|client|messrs|cong trinh|du an|project)\b")
+_PROSE = re.compile(r"\b(quy cong ty|cong ty chung toi|cua cong ty|cam on|xin |chan thanh|theo yeu cau|tran trong|kinh chuc|hop tac)")
+_LEGAL_W = [w.split() for w in (
+    "cong ty|cty|chi nhanh|van phong dai dien|vpdd|trach nhiem huu han|tnhh|co phan|cp|tm|dv|kt|sx|xnk|mtv|mot thanh vien|"
+    "thuong mai|dich vu|ky thuat|dau tu|xay dung|san xuat|xuat nhap khau|phat trien|giai phap|cong nghe|thiet bi|vat tu|"
+    "dien|co dien|tu dong hoa|hoa nhua|nhua|cap dien|cong nghiep|viet nam|vietnam|vn|tap doan|"
+    "company|co|ltd|limited|jsc|corp|corporation|inc|group|trading|engineering|technology|technologies|industrial|industries|"
+    "industry|equipment|services|service|solutions|automation|the|and|va|of|m&e").split("|")]
+_FREEMAIL = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "yahoo.com.vn"}
+_DATE = re.compile(r"(?<![\d.])(\d{1,2})\s*([/.\-])\s*(\d{1,2})\s*\2\s*(20\d{2}|\d{2})(?![\d/])")
+_DATE_VN = re.compile(r"ngay\s+(\d{1,2})\s+thang\s+(\d{1,2})\s+nam\s+(20\d{2})")
+_MON = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+_DATE_EN = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?[\s\-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|"
+                      r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b")
+
+
+def _strip_legal(words_):
+    """Bỏ cụm pháp lý / ngành chung (theo từ đã norm), giữ chữ gốc có dấu."""
+    nw = [norm(w).strip(".,()") for w in words_]
+    keep, i = [], 0
+    while i < len(words_):
+        hit = next((len(p) for p in sorted(_LEGAL_W, key=len, reverse=True) if nw[i:i + len(p)] == p), 0)
+        if hit:
+            i += hit
+            continue
+        if re.search(r"\w", words_[i]):
+            keep.append(words_[i].strip(".,()"))
+        i += 1
+    return keep
+
+
+def _short_company(raw):
+    """'CÔNG TY CP CÁP ĐIỆN THỊNH PHÁT (THIPHA CABLES)' -> 'THIPHA' ; 'CÔNG TY TNHH THƯƠNG MẠI THÁI SƠN NAM' -> 'THÁI SƠN NAM'."""
+    for x in re.findall(r"\(([^()]{2,30})(?:\)|$)", raw.strip()):
+        w = [t for t in _strip_legal(x.split()) if norm(t) not in ("cables", "cable")]
+        if w and len(w) <= 3 and not re.search(r"\d", " ".join(w)):
+            return " ".join(w).upper()
+    t = re.sub(r"\(.*?\)", " ", raw)
+    t = re.split(r"\s[-–|:;]\s|[:;|]|\b(?:Địa chỉ|Dia chi|Address|Add|Tel|Mobile|ĐT|Người gửi|Nguoi gui|MST|Tax)\b", t, maxsplit=1, flags=re.I)[0]
+    w = _strip_legal(t.split())
+    return " ".join(w[:3]).upper().strip(" .-")
+
+
+def _domain_name(d):
+    parts = [p for p in d.lower().split(".") if p not in ("com", "vn", "net", "org", "co", "edu", "biz", "info", "asia")]
+    parts = [p for p in parts if p not in ("vn", "mail", "www", "sales", "email")] or parts
+    return parts[-1].upper() if parts else ""
+
+
+def _date_of(nl):
+    m = _DATE_VN.search(nl)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    m = _DATE.search(nl)
+    if m:
+        return int(m.group(1)), int(m.group(3))
+    m = _DATE_EN.search(nl)
+    if m:
+        return (int(m.group(1)), _MON[m.group(2)]) if m.group(1) else (int(m.group(4)), _MON[m.group(3)])
+    return None
+
+
+def quote_meta(lines, items=None, name=""):
+    """Đọc phần đầu báo giá: ncc (tên ngắn BÊN BÁO GIÁ – không phải bên nhận), date (dd.mm), brand (hãng nhiều dòng nhất).
+    lines: mỗi dòng = các ô cách nhau ' | ' (Excel) hoặc một dòng chữ PDF."""
+    lines = [str(x).strip() for x in lines if x is not None and str(x).strip()][:400]
+    out = {"ncc": "", "date": "", "brand": "", "why": {}}
+    segs = [(k, sg.strip()) for k, ln in enumerate(lines) for sg in str(ln).split(" | ") if sg.strip()]
+    # bên nhận: các ô/dòng có Kính gửi / To / KG / Khách hàng… và ô ngay sau nhãn đó
+    recip = set()
+    for i, (k, sg) in enumerate(segs):
+        ns = norm(sg)
+        if _RECIP.search(ns[:30]) or re.match(r"\W*(cong ty|cty|company)\s*[:/]", ns):
+            nxt = segs[i + 1][1] if i + 1 < len(segs) and segs[i + 1][0] == k else ""
+            recip |= {norm(w) for w in _strip_legal((sg + " " + nxt).split()) if len(w) > 2}
+    recip -= {"kinh", "gui", "den", "nguoi", "nhan", "khach", "hang", "attn", "customer", "project", "cong", "trinh", "du", "an"}
+    send_dom, recip_dom = Counter(), set()
+    for k, sg in segs:
+        for d in re.findall(r"[\w.\-]+@([\w\-]+(?:\.[\w\-]+)+)", sg.lower()):
+            (recip_dom.add(d) if _RECIP.search(norm(sg)[:30]) or set(norm(_domain_name(d)).split()) & recip else send_dom.update([d]))
+    comp, cands = None, []
+    fname_w = {norm(w) for w in re.split(r"[\W_]+", name or "") if len(w) > 2}
+    for k, sg in segs[:300]:
+        if k > 80:
+            break
+        ns = norm(sg)
+        if _PROSE.search(ns) or _RECIP.search(ns[:30]) or re.match(r"\W*(cong ty|cty|company)\s*[:/]", ns):
+            continue
+        if not (re.search(r"\b(cong ty|cty)\s+(tnhh|co phan|cp|tm|mtv|thuong mai|dich vu|ky thuat|tu dong|sx|xnk|\w+)", ns)
+                or re.search(r"\b(co\.?,?\s*ltd|ltd\.?|jsc|corporation|corp\.?|limited|inc\.?)\s*$", ns)
+                or re.search(r"\b(co\.?,?\s*ltd|jsc|corporation|limited)\b", ns)):
+            continue
+        seg = re.sub(r"^.*?\b(?:Bên báo giá|Ben bao gia|Nhà cung cấp|Supplier|Vendor|From)\s*[:.]?", "", sg, flags=re.I)
+        mm = re.search(r"(c[oô]ng\s*ty|cty)\b.*", seg, re.I)
+        cand = _short_company(mm.group(0) if mm else seg)
+        if not cand or len(cand) < 2:
+            continue
+        cw = {norm(w) for w in cand.split()}
+        if cw and len(cw & recip) * 2 >= len(cw):
+            continue                                   # công ty của bên nhận (người dùng)
+        cands.append((cand, sg[:80], bool(cw) and cw <= fname_w))
+    if not cands:                                  # "…sản phẩm của Công ty TNHH Hóa Nhựa X" trong lời chào
+        for k, sg in segs[:120]:
+            m = re.search(r"(?:san pham|dich vu|bao gia|hang hoa)\s+cua\s+(cong ty|cty)\b", norm(sg))
+            if m:
+                mm = re.search(r"(c[oô]ng\s*ty|cty)\b(?!.*(c[oô]ng\s*ty|cty)\b).*", sg, re.I)
+                cand = _short_company(mm.group(0)) if mm else ""
+                if cand:
+                    cands.append((cand, sg[:80], False))
+                    break
+    # tên công ty có trong TÊN FILE thường là bên nhận ("…-WEALTHCONS.xlsx") -> ưu tiên công ty khác
+    pick = next((c for c in cands if not c[2]), cands[0] if cands else None)   # tên file có cả tên NCC ("Quotation Wilo…") -> vẫn lấy
+    if pick:
+        comp = pick[0]
+        out["why"]["ncc"] = pick[1]
+    dom = next((d for d, _ in send_dom.most_common() if d not in recip_dom and d not in _FREEMAIL), None)
+    if not comp and dom:
+        comp = _domain_name(dom)
+        out["why"]["ncc"] = "email @" + dom
+    out["ncc"] = comp or ""
+    # ngày báo giá: ô/dòng có "ngày / date" (bỏ hiệu lực / valid / giao hàng) > ngày khác ở phần đầu > tên file
+    best = None
+    for k, sg in segs:
+        if k > 120:
+            break
+        ns = re.split(r"hieu luc|valid|het han|den ngay|giao hang|delivery|thoi gian", norm(sg))[0]   # ngày hiệu lực/giao hàng: bỏ phần sau
+        if re.search(r"mm2|kv\b", ns):
+            continue
+        dm = _date_of(ns)
+        if not dm or not (1 <= dm[0] <= 31 and 1 <= dm[1] <= 12):
+            continue
+        sc = 2 if re.search(r"\b(ngay|date|dated)\b", ns) else (1 if k <= 40 else 0)
+        if sc and (not best or sc > best[0]):
+            best = (sc, f"{dm[0]:02d}.{dm[1]:02d}", sg[:80])
+        if sc == 2:
+            break
+    if not best and name:
+        nn = norm(name)
+        m = re.search(r"(?<!\d)(20\d{2})[.\-_]?(\d{2})[.\-_]?(\d{2})(?!\d)", nn)
+        dm = (int(m.group(3)), int(m.group(2))) if m else None
+        if not dm:
+            m = re.search(r"(?<!\d)(\d{1,2})[.\-_](\d{1,2})[.\-_](\d{2}|20\d{2})(?!\d)", nn) or re.search(r"(?<!\d)(\d{2})(\d{2})(\d{2})(?!\d)", nn)
+            dm = (int(m.group(1)), int(m.group(2))) if m else None
+        dm = dm or _date_of(nn)
+        if dm and 1 <= dm[0] <= 31 and 1 <= dm[1] <= 12:
+            best = (0, f"{dm[0]:02d}.{dm[1]:02d}", "tên file")
+    if best:
+        out["date"], out["why"]["date"] = best[1], best[2]
+    # hãng: cột Hãng/Brand/Xuất xứ của các dòng hàng – hãng nhiều dòng nhất
+    br = Counter(str(it.get("brand") or "").strip() for it in (items or []) if str(it.get("brand") or "").strip())
+    if br:
+        out["brand"] = re.split(r"[/,(\n]", br.most_common(1)[0][0])[0].strip().upper()[:20]
+    return out
+
+
+def meta_json(payload):
+    """add-in: {"quote": "/work/quote.xlsx" | null, "pdf_pages": [...] | null, "name": tên file} -> quote_meta."""
+    d = json.loads(payload)
+    if d.get("pdf_pages") is not None:
+        pages = d["pdf_pages"]
+        lines = [x for pg in pages[:2] for x in pg if str(x).strip() != OCR_MARK]
+        items = read_pdf_lines(pages)[0]
+    else:
+        import openpyxl
+        wb = openpyxl.load_workbook(d["quote"], data_only=True, read_only=True)
+        lines = []
+        for ws in wb.worksheets[:6]:
+            for row in ws.iter_rows(min_row=1, max_row=40, values_only=True):
+                cells = [re.sub(r"\s+", " ", str(v)).strip() for v in row if v not in (None, "") and str(v).strip()]
+                if cells:
+                    lines.append(" | ".join(cells))
+        items = read_quote_full(d["quote"])[0]
+    return json.dumps(quote_meta(lines, items, d.get("name") or ""), ensure_ascii=False)
 
 
 def handoff_json(payload):

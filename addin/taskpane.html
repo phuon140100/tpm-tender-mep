@@ -140,10 +140,8 @@
         <li>Ghi vào <b>SUPP trống thấp nhất của từng nhóm dòng</b>, giá dạng công thức <code>=25000</code> (PRELIM: <code>=25000*1.05</code>), không ROUND/nội suy. Nhãn <b>HÃNG-dd.mm</b> xanh đậm ở hàng trống ngay trên dòng giá (≥2 NCC cùng hãng: NCC/HÃNG-dd.mm). Bỏ dòng Vật tư phụ.</li>
         <li><b>Chắc chắn</b>: đã tick sẵn. <b>Cần xem</b> (quy đổi D↔DN, chỉ một bên ghi kích thước, nhiều giá gần giống, lệch tổng): tự tick nếu đúng.</li>
       </ul>
-      <div class="row">
-        <label class="btn">Chọn báo giá…<input type="file" id="n-file" accept=".xlsx,.xlsm,.pdf" hidden></label>
-        <span class="muted" id="n-fname">Chưa chọn file</span>
-      </div>
+      <div id="n-drop"><input type="file" id="n-file" accept=".xlsx,.xlsm,.pdf" hidden></div>
+      <p class="hint hidden" id="n-meta"></p>
       <div class="grid2">
         <label>Tên NCC (trên nhãn)<input id="n-ncc" placeholder="VD: NCC A"></label>
         <label>Ngày báo giá (dd.mm)<input id="n-date"></label>
