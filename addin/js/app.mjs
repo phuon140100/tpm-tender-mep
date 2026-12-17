@@ -14,6 +14,8 @@ const S = { scan: null, bytes: null, fileName: "", roles: {}, result: null, plan
 let statusTimer = null, TH = null;
 const { createThinking } = await import("./thinking.mjs" + QV);
 const { createDropzone } = await import("./dropzone.mjs" + QV);
+const { initMagButtons } = await import("./magbtn.mjs" + QV);
+initMagButtons();                     // nút mũi tên #002 đầu tab Tạo khung / Gửi giá (chỉ dùng file đang mở – chốt 17.12.2026)
 function status(msg, kind = "") {
   const el = $("status");
   clearTimeout(statusTimer);
@@ -79,7 +81,7 @@ function py(cmd, args, transfer = []) {
       // lệnh "init" quá hạn KHÔNG được tắt worker khi đang có việc khác (quét/dựng) – nếu không sẽ làm hỏng việc đó
       if (cmd === "init" && waiting.size) return rej(new Error("khởi động chậm (vẫn đang xử lý việc khác)"));
       rej(new Error(`Quá ${Math.round(sec / 60)} phút không phản hồi${stage ? " (đang ở bước: " + stage + ")" : ""}. Đã khởi động lại bộ chạy Python – `
-        + "bấm lại; nếu vẫn kẹt: đóng/mở lại pane, kiểm tra mạng, hoặc dùng \"Chọn file BOQ…\" (chọn file đã lưu trên máy)."));
+        + "bấm lại; nếu vẫn kẹt: đóng/mở lại pane, kiểm tra mạng, Lưu file (Ctrl+S) rồi thử lại."));
       resetWorker("Đã khởi động lại bộ chạy Python.");
     }, sec * 1000);
     waiting.set(id, { res, rej, t });
@@ -134,7 +136,7 @@ function b64(bytes) {
 }
 function openFileBytes() {
   let to;
-  const limit = new Promise((_, rej) => { to = setTimeout(() => rej(new Error("Excel không trả file đang mở sau 2 phút – bấm Lưu (Ctrl+S) rồi thử lại, hoặc dùng \"Chọn file BOQ…\".")), 120000); });
+  const limit = new Promise((_, rej) => { to = setTimeout(() => rej(new Error("Excel không trả file đang mở sau 2 phút – bấm Lưu (Ctrl+S) rồi thử lại.")), 120000); });
   return Promise.race([readOpenFile(), limit]).finally(() => clearTimeout(to));
 }
 function readOpenFile() {
@@ -187,12 +189,6 @@ async function loadBoq(bytes, name, fromOpen = false) {
   status(`Đã quét ${n} sheet: đề xuất dựng khung ${mep} sheet. Kiểm tra bước 2–4 rồi bấm "Dựng khung".`, "ok");
 }
 
-$("k-file").onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  guard("Đang đọc file…", async () => loadBoq(new Uint8Array(await f.arrayBuffer()), f.name));
-  e.target.value = "";
-};
 $("k-useopen").onclick = () => guard("Đang đọc file đang mở…", async () => {
   if (!S.inExcel) throw new Error("Chức năng này chỉ có khi chạy trong Excel");
   const url = Office.context.document.url || "BOQ.xlsx";
@@ -336,17 +332,16 @@ function answers() {
 }
 
 $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () => {
-  if (!S.scan) throw new Error("Chưa chọn file BOQ");
+  if (!S.scan) throw new Error("Chưa đọc file – bấm \"Dùng file đang mở\" trước");
   const { cfg, errors, warnings } = makeCfg(S.scan, answers());
   $("k-errors").innerHTML = errors.map(esc).join("<br>");
   $("k-errors").classList.toggle("hidden", !errors.length);
   if (!cfg) return status("Còn " + errors.length + " mục cần xử lý (xem khung đỏ ở bước 4).", "bad");
   if (warnings.length && !(await ask(warnings.join("\n\n") + "\n\nTiếp tục dựng khung?"))) return status("Đã hủy.", "");
   if (cfg.delete_sheets.length && !(await ask(`XÁC NHẬN XÓA ${cfg.delete_sheets.length} sheet trong FILE KẾT QUẢ:\n- ${cfg.delete_sheets.join("\n- ")}\n\n(File gốc không bị thay đổi.)`))) return status("Đã hủy.", "");
-  const inplace = S.inExcel && S.fromOpen;
+  // Excel cũ (chưa có ExcelApi 1.13) không ghi thẳng được -> dựng rồi mở kết quả thành file mới (file gốc giữ nguyên)
+  const inplace = S.inExcel && S.fromOpen && Office.context.requirements.isSetSupported("ExcelApi", "1.13");
   if (inplace) {
-    if (!Office.context.requirements.isSetSupported("ExcelApi", "1.13"))
-      throw new Error("Excel này chưa hỗ trợ ghi thẳng vào file (cần ExcelApi 1.13). Dùng \"Chọn file BOQ…\" để có file kết quả mới.");
     if (!(await ask("DỰNG KHUNG VÀ GHI THẲNG VÀO FILE ĐANG MỞ\n\nAdd-in dựng khung từ bản đã LƯU gần nhất rồi thay các sheet trong file đang mở bằng bản có khung (thay đổi chưa lưu sẽ mất – nếu có, bấm Hủy, Ctrl+S rồi chạy lại).\n\n" +
         "File trên ổ đĩa chỉ đổi khi bạn bấm Lưu. Không ưng: đóng file, chọn KHÔNG LƯU.", "Dựng & ghi vào file", "Hủy"))) return status("Đã hủy.", "");
   }
@@ -354,7 +349,7 @@ $("k-build").onclick = () => guard("Đang kiểm tra lựa chọn…", async () 
   $("k-result").classList.add("hidden");                       // ẩn kết quả lần trước để không nhầm
   const btn = $("k-build"), label = btn.textContent, t0 = Date.now();
   btn.disabled = true;                                         // chống bấm nhiều lần; nút hiện tiến trình ngay tại chỗ bấm
-  const lockIn = (on) => { $("k-file").disabled = on; $("k-useopen").disabled = on; $("k-file").parentElement.classList.toggle("disabled", on); };
+  const lockIn = (on) => { $("k-useopen").disabled = on; };
   lockIn(true);                                                // đang dựng: không cho đổi file giữa chừng (tránh kết quả lẫn file)
   const tick = setInterval(() => { btn.innerHTML = `<span class="spin"></span>Đang dựng khung… ${Math.round((Date.now() - t0) / 1000)} giây`; }, 500);
   try {
@@ -865,16 +860,10 @@ async function guiCheck(bytes, name) {
   renderGui();
 }
 $("s-check").onclick = () => guard("Đang đọc file đang mở…", async () => {
-  if (!S.inExcel) throw new Error("Chức năng này chỉ có khi chạy trong Excel – dùng \"Chọn file…\"");
+  if (!S.inExcel) throw new Error("Chức năng này chỉ có khi chạy trong Excel (mở file làm giá rồi bấm lại)");
   const url = Office.context.document.url || "BOQ.xlsx";
   await guiCheck(await openFileBytes(), url.split(/[\\/]/).pop());
 });
-$("s-file").onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  guard("Đang đọc file…", async () => guiCheck(new Uint8Array(await f.arrayBuffer()), f.name));
-  e.target.value = "";
-};
 
 function cellLinks(list, fmt) {
   return `<ul class="glist">${list.map((x) => {
@@ -1001,4 +990,4 @@ async function widenPane() {
 if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); warmUp(); });
 else warmUp();
 // Chế độ gỡ lỗi khi xem ngoài Excel (?debug): cho phép nạp file mẫu bằng script
-if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan, renderNcc };
+if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan, renderNcc, guiCheck };

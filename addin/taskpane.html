@@ -35,10 +35,20 @@
   <main id="tab-khung" class="pane">
     <section class="card" id="k-step1">
       <h2><span class="n">1</span> File BOQ của Chủ đầu tư<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
-      <div class="help">Add-in đọc file và dựng khung làm giá MEP. <b>Dùng file đang mở</b>: khung ghi thẳng vào file đang mở (lấy bản đã Lưu gần nhất – nhớ Ctrl+S trước). <b>Chọn file BOQ</b>: kết quả mở thành file mới. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</div>
-      <div class="row">
-        <label class="btn primary">Chọn file BOQ…<input type="file" id="k-file" accept=".xlsx,.xlsm" hidden></label>
-        <button class="btn" id="k-useopen">Dùng file đang mở</button>
+      <div class="help">Add-in đọc file BOQ <b>đang mở</b> trong Excel (bản đã Lưu gần nhất – nhớ Ctrl+S trước) và dựng khung làm giá MEP, ghi thẳng vào file đó. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</div>
+      <div class="u002">
+        <span class="u002-glow" aria-hidden="true"></span>
+        <div class="u002-mag">
+          <button class="u002-btn" type="button" id="k-useopen">
+            <span class="u002-fill" aria-hidden="true"></span>
+            <span class="u002-txt"><span>Dùng file đang mở</span><span aria-hidden="true">Đang đọc file…</span></span>
+            <span class="u002-orb" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+            </span>
+          </button>
+        </div>
+        <span class="u002-live" aria-live="polite"></span>
       </div>
       <div id="k-fileinfo" class="muted"></div>
     </section>
@@ -112,9 +122,19 @@
     <section class="card">
       <h2>Kiểm tra trước khi gửi<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
       <div class="help">Đọc <b>bản đã Lưu</b> của file làm giá (Ctrl+S trước): hệ số, lỗi công thức, đơn giá đã ROUND hết chưa, màu nền lạ, phần ngoài vùng in. File làm giá không bị sửa – bước sau tạo <b>file gửi mới</b>.</div>
-      <div class="row">
-        <button class="btn primary" id="s-check">Kiểm tra file đang mở</button>
-        <label class="lnk">hoặc chọn file…<input type="file" id="s-file" accept=".xlsx,.xlsm" hidden></label>
+      <div class="u002">
+        <span class="u002-glow" aria-hidden="true"></span>
+        <div class="u002-mag">
+          <button class="u002-btn" type="button" id="s-check">
+            <span class="u002-fill" aria-hidden="true"></span>
+            <span class="u002-txt"><span>Kiểm tra file đang mở</span><span aria-hidden="true">Đang kiểm tra…</span></span>
+            <span class="u002-orb" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+            </span>
+          </button>
+        </div>
+        <span class="u002-live" aria-live="polite"></span>
       </div>
       <div id="s-fileinfo" class="muted small"></div>
       <div id="s-report" class="hidden"></div>

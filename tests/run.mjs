@@ -347,7 +347,7 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (!/early\.splice\(0\)\.forEach/.test(wk)) throw new Error("worker phải xử lý lại các lệnh đến sớm");
     ok("worker nhận lệnh ngay từ đầu, không rơi lệnh khởi động");
     const app = await readFile(path.join(ROOT, "addin/js/app.mjs"), "utf8");
-    const lb = app.slice(app.indexOf("async function loadBoq"), app.indexOf("$(\"k-file\").onchange"));
+    const lb = app.slice(app.indexOf("async function loadBoq"), app.indexOf("$(\"k-useopen\").onclick"));
     if (lb.indexOf("S.bytes = bytes") < lb.indexOf('py("scan"')) throw new Error("loadBoq phải quét xong mới nhận file (file hỏng không được thay file đang làm)");
     if (!/k-step2.*classList\.add\("hidden"\)/s.test(lb.slice(0, lb.indexOf("S.bytes = bytes")))) throw new Error("quét lỗi phải ẩn bước 2–4");
     if (!/function friendly\(/.test(app) || !/BadZipFile/.test(app)) throw new Error("lỗi Python phải được dịch ra lời dễ hiểu (không hiện traceback)");
@@ -367,6 +367,14 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (!/function copyText[\s\S]*?return ok;/.test(ho) || !/Excel chặn tự chép/.test(ho)) throw new Error("chép thất bại phải trả false và báo người dùng");
     if (!/<details class="prompt-box">[\s\S]*?id="n-prompt"[\s\S]*?<\/details>/.test(html)) throw new Error("ô câu lệnh phải thu gọn trong <details>");
     if (!/KHÔNG phải ô chat/.test(html)) throw new Error("thiếu lời giải thích ô câu lệnh không phải ô chat");
+    // (17.12.2026) Tạo khung + Gửi giá chỉ dùng FILE ĐANG MỞ, nút đầu là nút mũi tên #002 (magbtn.mjs)
+    for (const tab of ["tab-khung", "tab-gui"]) {
+      const sec = html.slice(html.indexOf(`id="${tab}"`), html.indexOf("</main>", html.indexOf(`id="${tab}"`)));
+      if (/type="file"/.test(sec)) throw new Error(tab + ": không còn ô chọn file – chỉ dùng file đang mở");
+      if (!/class="u002"/.test(sec)) throw new Error(tab + ": thiếu nút #002");
+    }
+    if (!/initMagButtons\(\)/.test(app)) throw new Error("chưa gắn chuyển động nút #002");
+    if (/Chọn file BOQ/.test(app)) throw new Error("còn lời nhắc dùng \"Chọn file BOQ\" đã bỏ");
     ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối, Chuyển cho Claude tự chép câu lệnh`);
   } catch (e) { bad("giao diện add-in", e); }
 

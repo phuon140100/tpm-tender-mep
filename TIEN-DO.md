@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 17.12.2026 – v1.0.77)
+## Trạng thái (cập nhật 17.12.2026 – v1.0.78)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -62,6 +62,7 @@
 | 1.0.75 | "Chuyển cho Claude": ô câu lệnh KHÔNG phải ô chat (người dùng hỏi chat Claude trong add-in – không làm được với gói Pro trừ khi trả phí API riêng; chốt giữ miễn phí). Bấm nút là tự chép câu lệnh (báo thật nếu Excel chặn), câu lệnh thu gọn "Xem câu lệnh", hướng dẫn mở pane Claude for Excel cạnh pane TPM |
 | 1.0.76 | **Tab Gửi giá** (gui_gia.py, người dùng yêu cầu): kiểm tra hệ số (INDEX, W - HS, hệ số theo mã/dòng, ô đơn giá nhân đúng W Rate – người dùng xác nhận), ô lỗi công thức, ô tiêu đề hiện 0, đơn giá VT/NC đã ROUND hết chưa (chưa hết thì không cho tạo), màu nền lạ; tạo FILE GỬI MỚI: số chết, xóa INDEX/RATE + mọi thứ ngoài vùng in, name lỗi, làm sạch màu (tùy chọn giữ màu ô có ghi chú), tên file HS theo hệ số WEC. Đối chiếu MIS với file người dùng tự làm: trùng từng ô giá, chỉ khác phần người dùng sửa tay |
 | 1.0.77 | Giao diện tab Gửi giá gọn lại (người dùng yêu cầu): kết quả kiểm tra thành danh sách 1 dòng/mục (chấm trạng thái · tên · số), bấm mở chi tiết; hệ số dạng nhãn nhỏ; xác nhận hệ số + tên file (nút chép) + "Tùy chọn" thu gọn ở thẻ Tạo file gửi; kết quả tạo file 1 khung xanh. Không đổi quy tắc |
+| 1.0.78 | Người dùng chốt: tab Tạo khung và Gửi giá CHỈ dùng file đang mở (bỏ "Chọn file BOQ…" / "chọn file…"); nút đầu tab là nút mũi tên từ hút (mẫu UI #002, js/magbtn.mjs). Excel cũ không ghi thẳng được (thiếu ExcelApi 1.13) -> dựng rồi mở kết quả thành file mới thay vì báo lỗi |
 | 1.0.71 | Cộng THÀNH PHẦN của cùng thiết bị (bộ phụ kiện lắp đặt, phí hiệu chuẩn/kiểm định… ngay dưới, cùng SL, ĐVT cái/bộ) vào giá thiết bị; phí chung cả lô vẫn PRELIM; hàng đứng riêng không gộp (người dùng duyệt 17.12.2026). So BOQ thật: không đổi |
 | 1.0.70 | Luật co chốt (người dùng 17.12.2026): BOQ tách co ngang/co dọc -> điền đúng từng loại; BOQ chỉ một dòng co -> luôn giá CAO HƠN có thật (an toàn), không bình quân dù KL bằng nhau, không cộng các loại lại; lý do ghi đủ các giá + SL. Ghi chú busway: giá co/đầu nối thường là giá nhân công, chiều dài đã trong mét thanh dẫn. |
 | 1.0.69 | BỎ tính giá bình quân (co ngang + co dọc báo giá riêng, BOQ một dòng Elbow): chỉ ghi giá có thật trong báo giá – gợi ý giá cao nhất, cần xem, lý do liệt kê đủ các giá; skill cũng không tự chia tổng tiền cho khối lượng khác (người dùng chốt 17.12.2026). Bản BOQ đã điền trước đó còn 2 ô Elbow dùng bình quân |
