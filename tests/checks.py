@@ -961,6 +961,10 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     # (17.12.2026) tên hạng mục là chính: BOQ "Feeder 1250A" = báo giá "Thanh dẫn (Feeder)- DÒNG SP - 1250A 3P4W…" -> chắc chắn
     assert sc_("Feeder 1250A", "Thanh dẫn (Feeder)- XY-WAY - 1250A 3P4W+GE AL-AL IP54 INDOOR")[1] == "sure", sc_("Feeder 1250A", "Thanh dẫn (Feeder)- XY-WAY - 1250A 3P4W+GE AL-AL IP54 INDOOR")
     assert sc_("MCCB 4P 100A", "MCCB 3P 100A")[1] != "sure", "BOQ ghi số cực khác báo giá -> không chắc chắn"
+    # (17.12.2026) công thức ghi số đầy đủ: bình quân co ngang/co dọc không ra 2.58e+06; tỷ giá/hệ số lớn không bị rút gọn
+    assert D.price_formula(1234567, None, 2.5, 1234567.5, None) == "=1234567*1234567.5/2.5", D.price_formula(1234567, None, 2.5, 1234567.5, None)
+    assert "+".join(f"{D._fnum(q)}*{D._fnum(p)}" for q, p in [(5, 3000000.0), (4, 5000000.0)]) == "5*3000000+4*5000000"
+    assert "e+" not in D.price_formula(9876543.21, 1.05, None, None, None)
     assert "flange end" in D.canon("Đầu nối với tủ điện (Flangend)")
     assert not D._FEE.search(" " + D.norm("Phí gia công lắp ráp tủ") + " "), "phí gia công là giá hạng mục, không phải phụ phí"
     assert D.price_formula(45, None, None, 26200, 1.69) == "=45*26200*1.69" and D.price_formula(45, 1.05, None, 26200) == "=45*26200*1.05"

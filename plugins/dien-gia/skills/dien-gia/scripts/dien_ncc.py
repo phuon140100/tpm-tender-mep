@@ -975,12 +975,12 @@ def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None):
         if rate or div or (factor and factor != 1) or (mult and mult != 1):
             body = "(" + body + ")"
     if rate:
-        body += f"*{rate:g}"
+        body += "*" + _fnum(rate)
     if div:
-        body += f"/{div:g}"
+        body += "/" + _fnum(div)
     for f_ in (factor, mult):
         if f_ and f_ != 1:
-            body += f"*{f_:g}"
+            body += "*" + _fnum(f_)
     return "=" + body
 
 
@@ -1162,7 +1162,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
             fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc), price_value(it["price"], None, div, rate, opts.get("mult"), acc)
             if m.get("avg"):                             # bình quân theo SL: =(3*20000+3*30000)/6
                 n_ = sum(q for q, _ in m["avg"])
-                fml = "=(" + "+".join(f"{q:g}*{p:g}" for q, p in m["avg"]) + f")/{n_:g}"
+                fml = "=(" + "+".join(f"{_fnum(q)}*{_fnum(p)}" for q, p in m["avg"]) + f")/{_fnum(n_)}"   # số đầy đủ, không 2.58e+06
                 val = sum(q * p for q, p in m["avg"]) / n_
                 for j_ in m["src"]:
                     items[j_]["_used"] = True
@@ -1336,7 +1336,7 @@ def cable_spec(text):
 
 def _lin(p1, x1, p2, x2, x):
     """Công thức nội suy tuyến tính hiển thị cách tính (không ROUND)."""
-    a, b = (str(int(p)) if float(p).is_integer() else f"{p:g}" for p in (p1, p2))
+    a, b = (_fnum(p) for p in (p1, p2))
     return f"={a}+({b}-{a})*({x:g}-{x1:g})/({x2:g}-{x1:g})", p1 + (p2 - p1) * (x - x1) / (x2 - x1)
 
 
@@ -1380,7 +1380,7 @@ def cable_interp(boq_text, items):
     near = lo or hi
     if near:                                          # 1b. chia/nhân số lõi (cùng tiết diện)
         p = near[1]["price"]
-        ps = str(int(p)) if float(p).is_integer() else f"{p:g}"
+        ps = _fnum(p)
         return f"={ps}/{near[0]}*{tb['cores']}", p / near[0] * tb["cores"], \
             f"NỘI SUY theo số lõi {sz}: {near[0]}C={p:,.0f} ({near[1]['ref']}) ÷{near[0]}×{tb['cores']}", [near[1]]
     sc = [(s_["mm2"], it) for s_, it in pts if s_["cores"] == tb["cores"]]   # 2. nội suy theo tiết diện
