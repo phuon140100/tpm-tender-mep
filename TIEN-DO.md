@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 16.12.2026 – v1.0.66)
+## Trạng thái (cập nhật 16.12.2026 – v1.0.67)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -56,6 +56,7 @@
 | 1.0.51 | Người dùng chốt SGLS (kính quan sát), PPR trong hệ điều hòa = PPRP, ống inox PCCC giữ FSTK. Hết danh sách mã chưa chắc người dùng cần duyệt |
 | 1.0.52 | Điền giá NCC từ báo giá Excel vào SUPP (dien_ncc.py, không AI): khớp theo kích thước/số/mã hiệu/từ khóa/mã vật tư, 'chắc chắn' vs 'cần xem', SUPP trống thấp nhất theo nhóm dòng, nhãn NCC (hãng) dd.mm, hoàn tác. Soát trên MIS_REF (giá team): ~1.900 ô chắc chắn, sai giá ≈ 0. Chưa làm: cụm 'bao gồm', nội suy cáp, PDF trực tiếp (để AI hỗ trợ sau) |
 | 1.0.53 | Nút 'Chuyển cho Claude' (tab Điền giá): ghi phần add-in không tự làm (ô cần xem chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng) vào sheet TPM_CHO_CLAUDE + câu lệnh dán sẵn cho Claude for Excel (/dien-gia-pro); nút Dọn sheet. Không gọi API, không tốn token phía add-in |
+| 1.0.67 | Tên hạng mục là chính, KL chỉ tham khảo: bỏ hạ mức vì mã dòng sản phẩm NCC khi BOQ không ghi mã, 3P4W khi BOQ không ghi số cực (so BOQ thật: đúng 370 giữ nguyên, chắc chắn 169→171, không thêm ô sai). Ô thả file: hết tràn ngang khi tên file dài; đọc báo giá mở file 1 lần (file lớn ~14 s, bước khớp giá dùng lại kết quả), báo "đang đọc báo giá…" thay vì đứng ở 90%. Soát 3 tab ở bề rộng 340px: không tràn |
 | 1.0.66 | Dòng tiến trình: xong thì giữ 1 giây rồi ẩn (lỗi vẫn giữ tới khi bấm tắt) |
 | 1.0.65 | Chọn báo giá là tự đọc Tên NCC / Ngày / Hãng (dien_ncc.quote_meta, hiện nguồn đọc dưới ô); ô thả file kéo–thả có vòng tiến trình (mẫu UI #432, js/dropzone.mjs); thanh trạng thái thành dòng "đang làm" có các bước bấm xem lại, xong gập "… · Ns" (mẫu UI #453, js/thinking.mjs). Thử trên ~38 báo giá thật: ngày đúng ~36, tên NCC đúng ~25 (còn lẫn tên công ty bên nhận khi báo giá chỉ có logo) |
 | 1.0.64 | Phân biệt PHÍ (vào PRELIM) và PHỤ KIỆN (cộng thẳng vào thiết bị): thành tiền phụ kiện tính chung thiết bị khi tính hệ số PRELIM (trước bị bỏ sót), thêm từ phí bảo trì/bảo dưỡng/chạy thử/testing; báo "Đối chiếu PRELIM" (tổng sau hệ số so với hàng + phụ phí). Kiểm tra giao diện trong trình duyệt: quét/dựng khung/tải file BOQ giả, Điền giá đầu–cuối qua worker với báo giá OCR giả – không lỗi; chặn lỗi bấm "Tải file về" khi chưa dựng; lời giải thích tab Điền giá cập nhật OCR/phụ kiện/tỷ giá |

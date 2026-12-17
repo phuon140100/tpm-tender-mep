@@ -302,14 +302,27 @@ def read_quote(path):
     return items, info
 
 
+_QCACHE = {}      # md5 nội dung file -> kết quả đọc (mở file báo giá lớn tốn 10–20 s: đọc thông tin rồi khớp giá chỉ mở 1 lần)
+
+
 def read_quote_full(path):
     """Đọc mọi sheet của file báo giá -> danh sách hạng mục {desc, text, price, unit, brand, ref, qty, amount, fee},
     ghi chú, các số ở dòng Tổng cộng (để đối chiếu)."""
+    import hashlib
+    with open(path, "rb") as fh:
+        key = hashlib.md5(fh.read()).hexdigest()
+    if key in _QCACHE:
+        items, info, totals, _h = _QCACHE[key]
+        import copy
+        return copy.deepcopy(items), list(info), list(totals)
     import openpyxl
     wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    items, info, totals, texts = [], [], [], []
-    for ws in wb.worksheets:
+    items, info, totals, texts, heads = [], [], [], [], []
+    for si, ws in enumerate(wb.worksheets):
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        if si < 6:   # phần đầu từng sheet (ô cách nhau " | ") cho quote_meta
+            heads += [" | ".join(re.sub(r"\s+", " ", str(v)).strip() for v in r if v not in (None, "") and str(v).strip())
+                      for r in rows[:40]]
         texts += [" ".join(str(v) for v in r if isinstance(v, str)) for r in rows]
         h, cols = _find_header(rows)
         if h is None:
@@ -365,7 +378,17 @@ def read_quote_full(path):
     if any(x.get("cur") for x in items) and any(not x.get("cur") for x in items if not x["fee"]):
         items = [x for x in items if not x.get("cur")]   # có sheet VND và sheet ngoại tệ cùng hạng mục -> dùng VND
         info.append("Báo giá có cả sheet VND và sheet ngoại tệ – dùng giá VND")
-    return items, quote_warnings(texts) + info, totals
+    info = quote_warnings(texts) + info
+    _QCACHE.clear()
+    import copy
+    _QCACHE[key] = (copy.deepcopy(items), list(info), list(totals), heads)
+    return items, info, totals
+
+
+def quote_heads(path):
+    """Phần đầu các sheet của báo giá đã đọc (dùng cache của read_quote_full)."""
+    read_quote_full(path)
+    return next(iter(_QCACHE.values()))[3]
 
 
 # ------------------------------------------------------------------ báo giá PDF (chữ do add-in/pdf.js tách theo dòng)
@@ -608,7 +631,7 @@ def line_cover(boq_lines, wq):
 #  (2) mã hàng ghép số của chính quy cách (XYZ195150 với 195/150, MD20 với D20, AB26315370 với 263x153x70) -> bỏ
 _CAB1 = re.compile(r"(?<![\d.,])(\d{1,2})\s*c\s*(?:x|\*|-)?\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")
 _CAB2 = re.compile(r"(?<![\d.,x+])(\d{1,2})\s*(?:x|\*)\s*(\d+(?:[.,]\d+)?)\s*(?:mm2|mm²|sqmm)")
-_SPEC_NUM = re.compile(r"\b(?:ip|ik)\s*\d{2}\b|\bform\s*\d\s*[ab]?\b")
+_SPEC_NUM = re.compile(r"\b(?:ip|ik)\s*\d{2}\b|\bform\s*\d\s*[ab]?\b|\b\d\s*p\s*\d\s*w\b")   # 3P4W: BOQ không ghi -> không tính "số khác" (17.12.2026)
 
 
 @functools.lru_cache(maxsize=20000)
@@ -707,7 +730,9 @@ def score(boq_text, code, item, boq_lines=None, own=None):
     if tb or tq:
         if tb and tq and not (tb & tq) and not duty:     # Q/H bơm trùng: model của hãng khác mã BOQ là bình thường
             return 0.0, None, "khác mã hiệu"
-        if tb != tq:
+        if not tb and wb and wb <= wq:
+            why.append("báo giá ghi thêm mã hiệu")   # (17.12.2026) BOQ không ghi mã, mọi chữ BOQ có trong báo giá: tên là chính
+        elif tb != tq:
             exact = False
             why.append("mã hiệu khác")
     qc = _qcode(item, _SYS.get(code)) if code else None
@@ -1738,15 +1763,8 @@ def meta_json(payload):
         lines = [x for pg in pages[:2] for x in pg if str(x).strip() != OCR_MARK]
         items = read_pdf_lines(pages)[0]
     else:
-        import openpyxl
-        wb = openpyxl.load_workbook(d["quote"], data_only=True, read_only=True)
-        lines = []
-        for ws in wb.worksheets[:6]:
-            for row in ws.iter_rows(min_row=1, max_row=40, values_only=True):
-                cells = [re.sub(r"\s+", " ", str(v)).strip() for v in row if v not in (None, "") and str(v).strip()]
-                if cells:
-                    lines.append(" | ".join(cells))
-        items = read_quote_full(d["quote"])[0]
+        items = read_quote_full(d["quote"])[0]       # mở file 1 lần; bước khớp giá sau dùng lại kết quả
+        lines = [x for x in quote_heads(d["quote"]) if x]
     return json.dumps(quote_meta(lines, items, d.get("name") or ""), ensure_ascii=False)
 
 

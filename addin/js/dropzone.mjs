@@ -4,14 +4,14 @@
 // Màu theo biến của style.css (add-in chỉ có giao diện sáng). Chỉ hiển thị – không chứa quy tắc nghiệp vụ.
 const CSS = `
 .u432,.u432 *,.u432 *::before,.u432 *::after{box-sizing:border-box}
-.u432{position:relative;width:100%;display:grid;place-items:center;margin:4px 0 12px;color:var(--k)}
-.u432-dz{position:relative;width:100%;height:200px;border-radius:22px;display:grid;place-items:center;background:color-mix(in srgb,var(--k) 2.5%,transparent);cursor:pointer;transform:scale(var(--k432,1));transition:background-color .25s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.3,1.5,.5,1)}
+.u432{position:relative;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;margin:4px 0 12px;color:var(--k)}
+.u432-dz{position:relative;width:100%;height:200px;border-radius:22px;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden;background:color-mix(in srgb,var(--k) 2.5%,transparent);cursor:pointer;transform:scale(var(--k432,1));transition:background-color .25s cubic-bezier(.2,.8,.2,1),transform .5s cubic-bezier(.3,1.5,.5,1)}
 .u432-dz::before{content:"";position:absolute;inset:0;border-radius:inherit;border:1.5px dashed var(--line2);transition:border-color .25s cubic-bezier(.2,.8,.2,1)}
 .u432-dz:hover::before{border-color:color-mix(in srgb,var(--k) 30%,transparent)}
 .u432.is-drag .u432-dz{--k432:1.03;background:var(--y2)}
 .u432.is-drag .u432-dz::before{border-style:solid;border-color:var(--yb)}
 .u432 .u432-dz:focus-visible{outline:2px solid var(--yb);outline-offset:3px}
-.u432-idle,.u432-up{grid-area:1/1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 12px;max-width:100%}
+.u432-idle,.u432-up{grid-area:1/1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 14px;width:100%;min-width:0}
 .u432-idle{transition:opacity .25s cubic-bezier(.2,.8,.2,1),transform .45s cubic-bezier(.3,1.5,.5,1)}
 .u432.is-up .u432-idle{opacity:0;transform:scale(.85);pointer-events:none}
 .u432-ar{width:58px;height:58px;margin-bottom:14px;border-radius:18px;display:grid;place-items:center;background:var(--card);box-shadow:0 0 0 1px var(--line),0 10px 22px -12px rgba(0,0,0,.3);color:var(--mut);animation:u432-bob 2.6s ease-in-out infinite;transition:color .2s,transform .4s cubic-bezier(.3,1.6,.5,1)}
@@ -22,7 +22,7 @@ const CSS = `
 .u432-idle b+b{display:none;color:var(--k)}
 .u432.is-drag .u432-idle b:first-of-type{display:none}
 .u432.is-drag .u432-idle b+b{display:block}
-.u432-idle small{margin-top:5px;font-size:12px;color:var(--mut2)}
+.u432-idle small{margin-top:5px;max-width:100%;font-size:12px;color:var(--mut2)}
 .u432-br{padding:0;border:0;background:none;font:inherit;font-weight:650;color:var(--k);cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--yb)}
 .u432-up{opacity:0;pointer-events:none}
 .u432.is-up .u432-up{opacity:1}
@@ -120,7 +120,7 @@ export function createDropzone(host, opts) {
       shown = state === "ok" ? Math.max(shown, Math.min(1, e)) : Math.min(e, cap);
       if (state === "run" && k >= 1) shown = Math.min(.97, shown + (0.97 - shown) * 0.01);
       ring.style.strokeDashoffset = (289 * (1 - shown)).toFixed(1);
-      small(Math.round(shown * 100) + "%");
+      small(state === "run" && k >= 1 ? "đang đọc báo giá…" : Math.round(shown * 100) + "%");
       if (state === "run" || k < 1) { raf = tick(step); return; }
       if (state === "bad") { root.classList.add("is-err"); small(err); live.textContent = err; }
       else {

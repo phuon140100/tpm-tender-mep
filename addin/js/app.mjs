@@ -42,7 +42,7 @@ document.addEventListener("click", (e) => {
 document.getElementById("status").onclick = (e) => { const c = document.getElementById("status").className; if (!c.includes("busy") && (!c.includes("thinking") || e.target.closest(".x"))) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
-const LIMIT = { init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240 };   // giây
+const LIMIT = { meta: 300, init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240 };   // giây
 let worker = null, seq = 0, stage = "";
 const waiting = new Map();
 function failAll(msg) {
@@ -626,8 +626,9 @@ const NDROP = createDropzone($("n-drop"), {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const args = /\.pdf$/i.test(f.name) ? { pdf_pages: (S.qpages = await quotePages(f, bytes)) } : { bytes };
     let M = { ncc: "", date: "", brand: "", why: {} };
-    try { M = await py("meta", { ...args, name: f.name }, args.bytes ? [bytes.buffer] : []); }
-    catch (e) { console.warn("meta", e); }
+    status("Đang đọc Tên NCC, ngày, hãng trong báo giá" + (f.size > 500000 ? " (file lớn, có thể mất 10–30 giây)…" : "…"), "busy");
+    try { M = await py("meta", { ...args, name: f.name }, args.bytes ? [bytes.buffer] : []); status("Đã đọc báo giá " + f.name, "ok"); }
+    catch (e) { console.warn("meta", e); status("Không đọc được thông tin báo giá – gõ tay Tên NCC / Ngày", "ok"); }
     $("n-ncc").value = M.ncc || "";
     if (M.date) $("n-date").value = M.date;
     $("n-brand").value = M.brand || "";
