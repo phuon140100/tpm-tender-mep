@@ -24,9 +24,9 @@ function status(msg, kind = "") {
     el.className = "status thinking " + kind;
     if (kind === "busy") return TH.step(msg);
     TH.finish(msg, kind);
-    // tự ẩn khi xong (trừ lỗi), nhưng không ẩn lúc người dùng đang mở xem các bước / đang trỏ chuột vào
-    const hide = () => (el.matches(":hover") || TH.el.querySelector("[aria-expanded=true]")) ? (statusTimer = setTimeout(hide, 2000)) : el.classList.add("hidden");
-    if (kind !== "bad") statusTimer = setTimeout(hide, Math.min(12000, 6000 + msg.length * 30));
+    // xong (trừ lỗi): giữ 1 giây rồi ẩn (người dùng chốt 17.12.2026); đang mở xem các bước thì chờ gập lại mới ẩn
+    const hide = () => TH.el.querySelector("[aria-expanded=true]") ? (statusTimer = setTimeout(hide, 1000)) : el.classList.add("hidden");
+    if (kind !== "bad") statusTimer = setTimeout(hide, 1000);
     return;
   }
   TH = null;
