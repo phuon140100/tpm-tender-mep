@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 18.12.2026 – v1.0.84)
+## Trạng thái (cập nhật 18.12.2026 – v1.0.85)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -69,6 +69,7 @@
 | 1.0.82 | Giao diện tối giản kiểu Apple (người dùng yêu cầu): nền xám nhóm, thẻ bo 14px không viền, tab dạng nút gạt, ô nhập nền xám, nút bo tròn; dải file đang mở chung; thanh bước 1–4 Tạo khung + nút Dựng khung dính đáy; Điền giá gom ô ít dùng vào Nâng cao (giữ Hãng ở ngoài, tự mở khi có ô đang dùng); giao diện tối theo Excel (?dark để xem thử). Mã giao diện ở js/ui.mjs |
 | 1.0.83 | Điền giá NCC (dien_ncc 1.2.0, người dùng duyệt danh sách): từ điển Việt/Anh theo hệ PCCC/CTN/ĐHTG/điện (~70 cụm) + quy tắc khác loại cùng nhóm -> loại hẳn (van cổng ≠ một chiều, đầu phun lên ≠ xuống, co ≠ tê, quạt thải ≠ gió tươi…). Mô hình nhúng (e5/bge-m3) đã thử: không phân biệt loại -> không dùng. Phép thử 19 cặp khớp + 17 cặp bẫy |
 | 1.0.84 | Chuyển cho Claude gọn tối đa: chép TOÀN BỘ hạng mục báo giá xuống cuối sheet TPM_CHO_CLAUDE -> không cần kéo file báo giá; câu lệnh tự chép, chọn sẵn A1; hướng dẫn còn 2 bước (mở pane Claude, Ctrl+V + Enter). Office.js không cho add-in tự mở/gõ vào pane Claude (đã kiểm tài liệu) |
+| 1.0.85 | Người dùng chốt: KHÔNG tự tạo sheet trong BOQ của CĐT. Chuyển cho Claude không ghi sheet TPM_CHO_CLAUDE nữa – việc + toàn bộ báo giá nằm trong câu lệnh chép sẵn (dán vào Claude for Excel). Nút "Xóa sheet TPM_CHO_CLAUDE cũ" cho file của bản trước (kiểm có sheet rồi mới hỏi). Phép thử: không có worksheets.add trong app.mjs |
 | 1.0.71 | Cộng THÀNH PHẦN của cùng thiết bị (bộ phụ kiện lắp đặt, phí hiệu chuẩn/kiểm định… ngay dưới, cùng SL, ĐVT cái/bộ) vào giá thiết bị; phí chung cả lô vẫn PRELIM; hàng đứng riêng không gộp (người dùng duyệt 17.12.2026). So BOQ thật: không đổi |
 | 1.0.70 | Luật co chốt (người dùng 17.12.2026): BOQ tách co ngang/co dọc -> điền đúng từng loại; BOQ chỉ một dòng co -> luôn giá CAO HƠN có thật (an toàn), không bình quân dù KL bằng nhau, không cộng các loại lại; lý do ghi đủ các giá + SL. Ghi chú busway: giá co/đầu nối thường là giá nhân công, chiều dài đã trong mét thanh dẫn. |
 | 1.0.69 | BỎ tính giá bình quân (co ngang + co dọc báo giá riêng, BOQ một dòng Elbow): chỉ ghi giá có thật trong báo giá – gợi ý giá cao nhất, cần xem, lý do liệt kê đủ các giá; skill cũng không tự chia tổng tiền cho khối lượng khác (người dùng chốt 17.12.2026). Bản BOQ đã điền trước đó còn 2 ô Elbow dùng bình quân |

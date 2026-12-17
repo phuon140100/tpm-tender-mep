@@ -794,43 +794,15 @@ $("n-handoff").onclick = () => guard("Đang lập danh sách cho Claude…", asy
   const H = await py("handoff", { plan: S.nplan, skipped, ncc: $("n-ncc").value.trim(), date: $("n-date").value.trim(),
     quote_name: S.qfile ? S.qfile.name : "" });
   if (!H.count) return status("Không còn việc nào cho Claude – mọi hạng mục đã khớp.", "ok");
-  await Excel.run(async (ctx) => {
-    let ws = ctx.workbook.worksheets.getItemOrNullObject(H.sheet);
-    await ctx.sync();
-    if (ws.isNullObject) ws = ctx.workbook.worksheets.add(H.sheet);
-    else ws.getRange().clear();                              // sheet riêng của add-in: ghi lại từ đầu
-    const data = [H.head, ...H.rows.map((r) => r.map((v) => (v === null || v === undefined ? "" : v)))];
-    const rg = ws.getRangeByIndexes(0, 0, data.length, H.head.length);
-    rg.values = data;
-    const hd = ws.getRangeByIndexes(0, 0, 1, H.head.length);
-    hd.format.font.bold = true;
-    hd.format.fill.color = "#F4E06E";
-    ws.freezePanes.freezeRows(1);
-    rg.format.autofitColumns();
-    ws.getRange("E:F").format.columnWidth = 260;
-    ws.getRange("E:F").format.wrapText = true;
-    if (H.quote_rows && H.quote_rows.length) {             // toàn bộ báo giá ở dưới: Claude không cần file đính kèm
-      const top = data.length + 2, W = H.head.length;
-      const pad = (r) => Array.from({ length: W }, (_, i) => (r[i] === null || r[i] === undefined ? "" : r[i]));
-      const qd = [pad([H.quote_title]), pad(H.quote_head), ...H.quote_rows.map(pad)];
-      ws.getRangeByIndexes(top, 0, qd.length, W).values = qd;
-      const t = ws.getRangeByIndexes(top, 0, 2, W);
-      t.format.font.bold = true;
-      t.format.fill.color = "#DDEBF7";
-      ws.getRangeByIndexes(top + 2, 4, qd.length - 2, 2).numberFormat = Array.from({ length: qd.length - 2 }, () => ["#,##0", "#,##0"]);
-    }
-    ws.getRange("A1").select();
-    ws.activate();
-    await ctx.sync();
-  });
+  // (18.12.2026, người dùng chốt) KHÔNG tạo sheet trong BOQ của CĐT: việc + báo giá nằm trong câu lệnh, chỉ chép
   $("n-prompt").value = H.prompt;
   $("n-hbox").classList.remove("hidden");
   const ok = await copyText(H.prompt);
+  const what = `${H.count} việc` + (H.quote_count ? ` + ${H.quote_count} hạng mục báo giá` : "");
   $("n-hmsg").textContent = ok
-    ? `Đã ghi ${H.count} việc${H.quote_rows && H.quote_rows.length ? ` + ${H.quote_rows.length} hạng mục báo giá` : ""} vào sheet ${H.sheet} và ĐÃ CHÉP câu lệnh. Bên pane Claude: bấm vào ô chat → Ctrl+V → Enter${H.quote_rows && H.quote_rows.length ? " (không cần kéo file báo giá)" : ", kéo file báo giá vào"}.`
-    : `Đã ghi ${H.count} việc vào sheet ${H.sheet}. Excel chặn tự chép – bấm "Chép lại câu lệnh" rồi dán vào Claude for Excel.`;
-  status(ok ? `Xong – sang pane Claude: Ctrl+V rồi Enter.`
-            : `Đã ghi ${H.count} việc vào ${H.sheet} – bấm "Chép lại câu lệnh".`, ok ? "ok" : "");
+    ? `ĐÃ CHÉP câu lệnh (${what}) – file BOQ không bị thêm sheet nào. Sang pane Claude: bấm ô chat → Ctrl+V → Enter${H.quote_count ? " (không cần file báo giá)" : ", kéo file báo giá vào"}.`
+    : `Excel chặn tự chép – bấm "Chép lại câu lệnh" rồi dán vào Claude for Excel.`;
+  status(ok ? `Đã chép câu lệnh (${what}) – sang pane Claude: Ctrl+V rồi Enter.` : `Bấm "Chép lại câu lệnh".`, ok ? "ok" : "");
 });
 
 // chép chữ vào clipboard; trả false nếu WebView chặn (không giả vờ đã chép)
@@ -853,14 +825,17 @@ $("n-copy").onclick = async () => {
 
 $("n-clean").onclick = () => guard("Đang dọn…", async () => {
   if (!S.inExcel) throw new Error("Chức năng này chạy trên file đang mở trong Excel");
-  if (!(await ask(`Xóa sheet ${HSHEET} (sheet tạm của add-in cho Claude)? Các sheet khác không bị đụng tới.`, "Xóa sheet"))) return status("Đã hủy.", "");
-  await Excel.run(async (ctx) => {
+  const has = await Excel.run(async (ctx) => {
     const ws = ctx.workbook.worksheets.getItemOrNullObject(HSHEET);
     await ctx.sync();
-    if (!ws.isNullObject) ws.delete();
+    return !ws.isNullObject;
+  });
+  if (!has) return status(`File này không có sheet ${HSHEET} – không có gì để xóa.`, "ok");
+  if (!(await ask(`Xóa sheet ${HSHEET} do bản add-in cũ tạo? Các sheet khác không bị đụng tới.`, "Xóa sheet"))) return status("Đã hủy.", "");
+  await Excel.run(async (ctx) => {
+    ctx.workbook.worksheets.getItem(HSHEET).delete();
     await ctx.sync();
   });
-  $("n-hbox").classList.add("hidden");
   status(`Đã xóa sheet ${HSHEET}.`, "ok");
 });
 

@@ -814,7 +814,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     van = byrow["Van cổng DN100"]
     H = dien_ncc.handoff({"sheets": [p, p3], "unused": [{"ref": "Bao gia!7", "desc": "Van cổng gang DN80", "price": 1200000}]},
                          skipped=["BILL 4.5!" + van["addr"]], ncc="NCC GIẢ", date="16.12", quote_name="baogia.xlsx")
-    assert H["sheet"] == "TPM_CHO_CLAUDE" and H["head"][2] == "Ô đích", H["head"]
+    assert "sheet" not in H, "18.12.2026: không tạo sheet trong BOQ CĐT"
     todo = {(r[1], r[2]): r for r in H["rows"]}
     assert ("BILL 4.5", van["addr"]) in todo and todo[("BILL 4.5", van["addr"])][6] == 1500000, "ô không tick phải chuyển cho Claude"
     assert not any(r[2] == ppr[0]["addr"] and r[1] == "BILL 4.5" for r in H["rows"]), "ô đã tick (chắc chắn) không chuyển"
@@ -822,15 +822,15 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert not any(r[1] == "BILL 4.5" and int(r[2][len(R):]) in vtp_rows for r in H["rows"] if r[2]), "không chuyển dòng vật tư phụ"
     assert any(r[3] == "Tìm giá trong báo giá" for r in H["rows"]), "dòng cùng nhóm chưa khớp phải chuyển"
     assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
-    assert H["prompt"].startswith("/dien-gia ") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
-    assert H["quote_rows"] == [] and "đính kèm" in H["prompt"], "không có danh sách báo giá -> vẫn nhắc đính kèm file"
-    # (17.12.2026) "bấm là qua thẳng Claude": toàn bộ hạng mục báo giá chép xuống sheet -> không cần kéo file báo giá
+    assert H["prompt"].startswith("/dien-gia ") and "baogia.xlsx" in H["prompt"] and "TPM_CHO_CLAUDE" not in H["prompt"], H["prompt"]
+    assert "KHÔNG tạo sheet mới" in H["prompt"] and "Ô BILL 4.5!" + van["addr"] in H["prompt"] and "Van cổng gang DN80" in H["prompt"], "việc phải nằm trong câu lệnh"
+    assert H["quote_count"] == 0 and "đính kèm" in H["prompt"], "không có danh sách báo giá -> vẫn nhắc đính kèm file"
+    # (17–18.12.2026) toàn bộ hạng mục báo giá nằm TRONG câu lệnh (không ghi sheet) -> không cần kéo file báo giá
     qi = [{"ref": "Bao gia!5", "desc": "Van cổng DN100", "unit": "cái", "qty": 7, "price": 1500000, "amount": 10500000, "brand": "ARV", "note": "đã điền"},
           {"ref": "Bao gia!7", "desc": "Van cổng gang DN80", "unit": "cái", "qty": 2, "price": 1200000, "amount": 2400000, "brand": "", "note": ""}]
     H2 = dien_ncc.handoff({"sheets": [p, p3], "unused": [], "quote_items": qi}, skipped=[], ncc="NCC GIẢ", date="16.12", quote_name="baogia.xlsx")
-    assert len(H2["quote_rows"]) == 2 and H2["quote_rows"][1][1] == "Van cổng gang DN80" and H2["quote_rows"][0][4] == 1500000, H2["quote_rows"]
-    assert all(len(r) == len(H2["head"]) for r in H2["quote_rows"]) and len(H2["quote_head"]) == len(H2["head"])
-    assert "KHÔNG cần file báo giá" in H2["prompt"] and H2["quote_title"], H2["prompt"]
+    assert H2["quote_count"] == 2 and "Bao gia!7 | Van cổng gang DN80 | cái | 2 | 1,200,000" in H2["prompt"], H2["prompt"][-400:]
+    assert "KHÔNG cần file báo giá" in H2["prompt"], H2["prompt"]
 
     # ---- (16.12.2026) bổ sung theo skill điền giá gốc (chat Claude)
     # nhãn

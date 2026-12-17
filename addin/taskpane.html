@@ -230,15 +230,14 @@
         <button class="btn primary" id="n-apply">Điền vào Excel</button>
       </div>
       <div class="sub">Phần còn lại cho Claude for Excel<button class="help-btn" title="Chuyển cho Claude" aria-label="Chuyển cho Claude">i</button></div>
-      <div class="help">Đây KHÔNG phải ô chat. Nút "Chuyển cho Claude" ghi các ô "cần xem" chưa tick, dòng cùng nhóm chưa khớp và hạng mục báo giá chưa dùng vào sheet <b>TPM_CHO_CLAUDE</b> rồi tự chép câu lệnh. Toàn bộ báo giá cũng được chép xuống cuối sheet đó, nên <b>không cần kéo file báo giá</b>. Bạn chỉ còn: sang pane <b>Claude for Excel</b> (gói claude.ai của bạn, add-in không tốn phí) → Ctrl+V → Enter. Xong bấm "Dọn sheet". Microsoft không cho add-in này tự mở hay tự gõ vào pane Claude – mẹo: để pane Claude luôn mở cạnh pane TPM.</div>
+      <div class="help">Đây KHÔNG phải ô chat. Nút "Chuyển cho Claude" chép sẵn một câu lệnh gồm các ô "cần xem" chưa tick, dòng cùng nhóm chưa khớp, hạng mục báo giá chưa dùng và <b>toàn bộ báo giá</b> – <b>không thêm sheet nào</b> vào file BOQ, không cần kéo file báo giá. Bạn sang pane <b>Claude for Excel</b> (gói claude.ai của bạn, add-in không tốn phí) → Ctrl+V → Enter. Microsoft không cho add-in này tự mở hay tự gõ vào pane Claude.</div>
       <div class="row end">
-        <button class="btn" id="n-clean">Dọn sheet TPM_CHO_CLAUDE</button>
         <button class="btn primary" id="n-handoff">Chuyển cho Claude</button>
       </div>
       <div class="hidden" id="n-hbox">
         <div class="hint" id="n-hmsg"></div>
         <ol class="hsteps"><li>Mở pane Claude (nếu chưa mở): tab <b>Home</b> hoặc <b>Add-ins</b> → nút <b>Claude</b>. Để luôn mở cạnh pane TPM thì lần sau bỏ qua bước này.</li><li>Bấm vào ô chat Claude → <b>Ctrl+V</b> → <b>Enter</b>.</li></ol>
-        <div class="row end"><button class="btn" id="n-copy">Chép lại câu lệnh</button></div>
+        <div class="row end"><button class="btn" id="n-clean" title="Chỉ xóa sheet TPM_CHO_CLAUDE do bản add-in cũ (trước 18.12.2026) tạo, nếu còn">Xóa sheet TPM_CHO_CLAUDE cũ</button><button class="btn" id="n-copy">Chép lại câu lệnh</button></div>
         <details class="prompt-box"><summary>Xem câu lệnh</summary>
           <textarea id="n-prompt" rows="5" readonly style="width:100%;font-size:12px"></textarea>
         </details>

@@ -1900,13 +1900,12 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
 
 # ------------------------------------------------------------------ chuyển phần còn lại cho Claude for Excel
 HANDOFF_SHEET = "TPM_CHO_CLAUDE"
-QUOTE_TITLE = "BÁO GIÁ – TOÀN BỘ HẠNG MỤC (add-in chép từ file báo giá)"
-QUOTE_HEAD = ["Vị trí trong báo giá", "Mô tả", "ĐVT", "SL", "Đơn giá", "Thành tiền", "Hãng", "Ghi chú", ""]
 HANDOFF_HEAD = ["STT", "Sheet", "Ô đích", "Việc cần làm", "Mô tả BOQ", "Gợi ý từ báo giá", "Giá gợi ý", "Lý do / ghi chú", "Kết quả (Claude ghi)"]
 
 
 def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
-    """Phần add-in KHÔNG tự làm -> bảng cho Claude for Excel + câu lệnh dán sẵn (chốt 16.12.2026).
+    """Phần add-in KHÔNG tự làm -> câu lệnh dán sẵn cho Claude for Excel, gồm bảng việc + toàn bộ báo giá (chốt 16.12.2026;
+    18.12.2026: KHÔNG ghi sheet vào BOQ CĐT – HANDOFF_SHEET chỉ còn để nút Dọn xóa sheet cũ của bản trước).
     skipped = địa chỉ 'Sheet!Ô' của các ô người dùng KHÔNG tick (cần xem / bỏ chọn).
     Chỉ đưa: ô cần xem chưa tick, dòng cùng nhóm với giá NCC này mà chưa khớp, hạng mục báo giá chưa dùng
     -> Claude chỉ đọc phần này (ít token), không đọc lại cả file."""
@@ -1925,20 +1924,31 @@ def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
         rows.append(["", "", "Tìm dòng BOQ cho hạng mục báo giá", "", f"{u['desc']} ({u['ref']})", u["price"],
                      "hạng mục báo giá chưa khớp dòng BOQ nào"])
     table = [[i + 1] + r + [""] for i, r in enumerate(rows)]
-    # (17.12.2026, người dùng yêu cầu "bấm là qua thẳng Claude"): chép TOÀN BỘ hạng mục báo giá xuống dưới bảng việc
-    # -> Claude for Excel đọc ngay trong sheet, không cần người dùng kéo file báo giá vào ô chat.
+    # (18.12.2026, người dùng chốt) KHÔNG tạo sheet nào trong BOQ của CĐT: mọi thứ Claude cần (bảng việc + TOÀN BỘ hạng mục
+    # báo giá) nằm ngay trong câu lệnh add-in chép sẵn – người dùng dán vào Claude for Excel, không cần đính kèm file báo giá.
     qi = plan_res.get("quote_items") or []
     qrows = [[it["ref"], it["desc"], it["unit"], it["qty"], it["price"], it["amount"], it["brand"], it["note"], ""] for it in qi]
+
+    def cell(v):
+        if v is None or v == "":
+            return ""
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return (f"{v:,}" if isinstance(v, int) else str(v)).replace("\n", " ").replace("|", "/").strip()
+
     src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name})" if quote_name else "")
-    qhint = (f" Toàn bộ {len(qrows)} hạng mục báo giá nằm ở bảng \"{QUOTE_TITLE}\" phía dưới cùng sheet – dùng bảng đó, KHÔNG cần file báo giá."
-             if qrows else " Báo giá: người dùng đính kèm file.")
-    prompt = (f"/dien-gia Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}.{qhint} "
-              f"Mỗi dòng: làm theo cột 'Việc cần làm'; ghi giá vào đúng 'Ô đích' của sheet BOQ ở cột 'Sheet' "
-              f"(ô cùng cột SUPP với nhóm, giá dạng công thức =số, nhãn \"HÃNG-dd.mm\" xanh đậm ở hàng trống ngay trên dòng giá theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
-              f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
-              f"Ghi kết quả từng dòng vào cột 'Kết quả (Claude ghi)'.")
-    return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table),
-            "quote_title": QUOTE_TITLE if qrows else "", "quote_head": QUOTE_HEAD, "quote_rows": qrows}
+    jobs = "\n".join(f"{r[0]}. " + " | ".join(x for x in (
+        f"Ô {r[1]}!{r[2]}" if r[2] else "", r[3], f"BOQ: {cell(r[4])}" if r[4] else "", f"Gợi ý: {cell(r[5])}" if r[5] else "",
+        f"Giá gợi ý: {cell(r[6])}" if r[6] not in (None, "") else "", f"Lý do: {cell(r[7])}" if r[7] else "") if x) for r in table)
+    quote = "\n".join(" | ".join(cell(x) for x in q[:8]) for q in qrows)
+    prompt = (f"/dien-gia Điền giá NCC (Phần A) theo {src} cho các VIỆC bên dưới. "
+              f"Việc có 'Ô': ghi giá vào đúng ô đó (sheet!ô); việc 'Tìm dòng BOQ…' thì tìm dòng BOQ tương ứng trong các sheet có khung, "
+              f"báo ô tìm được trước khi ghi. Giá dạng công thức =số, nhãn \"HÃNG-dd.mm\" xanh đậm ở hàng trống ngay trên dòng giá theo quy tắc skill. "
+              f"Không sửa ô nào khác, KHÔNG tạo sheet mới, không làm tròn, không nội suy (Phần G). Báo kết quả từng việc trong chat.\n\n"
+              f"VIỆC ({len(table)}):\n{jobs}"
+              + (f"\n\nBÁO GIÁ – toàn bộ {len(qrows)} hạng mục (vị trí | mô tả | ĐVT | SL | đơn giá | thành tiền | hãng | ghi chú) – "
+                 f"dùng danh sách này, KHÔNG cần file báo giá:\n{quote}" if qrows else "\n\nBáo giá: người dùng đính kèm file."))
+    return {"rows": table, "prompt": prompt, "count": len(table), "quote_count": len(qrows)}
 
 
 # ---- THÔNG TIN BÁO GIÁ (chốt 17.12.2026, người dùng yêu cầu): chọn file là tự điền Tên NCC, Ngày báo giá, Hãng ----

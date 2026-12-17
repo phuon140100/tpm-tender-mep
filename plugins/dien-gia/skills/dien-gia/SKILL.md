@@ -1,6 +1,6 @@
 ---
 name: "dien-gia"
-description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền giá NCC từ báo giá Excel/PDF vào cột SUPP – khớp theo kích thước/mã/từ khóa, nhãn HÃNG-dd.mm, giá dạng công thức, đối chiếu tổng, phụ phí; (2) \"chọn giá\" vào FROM RATE SHEET bằng tham chiếu thẳng (không MAX/ROUND); (3) hàng vật tư phụ SUMPRODUCT; (4) xử lý sheet TPM_CHO_CLAUDE do add-in TPM Tender MEP chuyển sang; (5) nội suy giá khi được yêu cầu; (6) GỬI GIÁ – hoàn thiện hồ sơ gửi Chủ đầu tư (kiểm hệ số/lỗi công thức/ROUND, số chết, xóa INDEX + ngoài vùng in, làm sạch màu, tên file HS x.xx). Dùng chung mã chon_gia.py / dien_ncc.py / gui_gia.py với add-in Excel TPM Tender MEP."
+description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền giá NCC từ báo giá Excel/PDF vào cột SUPP – khớp theo kích thước/mã/từ khóa, nhãn HÃNG-dd.mm, giá dạng công thức, đối chiếu tổng, phụ phí; (2) \"chọn giá\" vào FROM RATE SHEET bằng tham chiếu thẳng (không MAX/ROUND); (3) hàng vật tư phụ SUMPRODUCT; (4) xử lý câu lệnh \"Chuyển cho Claude\" của add-in TPM Tender MEP (không tạo sheet trong BOQ CĐT); (5) nội suy giá khi được yêu cầu; (6) GỬI GIÁ – hoàn thiện hồ sơ gửi Chủ đầu tư (kiểm hệ số/lỗi công thức/ROUND, số chết, xóa INDEX + ngoài vùng in, làm sạch màu, tên file HS x.xx). Dùng chung mã chon_gia.py / dien_ncc.py / gui_gia.py với add-in Excel TPM Tender MEP."
 ---
 
 ## When to use
@@ -8,7 +8,7 @@ description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền 
 |---|---|
 | "chọn giá" (sheet đang chọn / bill nêu tên / "tất cả") | Phần E + F, TỰ ĐỘNG, không hỏi lại |
 | "điền giá NCC", gửi báo giá Excel/PDF, "báo giá cập nhật" | Phần A (+ F, G) |
-| có sheet `TPM_CHO_CLAUDE` / dán câu lệnh "Chuyển cho Claude" của add-in | Phần A.8 |
+| dán câu lệnh "Chuyển cho Claude" của add-in (bản cũ: sheet `TPM_CHO_CLAUDE`) | Phần A.8 |
 | "điền nhân công", "rà soát lệch >25%" | làm theo mô tả người dùng, luôn áp dụng Phần F, G |
 | "nội suy giá" (nói rõ) | Phần H – KHÔNG BAO GIỜ tự nội suy khi không được yêu cầu; LUÔN HỎI ghi vào cột nào |
 | "nội suy giá cáp" (nói rõ) / add-in tick "Nội suy giá cáp" | Phần H.0 |
@@ -18,7 +18,7 @@ Phần F (vật tư phụ) và G (cấm MAX/ROUND/nội suy) áp dụng cho MỌ
 > **DÙNG CHUNG MÃ VỚI ADD-IN EXCEL "TPM Tender MEP"** (repo GitHub `phuon140100/tpm-tender-mep`). Quy tắc nằm trong `scripts/chon_gia.py` (Phần E, F, G) và `scripts/dien_ncc.py` (Phần A); add-in (tab "Điền giá") chạy CHÍNH hai file này. Khi sửa quy tắc: sửa script + mục tương ứng dưới đây, thêm phép thử `tests/checks.py`, `cd tests && npm test` (0 lỗi), đẩy lên GitHub, đóng gói lại skill (`tools/dong-goi-skill.ps1`). Không sửa quy tắc chỉ bằng lời trong SKILL.md.
 
 ## Chạy ở đâu – 3 cách, CÙNG một bộ quy tắc
-1. **Add-in TPM Tender MEP** (tab Điền giá): chạy script, người dùng tick duyệt ô "cần xem", có Hoàn tác. Phần add-in không tự làm -> nút "Chuyển cho Claude" (Phần A.8).
+1. **Add-in TPM Tender MEP** (tab Điền giá): chạy script, người dùng tick duyệt ô "cần xem", có Hoàn tác. Phần add-in không tự làm -> nút "Chuyển cho Claude" chép câu lệnh (Phần A.8, không tạo sheet).
 2. **Claude chạy được Python với file** (claude.ai có công cụ chạy mã, Claude Code): dùng script trong `scripts/` (cần `openpyxl`; PDF cần `pdfplumber` hoặc `pypdf`):
    - Chọn giá: `python chon_gia.py "<file>.xlsx" [--sheet "BILL 4.5" …|--all]` -> xem kế hoạch; thêm `--apply --out "<file mới>.xlsx"` để ghi. `--overwrite` CHỈ khi người dùng đã đồng ý ghi đè các ô `conflicts` (liệt kê ô, hỏi trước).
    - Điền giá NCC: `python dien_ncc.py "<BOQ khung>.xlsx" "<báo giá>.xlsx|.pdf" --ncc "Tên NCC" --date dd.mm [--brand HÃNG] [--discount 2] [--suffix "(VE)"] [--update] [--fee prelim] [--total 8934480000] [--sheets "04. P&D" "05. Fire"]` -> in kế hoạch JSON (`quote_info` có các CẢNH BÁO) (`check` đối chiếu tổng, `fees` phụ phí, `sheets[].writes` ô giá kèm `sure`, `labels`, `unused` hạng mục báo giá chưa khớp). Trình bày cho người dùng: số ô chắc chắn / cần xem theo sheet, danh sách ô cần xem (Ô – mô tả BOQ – dòng báo giá – giá – lý do), phụ phí (HỎI), hạng mục chưa khớp. Ghi: thêm `--apply --out "<file mới>.xlsx"` (mặc định chỉ ô chắc chắn; ô cần xem người dùng đã duyệt: `--include "BILL 4.5!X12,BILL 4.5!X14"` hoặc `--include all`).
@@ -29,7 +29,7 @@ Phần F (vật tư phụ) và G (cấm MAX/ROUND/nội suy) áp dụng cho MỌ
    c. Lập bảng đề xuất (Ô – mô tả BOQ – dòng báo giá – giá – mức chắc chắn/cần xem – lý do), HỎI phụ phí, chờ người dùng duyệt các ô "cần xem".
    d. Ghi theo A.5 (giá công thức, nhãn, định dạng). Không ghi ô nào ngoài danh sách đã báo.
    e. Đọc lại ô vừa ghi (giá + nhãn, không #REF!/#NAME?) rồi mới báo xong (A.7).
-   Khối lượng lớn: ưu tiên dùng add-in cho phần chính (không tốn token), Claude xử lý phần còn lại qua `TPM_CHO_CLAUDE`.
+   Khối lượng lớn: ưu tiên dùng add-in cho phần chính (không tốn token), Claude xử lý phần còn lại qua câu lệnh "Chuyển cho Claude" (không tạo sheet).
 
 ## Phần A – Điền giá NCC từ báo giá Excel/PDF vào SUPP (`scripts/dien_ncc.py`, chốt 16.12.2026)
 Chuẩn vận hành = skill điền giá gốc của người dùng (bản chạy trên chat Claude, cùng tài khoản) (dien_gia_core / dien_gia_excel): nhãn, công thức giá, phụ phí, báo giá cập nhật, đối chiếu tổng, đọc PDF lấy theo skill đó; bộ khớp giữ của add-in (so trên BOQ thật: ít ô "chắc chắn" sai hơn, một dòng báo giá điền được nhiều dòng BOQ). **Điền giá NCC KHÔNG ghi cột FROM RATE SHEET (MAT/LABOR rate) – việc đó là Phần E khi người dùng nói "chọn giá".**
@@ -81,7 +81,7 @@ Chuẩn vận hành = skill điền giá gốc của người dùng (bản chạ
    - Hãng của dòng báo giá khác hãng trên nhãn -> ghi chú (comment) ở ô giá "Hãng: …".
 6. **Báo lại:** câu hỏi phụ phí ở đầu (nếu có); đã đối chiếu tổng nào (số nào với số nào); số ô chắc chắn / cần xem theo sheet; địa chỉ đã ghi theo NHÓM (ô đầu – ô cuối), không liệt kê từng dòng; danh sách ô cần xem; dòng để trống và lý do; các cảnh báo (hiệu lực, MOQ, ước lượng, VAT, SL lệch); **hạng mục báo giá chưa khớp dòng BOQ nào** (tên, quy cách, đơn giá, dòng trong báo giá) để điền tay. Sau đó, nếu người dùng muốn, chạy Phần E để cập nhật MAT rate.
 7. **Xác minh trước khi báo xong:** đọc lại mọi ô giá + nhãn vừa ghi: đúng công thức, đúng cột, không #REF!/#NAME?, nhãn đúng hàng. Chỉ nói "đã đọc lại" cho phạm vi thật sự đã kiểm tra; nói rõ chưa kiểm tra viền (nếu chưa).
-8. **Sheet `TPM_CHO_CLAUDE`** (add-in nút "Chuyển cho Claude", `dien_ncc.handoff`): bảng STT, Sheet, Ô đích, Việc cần làm, Mô tả BOQ, Gợi ý từ báo giá, Giá gợi ý, Lý do, Kết quả. Gồm: ô người dùng chưa tick (cần xem), dòng cùng nhóm với giá NCC này mà chưa khớp (Ô đích = cột SUPP của nhóm), hạng mục báo giá chưa dùng. Dưới bảng việc có bảng **"BÁO GIÁ – TOÀN BỘ HẠNG MỤC"** (chốt 18.12.2026, người dùng yêu cầu bấm là sang thẳng Claude: Vị trí trong báo giá, Mô tả, ĐVT, SL, Đơn giá, Thành tiền, Hãng, Ghi chú) – Claude dùng bảng đó thay file báo giá, người dùng không cần đính kèm (chỉ khi bảng trống mới cần file). Claude CHỈ đọc sheet này (không đọc lại cả file, ít token): từng dòng làm theo "Việc cần làm", ghi giá vào đúng "Ô đích" theo A.3–A.5 (dòng "Tìm dòng BOQ…" thì tìm dòng BOQ trong các sheet có khung, báo lại ô tìm được trước khi ghi), ghi kết quả từng dòng vào cột "Kết quả (Claude ghi)". Không sửa ô nào khác. Sheet này add-in xóa bằng nút "Dọn sheet" khi người dùng xác nhận.
+8. **Câu lệnh "Chuyển cho Claude"** (add-in, `dien_ncc.handoff`; chốt 18.12.2026: **KHÔNG tạo sheet nào trong BOQ của CĐT** – bản trước ghi sheet `TPM_CHO_CLAUDE`, đã bỏ): add-in chép sẵn một câu lệnh `/dien-gia …` gồm danh sách VIỆC (ô người dùng chưa tick – cần xem, dòng cùng nhóm với giá NCC này mà chưa khớp, hạng mục báo giá chưa dùng; mỗi việc: Ô sheet!ô, việc cần làm, mô tả BOQ, gợi ý, giá gợi ý, lý do) + **toàn bộ hạng mục báo giá** (vị trí | mô tả | ĐVT | SL | đơn giá | thành tiền | hãng | ghi chú) → người dùng không cần đính kèm file báo giá. Claude làm từng việc, ghi giá vào đúng ô theo A.3–A.5 (việc "Tìm dòng BOQ…": báo ô tìm được trước khi ghi), báo kết quả trong chat. Không sửa ô nào khác, **không tạo sheet mới**. File cũ còn sheet `TPM_CHO_CLAUDE`: nút "Xóa sheet TPM_CHO_CLAUDE cũ" (hỏi trước khi xóa).
 
 ## Phần E – "Chọn giá" vào nhóm FROM RATE SHEET (MAT rate, LABOR rate)
 Cột được xác định bằng TIÊU ĐỀ (không giả định chữ cái cột): ô "FROM RATE SHEET" (MAT rate = cột đó, LABOR rate = cột kế), "UNIT RATE SELECTED" (MAT_SEL), SUPP1–7 = các cột sau FROM RATE SHEET tới trước "SUBC1", SUBC1 LABOR = cột thứ 2 của cụm SUBC1, "KHỐI LƯỢNG WEC", "ĐVT", mô tả. Với khung chuẩn hiện tại (khung-boq 14.12.2026): P/Q = FROM RATE SHEET, R:X = SUPP1–7, Z = SUBC1 LABOR, F = KL WEC, N = MAT_SEL. Nếu người dùng nói "tất cả" thì quét mọi sheet BILL x.y có nhóm FROM RATE SHEET.

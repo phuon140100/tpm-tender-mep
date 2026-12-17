@@ -368,8 +368,11 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (!/<details class="prompt-box">[\s\S]*?id="n-prompt"[\s\S]*?<\/details>/.test(html)) throw new Error("ô câu lệnh phải thu gọn trong <details>");
     if (!/KHÔNG phải ô chat/.test(html)) throw new Error("thiếu lời giải thích ô câu lệnh không phải ô chat");
     // (17.12.2026) bấm là sang thẳng Claude: chép cả báo giá vào sheet, không còn bước "kéo file báo giá"
-    if (!/H\.quote_rows/.test(ho) || /kéo file báo giá vào\.`/.test(ho)) throw new Error("Chuyển cho Claude phải ghi bảng báo giá xuống sheet");
-    if (!/không cần kéo file báo giá/.test(html)) throw new Error("hướng dẫn phải nói không cần kéo file báo giá");
+    // (18.12.2026, người dùng chốt) KHÔNG tự tạo sheet trong BOQ của CĐT – việc + báo giá nằm trong câu lệnh
+    if (/worksheets\.add\(/.test(ho)) throw new Error("Chuyển cho Claude không được tạo sheet trong BOQ CĐT");
+    if (/worksheets\.add\(/.test(app.replace(/\/\/[^\n]*/g, ""))) throw new Error("add-in không được tự thêm sheet bằng Office.js (khung INDEX/RATE do Python dựng)");
+    if (!/H\.quote_count/.test(ho)) throw new Error("Chuyển cho Claude phải báo số hạng mục báo giá trong câu lệnh");
+    if (!/không cần kéo file báo giá/.test(html) || !/không thêm sheet nào/.test(html)) throw new Error("hướng dẫn phải nói không thêm sheet, không cần kéo file báo giá");
     // (17.12.2026) Tạo khung + Gửi giá chỉ dùng FILE ĐANG MỞ, nút đầu là nút mũi tên #002 (magbtn.mjs)
     for (const tab of ["tab-khung", "tab-gui"]) {
       const sec = html.slice(html.indexOf(`id="${tab}"`), html.indexOf("</main>", html.indexOf(`id="${tab}"`)));
