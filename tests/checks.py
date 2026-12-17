@@ -732,7 +732,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     # (16.12.2026, theo skill điền giá gốc (chat Claude)) nhãn HÃNG-dd.mm ở hàng KHÔNG phải dòng hạng mục, ngay trên dòng giá;
     # giá ghi dạng công thức =số (không ROUND)
     assert p["labels"] and all(re.fullmatch(r"[^-]+-16\.12", l["text"]) for l in p["labels"]), p["labels"]
-    assert any(l["text"] == "HÃNG A-16.12" for l in p["labels"]), p["labels"]
+    assert any(l["text"] == "NCC GIẢ/HÃNG A-16.12" for l in p["labels"]), p["labels"]   # 17.12.2026: NCC khác hãng -> NCC/HÃNG-dd.mm
     assert all(l["addr"].startswith(R) for l in p["labels"]), p["labels"]
     U = cols["unit"]
     for l in p["labels"]:
@@ -827,6 +827,26 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(l["addr"] == lab["addr"] and l["overwrite"] for l in pu["labels"]), pu["labels"]
     pn = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A"})
     assert not any(w["addr"] in lab["for"] for w in pn["writes"]), "không chọn cập nhật -> không ghi đè cột cũ"
+    # (17.12.2026) nhãn cũ viết tên NCC khác cách (tên liền / tên miền email) vẫn nhận ra cột cũ; nhãn đại lý = NCC/HÃNG-dd.mm
+    ws2[lab["addr"]] = "ALPHABETA-01.12"
+    pa = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "ABT", "16.12",
+                             {"brand": "HÃNG A", "update": True, "aliases": ["ALPHA BETA TRADING", "ALPHABETA"]})
+    wa = [w for w in pa["writes"] if w["addr"] in lab["for"]]
+    assert wa and all(w["overwrite"] for w in wa), (wa, pa["info"])
+    la = [l for l in pa["labels"] if l["addr"] == lab["addr"]]
+    assert la and la[0]["overwrite"] and la[0]["text"] == "ABT/HÃNG A-16.12", la
+    assert dien_ncc.label_owner("ALPHABETA-01.12", "ABT", "HÃNG A", ["ALPHA BETA TRADING"]) == "ncc", "chữ cái đầu ALPHA BETA TRADING = ABT"
+    assert dien_ncc.label_owner("ABT/ HÃNG A-01.12", "ABT", "HÃNG A") == "ncc"
+    assert dien_ncc.label_owner("OMEGA/HÃNG A-01.12", "ABT", "HÃNG A") is None, "nhãn của NCC khác cùng hãng: không đè"
+    assert dien_ncc.label_owner("HÃNG A-01.12", "ABT", "HÃNG A") == "brand"
+    ws2[lab["addr"]] = "OMEGA/HÃNG A-01.12"
+    po = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "ABT", "16.12", {"brand": "HÃNG A", "update": True})
+    assert not any(w["addr"] in lab["for"] for w in po["writes"]), "cột của NCC khác cùng hãng không bị ghi đè"
+    assert dien_ncc.make_label("HÃNG A", "08.12", "ABT") == "ABT/HÃNG A-08.12"
+    assert dien_ncc.make_label("HÃNG A", "08.12", "HÃNG A VIỆT NAM") == "HÃNG A-08.12", "NCC chính là hãng: chỉ ghi hãng"
+    assert dien_ncc.make_label("HÃNG A", "08.12", "") == "HÃNG A-08.12"
+    M2 = dien_ncc.quote_meta(["Kính gửi: GAMMA JSC", "CÔNG TY TNHH THƯƠNG MẠI ALPHA BETA", "Email: sales@alphabeta.vn"], [], "bg.xlsx")
+    assert "ALPHABETA" in M2["aliases"] and "ALPHA BETA" in M2["aliases"], M2
     # (16.12.2026, file DIEN GIA.txt) cảnh báo báo giá + phụ phí kiểm định + tổng người dùng nhập
     W_ = dien_ncc.quote_warnings(["Báo giá có hiệu lực 30 ngày", "Đơn giá chưa gồm VAT 8%", "Thuế VAT 10%", "MOQ: 100 m", "Giá ước lượng"])
     assert len(W_) == 4 and any("VAT ghi mâu thuẫn" in x for x in W_), W_

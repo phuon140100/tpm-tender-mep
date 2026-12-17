@@ -937,11 +937,56 @@ def short_date(date):
     return f"{int(m.group(1)):02d}.{int(m.group(2)):02d}" if m else str(date or "").strip()
 
 
+def _cpt(s):
+    """'Alpha Beta' / 'ALPHABETA' / 'alpha-beta' -> 'alphabeta' (so tên NCC/hãng không phân biệt dấu, khoảng trắng)."""
+    return re.sub(r"[^a-z0-9]", "", norm(str(s or "")))
+
+
+def _distinct_ncc(ncc, brand):
+    """NCC là đại lý/nhà phân phối khác hãng (NCC ABT bán hãng HANGX) -> True ; NCC chính là hãng (HANGX / HANGX VIỆT NAM) -> False."""
+    a, b = _cpt(ncc), _cpt(brand)
+    return bool(a and b and a not in b and b not in a)
+
+
+def _label_parts(text):
+    """'ABT/ HANGX-08.12(2%)(VE)' -> ['abt', 'hangx'] ; 'ALPHABETA-08.12' -> ['alphabeta']."""
+    t = re.split(r"\s*-\s*\d{1,2}[./]\d{1,2}", str(text or ""))[0]
+    return [p for p in (_cpt(x) for x in t.split("/")) if p]
+
+
+def _ncc_names(ncc, aliases=()):
+    """Các cách viết tên của NCC này: tên gõ, tên đọc từ báo giá (tên công ty, tên miền email), chữ cái đầu (ALPHA BETA TRADING -> ABT)."""
+    out = set()
+    for a in [ncc, *(aliases or ())]:
+        if not a:
+            continue
+        out.add(_cpt(a))
+        w = [x for x in re.split(r"[^a-z0-9]+", norm(str(a))) if x]
+        if len(w) >= 2:
+            out.add("".join(x[0] for x in w))
+    return {x for x in out if len(x) >= 2}
+
+
+def label_owner(text, ncc, brand, aliases=()):
+    """Nhãn cũ thuộc NCC này? 'ncc' = có tên NCC (mọi cách viết) ; 'brand' = nhãn chỉ ghi hãng, không có NCC khác ; None."""
+    parts = _label_parts(text)
+    if not parts:
+        return None
+    names = _ncc_names(ncc, aliases)
+    if any(p in names or any(min(len(p), len(n)) >= 5 and (p.startswith(n) or n.startswith(p)) for n in names) for p in parts):
+        return "ncc"                                 # ALPHABETA ~ ALPHA BETA TRADING (tên ngắn >= 5 chữ mới so đầu chuỗi)
+    b = _cpt(brand)
+    if b and len(parts) == 1 and parts[0] == b:
+        return "brand"
+    return None
+
+
 def make_label(brand, date, ncc="", multi=False, discount=None, suffix=""):
-    """Nhãn NCC: HÃNG-dd.mm ; >=2 NCC cùng hãng -> NCC/HÃNG-dd.mm ; chiết khấu (chỉ khi người dùng nêu) -> đuôi (2%) ;
+    """Nhãn NCC: HÃNG-dd.mm ; NCC là đại lý khác hãng (NCC ABT bán hãng HANGX) hoặc >=2 NCC cùng hãng -> NCC/HÃNG-dd.mm (chốt 17.12.2026,
+    theo BOQ người dùng điền bằng skill: ABT/HANGX-08.12) ; chiết khấu (chỉ khi người dùng nêu) -> đuôi (2%) ;
     hậu tố (VE) nếu có."""
     lab = f"{str(brand).strip().upper()}-{short_date(date)}"
-    if multi and ncc and norm(ncc) != norm(brand):
+    if ncc and (multi or _distinct_ncc(ncc, brand)) and norm(ncc) != norm(brand):
         lab = f"{str(ncc).strip().upper()}/{lab}"
     if discount not in (None, "", 0):
         lab += f"({float(str(discount).replace(',', '.')):g}%)"
@@ -1163,6 +1208,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
         cur["rows"].append((r, str(desc or ""), head_txt))
     groups.append(cur)
     keys = [k for k in (norm(ncc), norm(opts.get("brand") or "")) if k]
+    ubrand, aliases = (opts.get("brand") or "").strip(), opts.get("aliases") or ()
 
     for gr in groups:
         hits = []
@@ -1228,11 +1274,10 @@ def plan_sheet(g, items, ncc, date, opts=None):
 
         label_rows = [r for r in range(lo, hi + 1) if not item_row(r)]
         col, overwrite = None, False
-        if opts.get("update") and keys:              # báo giá cập nhật: cột đã có nhãn của NCC/hãng này
-            for c in supp:
-                if any(isinstance(g.value(r, c), str) and any(k in norm(g.value(r, c)) for k in keys) for r in label_rows):
-                    col, overwrite = c, True
-                    break
+        if opts.get("update") and keys:              # báo giá cập nhật: cột đã có nhãn của NCC này (mọi cách viết tên), không thì nhãn chỉ ghi hãng
+            own = {c: {label_owner(g.value(r, c), ncc, ubrand, aliases) for r in label_rows if isinstance(g.value(r, c), str)} for c in supp}
+            col = next((c for c in supp if "ncc" in own[c]), None) or next((c for c in supp if "brand" in own[c]), None)
+            overwrite = col is not None
             if col is None:
                 out["info"].append(f"Nhóm dòng {lo}–{hi}: chưa có cột của {ncc} – ghi vào cột SUPP trống mới")
         if col is None:                              # SUPP thấp nhất trống ở MỌI dòng hạng mục của nhóm + ô tiêu đề nhóm
@@ -1321,7 +1366,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
             a = f"{L}{x}"
             if a not in labels:
                 cur_v = g.formula(x, col) or g.value(x, col)
-                ow = overwrite and isinstance(cur_v, str) and any(k in norm(cur_v) for k in keys)
+                ow = overwrite and isinstance(cur_v, str) and label_owner(cur_v, ncc, ubrand, aliases) is not None
                 if cur_v is not None and not ow:
                     out["info"].append(f"{a}: ô nhãn đã có dữ liệu – không ghi nhãn")
                     labels[a] = None
@@ -1557,6 +1602,13 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     if opts.get("total"):
         totals = list(totals) + [float(opts["total"])]   # tổng báo giá người dùng nêu (báo giá không ghi dòng tổng)
     chk = reconcile(items, totals)
+    if opts.get("update") and not opts.get("aliases"):   # báo giá cập nhật: tên NCC đọc từ báo giá để nhận lại cột cũ
+        try:
+            heads = ([x for pg in pdf_pages[:2] for x in pg if str(x).strip() != OCR_MARK] if pdf_pages is not None
+                     else [x for x in quote_heads(quote_path) if x] if quote_path else [])
+            opts["aliases"] = quote_meta(heads, items, os.path.basename(str(quote_path or "")))["aliases"]
+        except Exception:
+            opts["aliases"] = []
     res = [plan_sheet(g, items, ncc, date, opts) for g in grids]   # sheet: snapshot add-in (dict) hoặc OpenpyxlGrid (skill)
     res = [p for p in res if p["ok"]]
     # (4) DÒNG TRÙNG TÊN – GHÉP THEO THỨ TỰ (chốt 16.12.2026, soát BOQ thật): báo giá có nhiều dòng cùng mô tả khác giá
@@ -1850,6 +1902,10 @@ def quote_meta(lines, items=None, name=""):
         comp = _domain_name(dom)
         out["why"]["ncc"] = "email @" + dom
     out["ncc"] = comp or ""
+    # mọi cách viết tên bên báo giá (để báo giá cập nhật nhận lại cột cũ dù nhãn cũ viết khác: ALPHABETA / ABT / ALPHA BETA)
+    out["aliases"] = list(dict.fromkeys([c[0] for c in cands if not c[2]] + [comp or ""]
+                                        + [_domain_name(d) for d, _ in send_dom.most_common(3) if d not in recip_dom and d not in _FREEMAIL]))
+    out["aliases"] = [a for a in out["aliases"] if a]
     # ngày báo giá: ô/dòng có "ngày / date" (bỏ hiệu lực / valid / giao hàng) > ngày khác ở phần đầu > tên file
     best = None
     for k, sg in segs:
