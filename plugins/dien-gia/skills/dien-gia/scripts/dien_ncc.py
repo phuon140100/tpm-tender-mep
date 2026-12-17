@@ -1888,13 +1888,20 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
                     w["sure"], w["why"] = False, "báo giá nhiều phương án" + (", " + w["why"] if w["why"] else "")
     unused = [{"ref": it["ref"], "desc": it["desc"][:90], "price": it["price"]} for it in items
               if not it.get("_used") and not it.get("fee")]
-    return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused, "check": chk,
+    quote_items = [{"ref": it.get("ref", ""), "desc": str(it.get("desc") or it.get("text") or "")[:240], "unit": it.get("unit") or "",
+                    "qty": it.get("qty"), "price": it.get("price"), "amount": it.get("amount"), "brand": item_brand(it) or "",
+                    "note": ", ".join(x for x in ("phụ phí" if it.get("fee") else "", "phụ kiện cộng vào hạng mục khác" if it.get("acc_of") is not None else "",
+                                                   "đọc OCR" if it.get("ocr") else "", "đã điền" if it.get("_used") else "") if x)}
+                   for it in items]
+    return {"version": VERSION, "items": len(items), "quote_info": qinfo, "unused": unused, "check": chk, "quote_items": quote_items,
             "fees": fee_rows,
             "fee_total": fee_total, "fee_mode": opts.get("fee") or "", "factor": factor, "goods": goods,
             "numfmt": NUMFMT, "sheets": res}
 
 # ------------------------------------------------------------------ chuyển phần còn lại cho Claude for Excel
 HANDOFF_SHEET = "TPM_CHO_CLAUDE"
+QUOTE_TITLE = "BÁO GIÁ – TOÀN BỘ HẠNG MỤC (add-in chép từ file báo giá)"
+QUOTE_HEAD = ["Vị trí trong báo giá", "Mô tả", "ĐVT", "SL", "Đơn giá", "Thành tiền", "Hãng", "Ghi chú", ""]
 HANDOFF_HEAD = ["STT", "Sheet", "Ô đích", "Việc cần làm", "Mô tả BOQ", "Gợi ý từ báo giá", "Giá gợi ý", "Lý do / ghi chú", "Kết quả (Claude ghi)"]
 
 
@@ -1918,13 +1925,20 @@ def handoff(plan_res, skipped=(), ncc="", date="", quote_name=""):
         rows.append(["", "", "Tìm dòng BOQ cho hạng mục báo giá", "", f"{u['desc']} ({u['ref']})", u["price"],
                      "hạng mục báo giá chưa khớp dòng BOQ nào"])
     table = [[i + 1] + r + [""] for i, r in enumerate(rows)]
-    src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name} – đính kèm)" if quote_name else "")
-    prompt = (f"/dien-gia Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}. "
+    # (17.12.2026, người dùng yêu cầu "bấm là qua thẳng Claude"): chép TOÀN BỘ hạng mục báo giá xuống dưới bảng việc
+    # -> Claude for Excel đọc ngay trong sheet, không cần người dùng kéo file báo giá vào ô chat.
+    qi = plan_res.get("quote_items") or []
+    qrows = [[it["ref"], it["desc"], it["unit"], it["qty"], it["price"], it["amount"], it["brand"], it["note"], ""] for it in qi]
+    src = f"báo giá {ncc}" + (f" ngày {date}" if date else "") + (f" (file {quote_name})" if quote_name else "")
+    qhint = (f" Toàn bộ {len(qrows)} hạng mục báo giá nằm ở bảng \"{QUOTE_TITLE}\" phía dưới cùng sheet – dùng bảng đó, KHÔNG cần file báo giá."
+             if qrows else " Báo giá: người dùng đính kèm file.")
+    prompt = (f"/dien-gia Điền giá NCC (Phần A) cho các dòng trong sheet {HANDOFF_SHEET} theo {src}.{qhint} "
               f"Mỗi dòng: làm theo cột 'Việc cần làm'; ghi giá vào đúng 'Ô đích' của sheet BOQ ở cột 'Sheet' "
               f"(ô cùng cột SUPP với nhóm, giá dạng công thức =số, nhãn \"HÃNG-dd.mm\" xanh đậm ở hàng trống ngay trên dòng giá theo quy tắc skill); dòng 'Tìm dòng BOQ…' thì tìm dòng BOQ "
               f"tương ứng trong các sheet có khung. Không sửa ô nào khác, không làm tròn, không nội suy (Phần G). "
               f"Ghi kết quả từng dòng vào cột 'Kết quả (Claude ghi)'.")
-    return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table)}
+    return {"sheet": HANDOFF_SHEET, "head": HANDOFF_HEAD, "rows": table, "prompt": prompt, "count": len(table),
+            "quote_title": QUOTE_TITLE if qrows else "", "quote_head": QUOTE_HEAD, "quote_rows": qrows}
 
 
 # ---- THÔNG TIN BÁO GIÁ (chốt 17.12.2026, người dùng yêu cầu): chọn file là tự điền Tên NCC, Ngày báo giá, Hãng ----

@@ -809,6 +809,17 @@ $("n-handoff").onclick = () => guard("Đang lập danh sách cho Claude…", asy
     rg.format.autofitColumns();
     ws.getRange("E:F").format.columnWidth = 260;
     ws.getRange("E:F").format.wrapText = true;
+    if (H.quote_rows && H.quote_rows.length) {             // toàn bộ báo giá ở dưới: Claude không cần file đính kèm
+      const top = data.length + 2, W = H.head.length;
+      const pad = (r) => Array.from({ length: W }, (_, i) => (r[i] === null || r[i] === undefined ? "" : r[i]));
+      const qd = [pad([H.quote_title]), pad(H.quote_head), ...H.quote_rows.map(pad)];
+      ws.getRangeByIndexes(top, 0, qd.length, W).values = qd;
+      const t = ws.getRangeByIndexes(top, 0, 2, W);
+      t.format.font.bold = true;
+      t.format.fill.color = "#DDEBF7";
+      ws.getRangeByIndexes(top + 2, 4, qd.length - 2, 2).numberFormat = Array.from({ length: qd.length - 2 }, () => ["#,##0", "#,##0"]);
+    }
+    ws.getRange("A1").select();
     ws.activate();
     await ctx.sync();
   });
@@ -816,9 +827,9 @@ $("n-handoff").onclick = () => guard("Đang lập danh sách cho Claude…", asy
   $("n-hbox").classList.remove("hidden");
   const ok = await copyText(H.prompt);
   $("n-hmsg").textContent = ok
-    ? `Đã ghi ${H.count} việc vào sheet ${H.sheet} và ĐÃ CHÉP câu lệnh – dán (Ctrl+V) vào ô chat Claude for Excel, kéo file báo giá vào.`
+    ? `Đã ghi ${H.count} việc${H.quote_rows && H.quote_rows.length ? ` + ${H.quote_rows.length} hạng mục báo giá` : ""} vào sheet ${H.sheet} và ĐÃ CHÉP câu lệnh. Bên pane Claude: bấm vào ô chat → Ctrl+V → Enter${H.quote_rows && H.quote_rows.length ? " (không cần kéo file báo giá)" : ", kéo file báo giá vào"}.`
     : `Đã ghi ${H.count} việc vào sheet ${H.sheet}. Excel chặn tự chép – bấm "Chép lại câu lệnh" rồi dán vào Claude for Excel.`;
-  status(ok ? `Đã ghi ${H.count} việc vào ${H.sheet}, câu lệnh đã chép – dán sang Claude for Excel.`
+  status(ok ? `Xong – sang pane Claude: Ctrl+V rồi Enter.`
             : `Đã ghi ${H.count} việc vào ${H.sheet} – bấm "Chép lại câu lệnh".`, ok ? "ok" : "");
 });
 

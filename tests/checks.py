@@ -823,6 +823,14 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert any(r[3] == "Tìm giá trong báo giá" for r in H["rows"]), "dòng cùng nhóm chưa khớp phải chuyển"
     assert any("Van cổng gang DN80" in r[5] for r in H["rows"]), "hạng mục báo giá chưa dùng phải chuyển"
     assert H["prompt"].startswith("/dien-gia ") and "TPM_CHO_CLAUDE" in H["prompt"] and "baogia.xlsx" in H["prompt"], H["prompt"]
+    assert H["quote_rows"] == [] and "đính kèm" in H["prompt"], "không có danh sách báo giá -> vẫn nhắc đính kèm file"
+    # (17.12.2026) "bấm là qua thẳng Claude": toàn bộ hạng mục báo giá chép xuống sheet -> không cần kéo file báo giá
+    qi = [{"ref": "Bao gia!5", "desc": "Van cổng DN100", "unit": "cái", "qty": 7, "price": 1500000, "amount": 10500000, "brand": "ARV", "note": "đã điền"},
+          {"ref": "Bao gia!7", "desc": "Van cổng gang DN80", "unit": "cái", "qty": 2, "price": 1200000, "amount": 2400000, "brand": "", "note": ""}]
+    H2 = dien_ncc.handoff({"sheets": [p, p3], "unused": [], "quote_items": qi}, skipped=[], ncc="NCC GIẢ", date="16.12", quote_name="baogia.xlsx")
+    assert len(H2["quote_rows"]) == 2 and H2["quote_rows"][1][1] == "Van cổng gang DN80" and H2["quote_rows"][0][4] == 1500000, H2["quote_rows"]
+    assert all(len(r) == len(H2["head"]) for r in H2["quote_rows"]) and len(H2["quote_head"]) == len(H2["head"])
+    assert "KHÔNG cần file báo giá" in H2["prompt"] and H2["quote_title"], H2["prompt"]
 
     # ---- (16.12.2026) bổ sung theo skill điền giá gốc (chat Claude)
     # nhãn
@@ -858,6 +866,7 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
                  "1 DN25 m 100 25.000 2.500.000", "2 Van cổng DN100 cái 2 1 500.000 3.000.000",
                  "3 Phí vận chuyển lô 1 500.000 500.000", f"Tổng cộng: {total}", "Thuế VAT 10% 600.000"], []]
     P = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"}, pdf("6.000.000"))
+    assert P["quote_items"] and len(P["quote_items"]) == P["items"] and all("desc" in q and "price" in q for q in P["quote_items"]), "kết quả khớp phải kèm toàn bộ hạng mục báo giá (Chuyển cho Claude)"
     assert P["items"] == 3 and P["check"]["ok"] is True, P["check"]
     assert any("không có chữ" in x for x in P["quote_info"]), "trang PDF scan phải báo"
     assert P["fee_total"] == 500000 and P["factor"] == 1.09, (P["fee_total"], P["factor"], P["goods"])
