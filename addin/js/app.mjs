@@ -177,6 +177,7 @@ async function loadBoq(bytes, name, fromOpen = false) {
   }
   S.bytes = bytes; S.fileName = name; S.result = null; S.fromOpen = fromOpen;   // fromOpen: được phép ghi khung thẳng vào file đang mở
   $("k-fileinfo").innerHTML = `Đang dùng: <b>${esc(name)}</b> (${(bytes.length / 1048576).toFixed(1)} MB)`;
+  UI && UI.refreshFileBar(`đã đọc ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`);
   S.scan = scan;
   S.roles = defaultRoles(S.scan);
   renderFactors();
@@ -857,6 +858,7 @@ const SG = { bytes: null, name: "", rep: null, out: null };
 async function guiCheck(bytes, name) {
   SG.bytes = bytes; SG.name = name; SG.out = null;
   $("s-fileinfo").textContent = name;
+  UI && UI.refreshFileBar(`đã đọc ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`);
   SG.rep = await py("gui_check", { bytes, name });
   renderGui();
 }
@@ -988,7 +990,10 @@ async function widenPane() {
     }
   } catch { /* Excel cũ không hỗ trợ: bố cục vẫn co giãn theo pane */ }
 }
-if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); warmUp(); });
+// giao diện (thanh bước, dải file, giao diện tối) – js/ui.mjs, lỗi nạp không làm hỏng add-in
+let UI = null;
+const uiReady = import("./ui.mjs" + QV).then((m) => { UI = m; m.initUi(); }).catch((e) => console.warn("Không nạp được ui.mjs:", e));
+if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); uiReady.then(() => UI && (UI.applyTheme(), UI.refreshFileBar())); warmUp(); });
 else warmUp();
 // Chế độ gỡ lỗi khi xem ngoài Excel (?debug): cho phép nạp file mẫu bằng script
 if (location.search.includes("debug")) window.__tpm = { S, loadBoq, py, renderPlan, renderNcc, guiCheck };

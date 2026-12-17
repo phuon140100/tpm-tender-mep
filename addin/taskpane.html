@@ -31,11 +31,16 @@
       <button class="tab" data-tab="gui">Gửi giá</button>
       <button class="tab" data-tab="info">Hướng dẫn</button>
     </nav>
+    <div id="filebar" class="filebar" title="File Excel đang mở – add-in đọc bản đã Lưu gần nhất"><i></i><span id="fb-name">Chưa mở file</span><em id="fb-state"></em></div>
   </header>
   <div id="status" class="status hidden"></div>
 
   <!-- ===================== TẠO KHUNG (skill khung-boq) ===================== -->
   <main id="tab-khung" class="pane">
+    <ol class="stepper" id="k-stepper" aria-label="Các bước tạo khung">
+      <li data-s="k-step1"><b>1</b><span>File</span></li><li data-s="k-step2"><b>2</b><span>Dự án</span></li>
+      <li data-s="k-step3"><b>3</b><span>Sheet</span></li><li data-s="k-step4"><b>4</b><span>Tùy chọn</span></li>
+    </ol>
     <section class="card" id="k-step1">
       <h2><span class="n">1</span> File BOQ của Chủ đầu tư<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
       <div class="help">Add-in đọc file BOQ <b>đang mở</b> trong Excel (bản đã Lưu gần nhất – nhớ Ctrl+S trước) và dựng khung làm giá MEP, ghi thẳng vào file đó. File trên ổ đĩa chỉ đổi khi bạn bấm Lưu.</div>
@@ -104,7 +109,7 @@
         </label>
       </details>
       <div id="k-errors" class="err hidden"></div>
-      <div class="row end"><button class="btn primary big" id="k-build">Dựng khung</button></div>
+      <div class="row end" id="k-buildrow"><button class="btn primary big" id="k-build">Dựng khung</button></div>
     </section>
 
     <section class="card hidden" id="k-result">
@@ -150,7 +155,7 @@
         <span class="namebox"><input id="s-name"><button class="ibtn" id="s-copyname" title="Chép tên file" aria-label="Chép tên file">⧉</button></span>
       </label>
       <details class="opts"><summary>Tùy chọn</summary><div id="s-opts"></div></details>
-      <div class="row end"><button class="btn primary" id="s-final" disabled>Tạo file gửi</button></div>
+      <div class="row end stick"><button class="btn primary" id="s-final" disabled>Tạo file gửi</button></div>
       <div id="s-done" class="hidden">
         <div id="s-donemsg"></div>
         <div class="row end">
@@ -200,17 +205,22 @@
       <div class="grid2">
         <label>Tên NCC (trên nhãn)<input id="n-ncc" placeholder="VD: NCC A"></label>
         <label>Ngày báo giá (dd.mm)<input id="n-date"></label>
-        <label>Hãng (khi báo giá không ghi hãng)<input id="n-brand" placeholder="Trống: nhãn tự theo hãng từng hạng mục"></label>
-        <label>Chiết khấu % (chỉ khi báo giá nêu)<input id="n-disc" placeholder="VD: 2"></label>
-        <label>Hậu tố nhãn<input id="n-suffix" placeholder="VD: (VE)"></label>
-        <label title="Chỉ dùng khi báo giá tính bằng ngoại tệ (USD/EUR…): giá ghi =giá*tỷ giá">Tỷ giá (báo giá ngoại tệ)<input id="n-rate" placeholder="VD: 26200"></label>
-        <label title="Hệ số bạn muốn nhân thêm vào giá (VD giá CIF -> giá về kho). Trống = không nhân">Hệ số nhân thêm<input id="n-mult" placeholder="VD: 1.69"></label>
+        <label>Hãng (khi báo giá không ghi hãng)<input id="n-brand" placeholder="Trống: theo hãng từng hạng mục"></label>
         <label>Phụ phí (vận chuyển, bốc xếp…)<select id="n-fee"><option value="">Chưa chọn – ghi giá gốc</option><option value="prelim">Nhân hệ số PRELIM</option></select></label>
+      </div>
+      <!-- Nâng cao: ô ít dùng (người dùng chốt 17.12.2026 – ô Hãng dùng nhiều nên giữ ở ngoài) -->
+      <details class="opts adv" id="n-adv"><summary>Nâng cao <span class="muted small">chiết khấu, tỷ giá, hệ số nhân, hậu tố, cập nhật, nội suy</span></summary><div>
+      <div class="grid2">
+        <label>Chiết khấu % (chỉ khi báo giá nêu)<input id="n-disc" placeholder="VD: 2"></label>
+        <label title="Chỉ dùng khi báo giá tính bằng ngoại tệ (USD/EUR…): giá ghi =giá*tỷ giá">Tỷ giá (ngoại tệ)<input id="n-rate" placeholder="VD: 26200"></label>
+        <label title="Hệ số bạn muốn nhân thêm vào giá (VD giá CIF -> giá về kho). Trống = không nhân">Hệ số nhân thêm<input id="n-mult" placeholder="VD: 1.69"></label>
+        <label>Hậu tố nhãn<input id="n-suffix" placeholder="VD: (VE)"></label>
       </div>
       <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ</label>
       <label class="radio" title="Chỉ khi bạn cần: cáp BOQ không có đúng cỡ trong báo giá -> nội suy theo số lõi (cùng tiết diện), rồi theo tiết diện giữa 2 cỡ kẹp hai bên, cùng loại cáp, không ngoại suy. Ô nội suy chữ ĐỎ, công thức hiện cách tính."><input type="checkbox" id="n-ncap"> Nội suy giá cáp (chỉ khi cần) – ô nội suy ghi chữ đỏ</label>
       <label id="n-ncol-w" class="hidden">Điền giá nội suy vào cột nào? <b>NCC</b> = cột của NCC có giá dùng để nội suy (ưu tiên, chung nhãn NCC). Cột khác: gõ chữ cột VD <b>V</b> hoặc <b>SUPP5</b><input id="n-ncol" value="NCC" placeholder="Bắt buộc khi nội suy"></label>
-      <div class="row end"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>
+      </div></details>
+      <div class="row end stick"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>
     </section>
     <section class="card hidden" id="n-result">
       <div id="n-summary"></div>

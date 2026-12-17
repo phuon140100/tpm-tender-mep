@@ -380,6 +380,14 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     // (17.12.2026) chống nhấp nháy nút thô lúc mở pane: HTML ẩn .u002 trước, style.css (bản mới) mới hiện lại
     if (!/<style>\.u002\{display:none\}<\/style>[\s\S]*id="css0"/.test(html) || !/\.u002\{[^}]*display:grid/.test(css)) throw new Error("thiếu chống nhấp nháy nút #002");
     if (!/import\("\.\/magbtn\.mjs" \+ QV\)\.then\([\s\S]{0,80}\.catch\(/.test(app)) throw new Error("nạp magbtn.mjs phải có .catch (không chặn add-in)");
+    // (17.12.2026) giao diện kiểu Apple: ui.mjs nạp không chặn; dải file; thanh bước; Nâng cao giữ ô Hãng ở ngoài; giao diện tối
+    if (!/import\("\.\/ui\.mjs" \+ QV\)\.then\([\s\S]{0,80}\.catch\(/.test(app)) throw new Error("nạp ui.mjs phải có .catch");
+    if (!/id="filebar"/.test(html) || !/id="k-stepper"/.test(html)) throw new Error("thiếu dải file / thanh bước");
+    const adv = (html.match(/<details[^>]*id="n-adv"[\s\S]*?<\/details>/) || [""])[0];
+    for (const id of ["n-disc", "n-rate", "n-mult", "n-suffix", "n-upd", "n-ncap"]) if (!adv.includes(`id="${id}"`)) throw new Error("Nâng cao thiếu " + id);
+    if (adv.includes(`id="n-brand"`) || adv.includes(`id="n-ncc"`) || adv.includes(`id="n-fee"`)) throw new Error("Hãng/NCC/Phụ phí phải ở ngoài Nâng cao (người dùng chốt)");
+    if (!/html\[data-theme="dark"\]\s*\{[^}]*--card/.test(css)) throw new Error("thiếu bộ màu giao diện tối");
+    if (/[;{]\s*background:\s*#fff;/.test(css.split("/* Nút mũi tên")[0])) throw new Error("CSS nền còn mã màu trắng cứng – dùng biến để có giao diện tối");
     if (/Chọn file BOQ/.test(app)) throw new Error("còn lời nhắc dùng \"Chọn file BOQ\" đã bỏ");
     ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối, Chuyển cho Claude tự chép câu lệnh`);
   } catch (e) { bad("giao diện add-in", e); }
