@@ -199,3 +199,17 @@ label.btn.disabled { opacity: .45; pointer-events: none; }
 .prompt-box summary { cursor: pointer; color: var(--muted, #666); }
 .prompt-box textarea { margin-top: 4px; }
 
+
+/* Gửi giá: các mục kiểm tra gập/mở, danh sách ô bấm được */
+.gblock { border: 1px solid #e1e1e1; border-radius: 6px; margin: 6px 0; background: #fff; }
+.gblock > summary { cursor: pointer; padding: 6px 8px; font-weight: 600; list-style: none; display: flex; gap: 6px; align-items: center; }
+.gblock > summary::-webkit-details-marker { display: none; }
+.gblock > div { padding: 0 8px 8px; font-size: 12px; }
+.gblock .gi { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; align-items: center; justify-content: center; font-size: 11px; color: #fff; background: var(--b); flex: none; }
+.gblock.ok .gi { background: var(--g); } .gblock.warn .gi { background: var(--o); } .gblock.bad .gi { background: var(--r); }
+.glist { margin: 4px 0; padding-left: 16px; max-height: 180px; overflow: auto; font-size: 12px; }
+.glist li.it { cursor: pointer; } .glist li.it:hover { background: var(--b2); }
+.gtab { border-collapse: collapse; width: 100%; font-size: 12px; margin: 4px 0; }
+.gtab th, .gtab td { border-bottom: 1px solid #eee; padding: 3px 4px; text-align: left; word-break: break-word; }
+label.check { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; font-size: 13px; }
+label.check input { margin-top: 2px; }

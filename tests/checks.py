@@ -1184,3 +1184,69 @@ def check_pdf(pages_json, path_k):
     p = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(wf["BILL 4.5"], None), items, "NCC PDF", "16.12")
     assert any(w["value"] == 25000 and w["sure"] for w in p["writes"]), p["writes"]
     return "báo giá PDF đọc đúng (%d hạng mục, tổng khớp)" % len(items)
+
+
+# ============================================================ GỬI GIÁ (gui_gia.py) – 17.12.2026
+def check_gui(path_v, tmp="/work/gui_trap.xlsx", out="/work/gui_out.xlsx"):
+    """path_v: khung đã chọn giá + LibreOffice tính lại (có giá trị đã tính). Kiểm: hệ số -> tên file, ROUND, bẫy
+    (số gõ tay / công thức không ROUND / ô tô vàng / công thức trỏ INDEX), tạo file gửi: số chết, xóa INDEX + ngoài vùng in."""
+    import gui_gia
+    from openpyxl.styles import PatternFill
+    from openpyxl.comments import Comment
+    # tên file theo hệ số WEC
+    assert gui_gia.file_name("MIS - DATA - R8 - HS 1.0 - GUI XD.xlsx", "1.14") == "MIS - DATA - R8 - HS 1.14 - GUI XD.xlsx"
+    assert gui_gia.file_name("BOQ.xlsx", "1.2") == "BOQ - HS 1.2.xlsx"
+    assert gui_gia.hs_text(1.13988) == "1.14" and gui_gia.hs_text(1.0) == "1.0" and gui_gia.hs_text(1.1) == "1.1"
+    r = gui_gia.check(path_v, "BOQ_THU - HS 1.0.xlsx")
+    assert r["ready"] and r["round_ok"] > 0 and not r["round_bad_count"], r["round_bad"][:3]
+    assert r["factors"]["hs"] and "INDEX" in r["work_sheets"], r["factors"]
+    assert r["file_name"] == f"BOQ_THU - HS {r['factors']['hs']}.xlsx", r["file_name"]
+    assert any(x["name"] == "W_rate" for x in r["factors"]["names"])
+    price = [s for s in r["sheets"] if s["price"]]
+    assert price, r["sheets"]
+    assert any(o["right"] for o in r["outside"]), "khung điền giá nằm ngoài vùng in phải được thấy"
+    # bẫy
+    wb = openpyxl.load_workbook(path_v)
+    ws = wb[price[0]["sheet"]]
+    box = gui_gia.pa_box(ws)
+    pc = gui_gia.price_cols(ws, box)
+    rows = [x for x in gui_gia.item_rows(ws, box, pc) if gui_gia.ROUND_RE.match(str(ws.cell(x, pc["mat"]).value or ""))]
+    a, b, c = rows[0], rows[1], rows[2]
+    ws.cell(a, pc["mat"]).value = 123456                                         # số gõ tay
+    ws.cell(b, pc["lab"]).value = f"={L(pc['lab'] + 7)}{b}*1.1"                 # công thức không ROUND
+    ws.cell(c, 2).fill = PatternFill("solid", fgColor="FFFFFF00")              # tô vàng lẻ
+    ws.cell(c, 2).comment = Comment("BOQ r8: sửa mô tả", "TPM")
+    wb.save(tmp)
+    t = gui_gia.check(tmp, "x.xlsx")
+    kinds = {x["addr"].split("!")[1]: x["kind"] for x in t["round_bad"]}
+    assert kinds.get(f"{L(pc['mat'])}{a}") == "số gõ tay" and kinds.get(f"{L(pc['lab'])}{b}") == "công thức không ROUND", kinds
+    assert not t["ready"]
+    assert any(x["addr"].endswith(f"!B{c}") and x["new"] == "none" and x["note"] for x in t["fills"]), t["fills"][:5]
+    try:
+        gui_gia.finalize(tmp, out, {}, "x.xlsx")
+        raise AssertionError("còn ô chưa ROUND mà vẫn tạo file gửi")
+    except ValueError as e:
+        assert "ROUND" in str(e)
+    # tạo file gửi từ bản sạch
+    d = gui_gia.finalize(path_v, out, {}, "BOQ_THU - HS 1.0.xlsx")
+    assert d["values"] == r["round_ok"] and d["sheets_deleted"] == ["INDEX"], d
+    assert d["left"]["bad_count"] == 0 and d["left"]["outside_cells"] == 0, d["left"]
+    g = openpyxl.load_workbook(out)
+    gv = openpyxl.load_workbook(path_v, data_only=True)
+    assert "INDEX" not in g.sheetnames and "W_rate" not in g.defined_names
+    w2 = g[price[0]["sheet"]]
+    assert w2.max_column == box[2], (w2.max_column, box)
+    for x in rows[:20]:
+        for col in (pc["mat"], pc["lab"]):
+            v = w2.cell(x, col).value
+            assert isinstance(v, (int, float)) and v == gv[price[0]["sheet"]].cell(x, col).value, (x, col, v)
+    # H/I/J vẫn công thức (không đổi thành số)
+    assert any(isinstance(w2.cell(rows[0], k).value, str) and w2.cell(rows[0], k).value.startswith("=") for k in range(pc["lab"] + 1, box[2] + 1))
+    # giữ màu ô có ghi chú khi người dùng chọn
+    wb = openpyxl.load_workbook(path_v)
+    wb[price[0]["sheet"]].cell(c, 2).fill = PatternFill("solid", fgColor="FFFFE699")
+    wb[price[0]["sheet"]].cell(c, 2).comment = Comment("sửa đổi", "TPM")
+    assert any(f[0] == f"B{c}" for f in gui_gia.fill_plan(wb[price[0]["sheet"]], box, pc))
+    assert not any(f[0] == f"B{c}" for f in gui_gia.fill_plan(wb[price[0]["sheet"]], box, pc, keep_noted=True))
+    return (f"gửi giá: HS {r['factors']['hs']} -> tên file, {r['round_ok']} ô ROUND -> số chết, bắt 2 ô chưa ROUND + ô tô vàng, "
+            f"xóa INDEX + {d['cells_removed']} ô ngoài vùng in, soát lại 0 công thức trỏ ra ngoài")

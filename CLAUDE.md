@@ -9,7 +9,7 @@ Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Co
 | Đường dẫn | Vai trò |
 |---|---|
 | `plugins/khung-boq/skills/khung-boq/SKILL.md` + `scripts/*.py` | Skill **khung-boq** (dựng khung làm giá). `scripts/` là NGUỒN DUY NHẤT của quy tắc tạo khung. |
-| `plugins/dien-gia/skills/dien-gia/SKILL.md` + `scripts/chon_gia.py`, `scripts/dien_ncc.py` | Skill **điền-giá** (chọn giá P/Q, vật tư phụ, rà MAX/ROUND – `chon_gia.py`; điền giá NCC từ báo giá Excel/PDF vào SUPP, không AI – `dien_ncc.py`; `addin/js/pdftext.mjs` chỉ tách chữ PDF theo dòng). Hai file này là NGUỒN DUY NHẤT. |
+| `plugins/dien-gia/skills/dien-gia/SKILL.md` + `scripts/chon_gia.py`, `scripts/dien_ncc.py`, `scripts/gui_gia.py` | Skill **điền-giá** (gửi giá – hoàn thiện hồ sơ gửi CĐT: `gui_gia.py`; chọn giá P/Q, vật tư phụ, rà MAX/ROUND – `chon_gia.py`; điền giá NCC từ báo giá Excel/PDF vào SUPP, không AI – `dien_ncc.py`; `addin/js/pdftext.mjs` chỉ tách chữ PDF theo dòng). Hai file này là NGUỒN DUY NHẤT. |
 | `addin/` | Add-in Excel (web tĩnh trên GitHub Pages). `js/worker.mjs` tải các file `.py` ở trên và chạy bằng Pyodide. `js/app.mjs` CHỈ hỏi – hiển thị – đọc/ghi Excel, KHÔNG chứa quy tắc nghiệp vụ. `js/cfg.mjs` ghép câu trả lời (Bước 2 của skill) thành cfg. |
 | `tests/` | Bộ kiểm thử hồi quy chạy đúng runtime của add-in (Pyodide) + LibreOffice. |
 | `install/` | Script cài add-in cho Windows (đăng ký manifest vào Excel). |

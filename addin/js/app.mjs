@@ -42,7 +42,7 @@ document.addEventListener("click", (e) => {
 document.getElementById("status").onclick = (e) => { const c = document.getElementById("status").className; if (!c.includes("busy") && (!c.includes("thinking") || e.target.closest(".x"))) status(""); };
 // Bộ chạy Python (worker). Chốt 15.12.2026 (lỗi "bấm tạo khung cứ xoay hoài"): trước đây worker sập/treo thì lời gọi
 // không bao giờ kết thúc. Nay: bắt lỗi worker, giới hạn thời gian từng lệnh, quá hạn -> dừng & tạo worker mới + báo rõ bước.
-const LIMIT = { meta: 300, init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240 };   // giây
+const LIMIT = { meta: 300, init: 240, scan: 300, build: 1200, plan: 900, ncc: 900, handoff: 120, codes: 240, gui_check: 300, gui_final: 600 };   // giây
 let worker = null, seq = 0, stage = "";
 const waiting = new Map();
 function failAll(msg) {
@@ -855,6 +855,132 @@ $("n-clean").onclick = () => guard("Đang dọn…", async () => {
   $("n-hbox").classList.add("hidden");
   status(`Đã xóa sheet ${HSHEET}.`, "ok");
 });
+
+// ================================================================ GỬI GIÁ (quy tắc ở gui_gia.py – ở đây chỉ hiển thị / mở file)
+const SG = { bytes: null, name: "", rep: null, out: null };
+async function guiCheck(bytes, name) {
+  SG.bytes = bytes; SG.name = name; SG.out = null;
+  $("s-fileinfo").textContent = `${name} · ${(bytes.length / 1048576).toFixed(1)} MB`;
+  SG.rep = await py("gui_check", { bytes, name });
+  renderGui();
+}
+$("s-check").onclick = () => guard("Đang đọc file đang mở…", async () => {
+  if (!S.inExcel) throw new Error("Chức năng này chỉ có khi chạy trong Excel – dùng \"Chọn file…\"");
+  const url = Office.context.document.url || "BOQ.xlsx";
+  await guiCheck(await openFileBytes(), url.split(/[\\/]/).pop());
+});
+$("s-file").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  guard("Đang đọc file…", async () => guiCheck(new Uint8Array(await f.arrayBuffer()), f.name));
+  e.target.value = "";
+};
+
+function cellLinks(list, fmt) {
+  return `<ul class="glist">${list.map((x) => {
+    const a = typeof x === "string" ? x : x.addr, [s, c] = a.split("!");
+    return `<li class="it" data-s="${esc(s)}" data-a="${esc(c)}"><b>${esc(a)}</b> ${fmt ? esc(fmt(x)) : ""}</li>`;
+  }).join("")}</ul>`;
+}
+function more(n, shown) { return n > shown ? `<div class="muted">… và ${n - shown} ô khác</div>` : ""; }
+function block(title, state, body, open = false) {
+  const ic = { ok: "✔", warn: "!", bad: "✕", info: "i" }[state];
+  return `<details class="gblock ${state}"${open ? " open" : ""}><summary><span class="gi">${ic}</span>${title}</summary><div>${body}</div></details>`;
+}
+
+function renderGui() {
+  const R = SG.rep, F = R.factors;
+  const num = (v) => (typeof v === "number" ? (Math.abs(v) < 100 ? +v.toFixed(5) : Math.round(v).toLocaleString("vi-VN")) : esc(v ?? "—"));
+  let h = "";
+  // 1) hệ số
+  const facBad = F.flags.length + R.w_bad_count + R.rowfac_bad_count;
+  let fb = F.index.length
+    ? `<table class="gtab"><tr><th>Hệ số</th><th>Giá trị</th><th>Ô</th></tr>${F.index.map((x) =>
+      `<tr><td>${esc(x.label)}</td><td><b>${num(x.value)}</b></td><td class="muted">${esc(x.cell)}${x.formula ? " " + esc(x.formula) : ""}</td></tr>`).join("")}</table>`
+    : `<div class="hint bad">Không thấy hàng hệ số trên sheet INDEX.</div>`;
+  fb += `<div>Hệ số WEC đang chọn (W - HS): <b>${esc(F.hs ?? "—")}</b> → tên file "HS ${esc(F.hs ?? "?")}"</div>`;
+  if (F.codes.length) fb += `<div class="muted">Hệ số theo mã (cột FACTOR trên INDEX): ${F.codes.map((c) => `${esc(c.expr)} × ${c.count}`).join(" · ")}</div>`;
+  if (F.flags.length) fb += `<div class="hint bad">Mã có hệ số trống/0/lỗi:</div>` + cellLinks(F.flags.map((t) => t.split(": ")[0]), null);
+  if (R.w_bad_count) fb += `<div class="hint bad">${R.w_bad_count} ô đơn giá KHÔNG nhân ô W Rate của sheet:</div>` + cellLinks(R.w_bad, (x) => x.formula) + more(R.w_bad_count, R.w_bad.length);
+  if (R.rowfac_bad_count) fb += `<div class="hint bad">${R.rowfac_bad_count} dòng có giá nhưng hệ số dòng trống/0/lỗi:</div>` + cellLinks(R.rowfac_bad, (x) => String(x.value ?? "trống")) + more(R.rowfac_bad_count, R.rowfac_bad.length);
+  fb += `<label class="check"><input type="checkbox" id="s-okfac"> Tôi đã kiểm tra hệ số – đúng, dùng để gửi</label>`;
+  h += block(`Hệ số${facBad ? ` – ${facBad} chỗ cần xem` : ""}`, facBad ? "warn" : "info", fb, true);
+  // lỗi công thức
+  let eb = R.errors_count ? cellLinks(R.errors, (x) => `${x.value} ← ${x.formula}`) + more(R.errors_count, R.errors.length) : "Không có ô lỗi (#REF!, #N/A, #VALUE!…) trong vùng in.";
+  if (R.zero_head.length) eb += `<div class="hint">Ô tiêu đề là công thức đang hiện 0 (thường trỏ ô trống) – gõ lại chữ nếu cần:</div>` + cellLinks(R.zero_head, (x) => x.formula);
+  if (R.nocache) eb += `<div class="hint bad">${R.nocache} ô đơn giá chưa có giá trị đã tính – mở file trong Excel, bấm Lưu (Ctrl+S) rồi Kiểm tra lại.</div>`;
+  h += block(`Lỗi công thức: ${R.errors_count}`, R.errors_count || R.nocache ? "bad" : R.zero_head.length ? "warn" : "ok", eb, !!R.errors_count);
+  // 2) ROUND
+  let rb = `<div>${R.round_ok.toLocaleString("vi-VN")} ô đơn giá Vật tư/Nhân công là =ROUND(…,0).</div>`;
+  if (R.round_bad_count) rb += `<div class="hint bad">${R.round_bad_count} ô CHƯA ROUND – sửa trong file, Lưu, rồi Kiểm tra lại:</div>` + cellLinks(R.round_bad, (x) => `${x.kind}: ${x.formula}`) + more(R.round_bad_count, R.round_bad.length);
+  if (R.empty_count) rb += `<div class="muted">${R.empty_count} dòng có khối lượng nhưng chưa có đơn giá (để trống khi gửi).</div>` + `<details><summary>Xem</summary>${cellLinks(R.empty_price)}${more(R.empty_count, R.empty_price.length)}</details>`;
+  h += block(`Đơn giá ROUND: ${R.round_bad_count ? R.round_bad_count + " ô chưa ROUND" : "đủ"}`, R.round_bad_count ? "bad" : "ok", rb, !!R.round_bad_count);
+  // 5) màu
+  let cb = R.fill_count ? `<div>${R.fill_count} ô màu nền khác phần còn lại của hàng (tô đánh dấu) → đưa về màu chung:</div>`
+    + cellLinks(R.fills, (x) => `${x.old} → ${x.new === "none" ? "không màu" : x.new}${x.note ? " · có ghi chú" : ""}`) + more(R.fill_count, R.fills.length)
+    : "Màu nền đồng bộ.";
+  h += block(`Màu nền bất thường: ${R.fill_count}`, R.fill_count ? "warn" : "ok", cb);
+  // 4) ngoài vùng in
+  let ob = R.outside.length ? `<table class="gtab"><tr><th>Sheet</th><th>Ô bên phải</th><th>Ô bên dưới</th><th>Ghi chú</th></tr>${R.outside.map((o) =>
+    `<tr><td>${esc(o.sheet)}</td><td>${o.right ? o.right + " (" + esc(o.cols) + ")" : "—"}</td><td>${o.below || "—"}</td><td>${o.comments || "—"}</td></tr>`).join("")}</table>` : "Không có gì ngoài vùng in.";
+  if (R.no_pa.length) ob += `<div class="hint">Sheet chưa đặt vùng in – giữ nguyên, không xóa gì: ${R.no_pa.map(esc).join(", ")}</div>`;
+  if (R.ext_refs_count) ob += `<div class="muted">${R.ext_refs_count} công thức trong vùng in trỏ ra ngoài vùng in / sheet sẽ xóa → chuyển thành số:</div>` + cellLinks(R.ext_refs, (x) => `${x.formula} (${x.why})`) + more(R.ext_refs_count, R.ext_refs.length);
+  if (R.names_del.length) ob += `<div class="muted">${R.names_del.length} name lỗi/trỏ sheet sẽ xóa → xóa.</div>`;
+  h += block(`Ngoài vùng in: ${R.outside.reduce((a, o) => a + o.right + o.below, 0).toLocaleString("vi-VN")} ô`, "info", ob);
+  $("s-report").innerHTML = `<div class="muted">Kiểm tra theo bản đã Lưu · ${R.sheets.length} sheet có vùng in · ${R.sheets.filter((s) => s.price).length} sheet có khung giá</div>` + h;
+  $("s-report").querySelectorAll(".it").forEach((el) => el.onclick = () => S.inExcel && goTo(el.dataset.s, el.dataset.a));
+  $("s-result").classList.remove("hidden");
+  // tùy chọn bước 2
+  $("s-opts").innerHTML = (R.work_sheets.length ? `<div class="sub">Xóa sheet làm việc</div>` + R.work_sheets.map((n) =>
+    `<label class="check"><input type="checkbox" class="s-del" value="${esc(n)}" checked> ${esc(n)}</label>`).join("") : "")
+    + `<div class="sub">Tùy chọn</div>`
+    + `<label class="check"><input type="checkbox" id="s-fills" checked> Làm sạch màu nền (${R.fill_count} ô)</label>`
+    + `<label class="check"><input type="checkbox" id="s-keepnote"> Giữ màu ô có ghi chú (đánh dấu sửa đổi cho CĐT)</label>`
+    + `<label class="check"><input type="checkbox" id="s-delcm"> Xóa cả ghi chú TRONG vùng in (${R.comments_in_count} ghi chú)</label>`;
+  $("s-name").value = R.file_name;
+  $("s-step2").classList.remove("hidden");
+  $("s-done").classList.add("hidden");
+  const gate = () => { $("s-final").disabled = !(R.ready && $("s-okfac").checked); };
+  $("s-okfac").onchange = gate; gate();
+  status(R.ready ? "Đã kiểm tra – xem từng mục, xác nhận hệ số rồi bấm \"Tạo file gửi\"." : "Còn ô đơn giá chưa ROUND – sửa, Lưu rồi Kiểm tra lại.", R.ready ? "ok" : "bad");
+}
+
+$("s-final").onclick = () => guard("Đang tạo file gửi…", async () => {
+  if (!SG.rep || !SG.rep.ready) throw new Error("Bấm Kiểm tra trước (và sửa hết ô chưa ROUND)");
+  if (!$("s-okfac").checked) throw new Error("Xác nhận đã kiểm tra hệ số trước");
+  const opts = { delete_sheets: [...document.querySelectorAll(".s-del:checked")].map((x) => x.value),
+    clean_fills: $("s-fills").checked, keep_noted_fills: $("s-keepnote").checked, del_comments_in: $("s-delcm").checked };
+  const r = await py("gui_final", { bytes: SG.bytes, name: SG.name, opts });
+  SG.out = { bytes: r.bytes, name: ($("s-name").value || r.report.file_name).trim() };
+  const d = r.report, L = d.left;
+  $("s-donemsg").innerHTML = `<div class="hint ${L.bad_count ? "bad" : ""}">✔ Đã tạo file gửi (chưa lưu): ${d.values.toLocaleString("vi-VN")} ô đơn giá thành số chết`
+    + (d.ext_values ? `, ${d.ext_values} công thức trỏ ra ngoài thành số` : "") + `, xóa sheet ${d.sheets_deleted.map(esc).join(", ") || "—"}, `
+    + `${d.cells_removed.toLocaleString("vi-VN")} ô ngoài vùng in, ${d.fills} ô màu, ${d.names_deleted.length} name lỗi.`
+    + (L.bad_count ? `<br>Còn ${L.bad_count} công thức lỗi/trỏ ra ngoài – sửa trong file gửi:` : "<br>Soát lại file gửi: không còn công thức trỏ ra ngoài vùng in.") + `</div>`
+    + (L.bad_count ? `<ul class="glist">${L.bad.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "")
+    + `<div>Bấm <b>Mở file gửi trong Excel</b> → Lưu (Ctrl+S) với tên <b>${esc(SG.out.name)}</b> (đã có nút chép tên).</div>`;
+  $("s-done").classList.remove("hidden");
+  status("✔ Đã tạo file gửi – mở trong Excel rồi Lưu với tên gợi ý.", "ok");
+});
+$("s-open").onclick = () => guard("Đang mở file gửi…", async () => {
+  if (!SG.out) throw new Error("Bấm \"Tạo file gửi\" trước");
+  if (!S.inExcel) throw new Error("Chỉ mở được khi chạy trong Excel – dùng \"Tải file về\"");
+  await copyText(SG.out.name);
+  await Excel.createWorkbook(b64(SG.out.bytes));
+  status(`Đã mở file gửi (chưa lưu) – bấm Lưu, dán tên: ${SG.out.name}`, "ok");
+});
+$("s-name").oninput = () => { if (SG.out) SG.out.name = $("s-name").value.trim(); };
+$("s-copyname").onclick = async () => {
+  const n = $("s-name").value.trim();
+  status((await copyText(n)) ? "Đã chép tên file: " + n : "Không chép được – bôi đen ô tên file rồi Ctrl+C.", "ok");
+};
+$("s-download").onclick = () => {
+  if (!SG.out) return status("Bấm \"Tạo file gửi\" trước.", "bad");
+  const blob = new Blob([SG.out.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: SG.out.name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
 
 // ---------------------------------------------------------------- khởi động
 function warmUp() { py("init").then((i) => status(`Sẵn sàng (Python ${i.openpyxl ? "OK" : ""}, ${i.codes} mã INDEX).`, "ok")).catch((e) => status("Không khởi động được bộ chạy Python: " + e.message + " – kiểm tra kết nối mạng rồi mở lại add-in.", "bad")); }

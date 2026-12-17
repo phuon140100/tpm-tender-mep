@@ -25,6 +25,7 @@
     <nav>
       <button class="tab active" data-tab="khung">Tạo khung</button>
       <button class="tab" data-tab="gia">Điền giá</button>
+      <button class="tab" data-tab="gui">Gửi giá</button>
       <button class="tab" data-tab="info">Hướng dẫn</button>
     </nav>
   </header>
@@ -103,6 +104,39 @@
         <button class="btn" id="k-download">Tải file về</button>
       </div>
       <details><summary>Nhật ký chi tiết</summary><div id="k-log" class="log"></div></details>
+    </section>
+  </main>
+
+  <!-- ===================== GỬI GIÁ (gui_gia.py) ===================== -->
+  <main id="tab-gui" class="pane hidden">
+    <section class="card">
+      <h2><span class="n">1</span> Kiểm tra file làm giá<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Hoàn thiện hồ sơ gửi Chủ đầu tư: kiểm tra hệ số + lỗi công thức, đơn giá Vật tư/Nhân công đã ROUND hết chưa, màu nền lạ, phần nằm ngoài vùng in. Add-in đọc <b>bản đã Lưu</b> của file đang mở – bấm <b>Ctrl+S</b> trước. File làm giá KHÔNG bị sửa: bước 2 tạo một <b>file gửi mới</b>.</div>
+      <div class="row">
+        <button class="btn primary" id="s-check">Kiểm tra file đang mở</button>
+        <label class="btn">Chọn file…<input type="file" id="s-file" accept=".xlsx,.xlsm" hidden></label>
+      </div>
+      <div id="s-fileinfo" class="muted"></div>
+    </section>
+    <section class="card hidden" id="s-result">
+      <div id="s-report"></div>
+    </section>
+    <section class="card hidden" id="s-step2">
+      <h2><span class="n">2</span> Tạo file gửi<button class="help-btn" title="Giải thích" aria-label="Giải thích">i</button></h2>
+      <div class="help">Tạo file MỚI: đơn giá Vật tư/Nhân công thành số chết (giá trị Excel đã tính), xóa sheet làm việc đã chọn, xóa mọi thứ ngoài vùng in (khung điền giá, giá NCC, công thức, ghi chú), làm sạch màu nền. Chỉ làm được khi đơn giá đã ROUND hết và bạn đã xác nhận hệ số.</div>
+      <div id="s-opts"></div>
+      <label>Tên file gửi (theo hệ số WEC)<input id="s-name"></label>
+      <div class="row end">
+        <button class="btn primary" id="s-final" disabled>Tạo file gửi</button>
+      </div>
+      <div id="s-done" class="hidden">
+        <div id="s-donemsg"></div>
+        <div class="row end">
+          <button class="btn" id="s-copyname">Chép tên file</button>
+          <button class="btn" id="s-download">Tải file về</button>
+          <button class="btn primary" id="s-open">Mở file gửi trong Excel</button>
+        </div>
+      </div>
     </section>
   </main>
 

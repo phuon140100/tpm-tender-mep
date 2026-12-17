@@ -10,7 +10,7 @@ export const WHEELS = [
 ];
 export const SCRIPTS = {
   "/tpm/khung": ["autocode.py", "codelib.py", "inventory.py", "build_pricing.py"].map(f => `plugins/khung-boq/skills/khung-boq/scripts/${f}`),
-  "/tpm/diengia": ["chon_gia.py", "dien_ncc.py"].map(f => `plugins/dien-gia/skills/dien-gia/scripts/${f}`),
+  "/tpm/diengia": ["chon_gia.py", "dien_ncc.py", "gui_gia.py"].map(f => `plugins/dien-gia/skills/dien-gia/scripts/${f}`),
 };
 
 /**
@@ -43,7 +43,7 @@ import sys, importlib
 for d in ("/tpm/khung", "/tpm/diengia"):
     if d not in sys.path:
         sys.path.insert(0, d)
-import openpyxl, autocode, codelib, inventory, build_pricing, chon_gia, dien_ncc
+import openpyxl, autocode, codelib, inventory, build_pricing, chon_gia, dien_ncc, gui_gia
 TPM_INFO = {"openpyxl": openpyxl.__version__, "codes": len(codelib.LIB), "chon_gia": chon_gia.VERSION}
 `);
   const info = py.globals.get("TPM_INFO").toJs({ dict_converter: Object.fromEntries });
@@ -106,4 +106,15 @@ export async function nccHandoff(py, args) {
   py.globals.set("HANDOFF_JSON", JSON.stringify(args));
   const r = await py.runPythonAsync(`import dien_ncc\ndien_ncc.handoff_json(HANDOFF_JSON)`);
   return JSON.parse(r);
+}
+
+// Gửi giá (gui_gia.py): kiểm tra file làm giá / tạo file gửi CĐT (file ở /work/gui.xlsx)
+export async function guiCheck(py, args) {
+  py.globals.set("GUI_JSON", JSON.stringify({ path: "/work/gui.xlsx", name: args.name || "" }));
+  return JSON.parse(await py.runPythonAsync(`import gui_gia\ngui_gia.check_json(GUI_JSON)`));
+}
+export async function guiFinal(py, args) {
+  py.globals.set("GUI_JSON", JSON.stringify({ path: "/work/gui.xlsx", out: "/work/gui_out.xlsx", name: args.name || "", opts: args.opts || {} }));
+  const report = JSON.parse(await py.runPythonAsync(`import gui_gia\ngui_gia.finalize_json(GUI_JSON)`));
+  return { report, bytes: py.FS.readFile("/work/gui_out.xlsx") };
 }

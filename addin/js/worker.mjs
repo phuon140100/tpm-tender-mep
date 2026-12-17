@@ -3,7 +3,7 @@
 // mở pane bị rơi khi mạng chậm; 4 phút sau giao diện tưởng treo, tắt worker và làm hỏng lần dựng khung đang chạy.
 const early = [];
 self.onmessage = (ev) => { early.push(ev); };
-const { boot, scanWorkbook, buildFrame, planPrices, planNcc, nccHandoff, nccMeta, codeList, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
+const { boot, scanWorkbook, buildFrame, planPrices, planNcc, nccHandoff, nccMeta, codeList, guiCheck, guiFinal, PYODIDE_CDN } = await import("./pyrt.mjs" + new URL(import.meta.url).search);
 
 const ROOT = new URL("../../", import.meta.url);           // gốc repo trên GitHub Pages
 let ready = null;
@@ -57,6 +57,16 @@ self.onmessage = async (ev) => {
     }
     else if (cmd === "handoff") result = await nccHandoff(py, args);
     else if (cmd === "codes") result = await codeList(py);
+    else if (cmd === "gui_check") {
+      log("Đang kiểm tra hệ số, công thức, màu nền, vùng in…");
+      py.FS.writeFile("/work/gui.xlsx", args.bytes);
+      result = await guiCheck(py, args);
+    } else if (cmd === "gui_final") {
+      log("Đang tạo file gửi (số chết, xóa ngoài vùng in, làm sạch màu)…");
+      if (args.bytes) py.FS.writeFile("/work/gui.xlsx", args.bytes);
+      const r = await guiFinal(py, args);
+      result = r; transfer = [r.bytes.buffer];
+    }
     else throw new Error("Lệnh không hợp lệ: " + cmd);
     self.postMessage({ type: "done", id, ok: true, result }, transfer);
   } catch (e) {

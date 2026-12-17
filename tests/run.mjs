@@ -137,6 +137,8 @@ async function main() {
         if (errs3.length) throw new Error("Lỗi sau khi chọn giá: " + errs3.slice(0, 10).join(", "));
         ok(await call(`checks.check_after_choose("/work/c_${tag}_v.xlsx")`));
         ok(await call(`checks.check_reconcile("/work/c_${tag}_v.xlsx")`));
+        console.log("\n[11] Gửi giá – hoàn thiện hồ sơ gửi CĐT (gui_gia.py)");
+        try { ok(await call(`checks.check_gui("/work/c_${tag}_v.xlsx")`)); } catch (e) { bad("gửi giá", e); }
       }
     } catch (e) { bad("tính lại / giá " + tag, e); }
   }

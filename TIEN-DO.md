@@ -5,7 +5,7 @@
 > 2. **Cuối phiên (hoặc khi người dùng báo sắp hết token):** cập nhật mục "Trạng thái" + "Việc dở" bên dưới, commit + push.
 > Không ghi tên dự án/khách hàng, số liệu, đường dẫn cá nhân vào đây (repo có thể công khai) – chỉ ghi gọi tắt.
 
-## Trạng thái (cập nhật 17.12.2026 – v1.0.75)
+## Trạng thái (cập nhật 17.12.2026 – v1.0.76)
 - Add-in chạy ổn trên 3 BOQ thật (gọi tắt **BNM** – 1 hệ/sheet, **PKU** – nhiều hệ/sheet, form song ngữ có cột KL nhà thầu,
   **MIS** – nhiều sheet MEP chung tiêu đề "Hệ thống cơ điện", hệ ở tên sheet; sheet hạ tầng có mục con phân cấp E/E.6/g).
 - MIS v1.0.27 so với khung làm giá chính thức của người dùng (VER 01): khớp mã B8 319/322, Elec 695/695, ELV 222/224,
@@ -60,6 +60,7 @@
 | 1.0.73 | Báo giá cập nhật nhận lại cột cũ của NCC dù nhãn cũ viết tên khác (tên liền, tên công ty / tên miền email đọc từ báo giá, chữ cái đầu); không đè cột NCC khác cùng hãng. Nhãn NCC đại lý khác hãng = NCC/HÃNG-dd.mm (người dùng yêu cầu). So BOQ thật: không đổi |
 | 1.0.74 | Nhãn theo hãng TỪNG HẠNG MỤC báo giá (báo giá nhiều hãng); ô Hãng trên add-in chỉ dùng khi dòng báo giá không ghi hãng, không tự điền. Tiền tố NCC/ chỉ khi NCC là đại lý (không có hãng riêng trong báo giá). So BOQ thật: giá không đổi, nhãn hãng phụ khớp BOQ người dùng điền |
 | 1.0.75 | "Chuyển cho Claude": ô câu lệnh KHÔNG phải ô chat (người dùng hỏi chat Claude trong add-in – không làm được với gói Pro trừ khi trả phí API riêng; chốt giữ miễn phí). Bấm nút là tự chép câu lệnh (báo thật nếu Excel chặn), câu lệnh thu gọn "Xem câu lệnh", hướng dẫn mở pane Claude for Excel cạnh pane TPM |
+| 1.0.76 | **Tab Gửi giá** (gui_gia.py, người dùng yêu cầu): kiểm tra hệ số (INDEX, W - HS, hệ số theo mã/dòng, ô đơn giá nhân đúng W Rate – người dùng xác nhận), ô lỗi công thức, ô tiêu đề hiện 0, đơn giá VT/NC đã ROUND hết chưa (chưa hết thì không cho tạo), màu nền lạ; tạo FILE GỬI MỚI: số chết, xóa INDEX/RATE + mọi thứ ngoài vùng in, name lỗi, làm sạch màu (tùy chọn giữ màu ô có ghi chú), tên file HS theo hệ số WEC. Đối chiếu MIS với file người dùng tự làm: trùng từng ô giá, chỉ khác phần người dùng sửa tay |
 | 1.0.71 | Cộng THÀNH PHẦN của cùng thiết bị (bộ phụ kiện lắp đặt, phí hiệu chuẩn/kiểm định… ngay dưới, cùng SL, ĐVT cái/bộ) vào giá thiết bị; phí chung cả lô vẫn PRELIM; hàng đứng riêng không gộp (người dùng duyệt 17.12.2026). So BOQ thật: không đổi |
 | 1.0.70 | Luật co chốt (người dùng 17.12.2026): BOQ tách co ngang/co dọc -> điền đúng từng loại; BOQ chỉ một dòng co -> luôn giá CAO HƠN có thật (an toàn), không bình quân dù KL bằng nhau, không cộng các loại lại; lý do ghi đủ các giá + SL. Ghi chú busway: giá co/đầu nối thường là giá nhân công, chiều dài đã trong mét thanh dẫn. |
 | 1.0.69 | BỎ tính giá bình quân (co ngang + co dọc báo giá riêng, BOQ một dòng Elbow): chỉ ghi giá có thật trong báo giá – gợi ý giá cao nhất, cần xem, lý do liệt kê đủ các giá; skill cũng không tự chia tổng tiền cho khối lượng khác (người dùng chốt 17.12.2026). Bản BOQ đã điền trước đó còn 2 ô Elbow dùng bình quân |
@@ -80,6 +81,7 @@
 | 1.0.54 | Điền giá NCC theo chuẩn skill điền giá gốc (chat Claude): đọc báo giá PDF có chữ (pdf.js tách dòng, SL×giá=tiền, vá chữ số tách), đối chiếu từng dòng + tổng (lệch -> cần xem), khớp thêm mã thiết bị / Q-H bơm / SL phân xử, nhãn HÃNG-dd.mm ở hàng trống ngay trên dòng giá (NCC/HÃNG khi ≥2 NCC cùng hãng, đuôi chiết khấu/hậu tố), giá dạng công thức =số, hỏi phụ phí (PRELIM round 2 số), báo giá cập nhật ghi đè cột cũ. Thử PDF đầu-cuối trong tests [3c] |
 
 ## Việc dở / ý tưởng tiếp theo
+- **v1.0.76 Gửi giá chờ thử trong Excel thật** (mở file gửi bằng Excel.createWorkbook, đọc bản đã Lưu của file đang mở).
 - **17.12.2026 (v1.0.64–1.0.74) chờ người dùng thử trong Excel thật:** ô thả file + dòng tiến trình mới; tự đọc Tên NCC/ngày/hãng khi thả báo giá; ghi đè báo giá cập nhật nhận lại cột cũ theo mọi cách viết tên NCC (tên liền, tên công ty, tên miền email, chữ cái đầu); nhãn theo hãng từng hạng mục, tiền tố NCC/ chỉ khi NCC là đại lý.
 - Người dùng tự sửa trong file BNM đã điền: 2 ô Elbow từng ghi bình quân (sheet Electrical) -> theo luật mới lấy giá cao hơn; cột ghi nhầm ở lần chạy v1.0.72 (nhãn chỉ hãng) cần Hoàn tác rồi chạy lại với "Báo giá cập nhật".
 - Luật mới chưa có báo giá thật để thử: FM200 / báo cháy (ắc quy theo tủ, đế đầu báo, món chung cụm bình), báo giá Option 1/2, cột giá sau giảm, cảnh báo giá gồm VAT.

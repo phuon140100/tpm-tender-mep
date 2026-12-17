@@ -1,6 +1,6 @@
 ---
 name: "dien-gia"
-description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền giá NCC từ báo giá Excel/PDF vào cột SUPP – khớp theo kích thước/mã/từ khóa, nhãn HÃNG-dd.mm, giá dạng công thức, đối chiếu tổng, phụ phí; (2) \"chọn giá\" vào FROM RATE SHEET bằng tham chiếu thẳng (không MAX/ROUND); (3) hàng vật tư phụ SUMPRODUCT; (4) xử lý sheet TPM_CHO_CLAUDE do add-in TPM Tender MEP chuyển sang; (5) nội suy giá khi được yêu cầu. Dùng chung mã chon_gia.py / dien_ncc.py với add-in Excel TPM Tender MEP."
+description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền giá NCC từ báo giá Excel/PDF vào cột SUPP – khớp theo kích thước/mã/từ khóa, nhãn HÃNG-dd.mm, giá dạng công thức, đối chiếu tổng, phụ phí; (2) \"chọn giá\" vào FROM RATE SHEET bằng tham chiếu thẳng (không MAX/ROUND); (3) hàng vật tư phụ SUMPRODUCT; (4) xử lý sheet TPM_CHO_CLAUDE do add-in TPM Tender MEP chuyển sang; (5) nội suy giá khi được yêu cầu; (6) GỬI GIÁ – hoàn thiện hồ sơ gửi Chủ đầu tư (kiểm hệ số/lỗi công thức/ROUND, số chết, xóa INDEX + ngoài vùng in, làm sạch màu, tên file HS x.xx). Dùng chung mã chon_gia.py / dien_ncc.py / gui_gia.py với add-in Excel TPM Tender MEP."
 ---
 
 ## When to use
@@ -12,6 +12,7 @@ description: "ĐIỀN GIÁ MEP trên BOQ đã dựng khung WEC/TPM: (1) điền 
 | "điền nhân công", "rà soát lệch >25%" | làm theo mô tả người dùng, luôn áp dụng Phần F, G |
 | "nội suy giá" (nói rõ) | Phần H – KHÔNG BAO GIỜ tự nội suy khi không được yêu cầu; LUÔN HỎI ghi vào cột nào |
 | "nội suy giá cáp" (nói rõ) / add-in tick "Nội suy giá cáp" | Phần H.0 |
+| "gửi giá", "hoàn thiện hồ sơ gửi CĐT", "chuyển số chết", "xóa INDEX" | Phần K |
 Phần F (vật tư phụ) và G (cấm MAX/ROUND/nội suy) áp dụng cho MỌI thao tác.
 
 > **DÙNG CHUNG MÃ VỚI ADD-IN EXCEL "TPM Tender MEP"** (repo GitHub `phuon140100/tpm-tender-mep`). Quy tắc nằm trong `scripts/chon_gia.py` (Phần E, F, G) và `scripts/dien_ncc.py` (Phần A); add-in (tab "Điền giá") chạy CHÍNH hai file này. Khi sửa quy tắc: sửa script + mục tương ứng dưới đây, thêm phép thử `tests/checks.py`, `cd tests && npm test` (0 lỗi), đẩy lên GitHub, đóng gói lại skill (`tools/dong-goi-skill.ps1`). Không sửa quy tắc chỉ bằng lời trong SKILL.md.
@@ -125,3 +126,16 @@ Cơ sở dữ liệu: file `DU_LIEU_NOI_SUY_GIA.xlsx` trong thư mục THƯ VI�
 3. Không ngoại suy; không nội suy chéo cỡ bình FM-200; không nội suy theo số lượng; không trộn NCC (vd LPG). Ngoài dải hoặc thiếu điểm gốc thì để trống và báo lại theo THIEU_DU_LIEU.
 4. Ô nội suy ghi SỐ (không ROUND), chữ màu cam, kèm ghi chú ô "NS: x1→y1 (ID P…), x2→y2 (ID P…), t=…". Không ghi đè ô đã có giá NCC thật. Cuối cùng liệt kê toàn bộ ô nội suy để người dùng duyệt trước khi dùng.
 5. Cảnh báo kèm theo: báo giá hết hiệu lực (cột Tình trạng hiệu lực), xung đột VAT (vd Midea P0007), SL trong nguồn không nhất quán.
+
+## Phần K – GỬI GIÁ: hoàn thiện hồ sơ gửi Chủ đầu tư (`scripts/gui_gia.py`, chốt 17.12.2026 theo file mẫu người dùng đã gửi)
+Add-in: tab **Gửi giá**. CLI: `python gui_gia.py "<file làm giá>.xlsx"` (kiểm tra) · thêm `--out "<file gửi>.xlsx"` để tạo file gửi (`--keep RATE`, `--no-fills`, `--keep-noted-fills`, `--del-comments`).
+File làm giá KHÔNG bị sửa – luôn tạo FILE GỬI MỚI. Giá trị lấy theo lần Lưu gần nhất trong Excel (Ctrl+S trước; file chưa từng tính -> dừng, báo Lưu).
+1. **Hệ số** – liệt kê hàng hệ số trên INDEX (W Rate, W-PRELIM, W - HS, NTP buy, WEC buy, Subc_prelim,NC), name W_rate/NTP/WEC/PRE, phân bố hệ số theo mã (cột FACTOR); báo: mã có hệ số trống/0/lỗi, ô đơn giá không nhân ô W Rate của sheet (`$X$2`), dòng có giá mà hệ số dòng (cột "Hệ số") trống/0/lỗi. **Người dùng xác nhận** trước khi tạo file. Hệ số WEC = giá trị W_rate (= W - HS), làm tròn 2 số.
+   **Lỗi công thức**: ô #REF!/#N/A/#VALUE!/#DIV/0!/#NAME?… trong vùng in (chỉ báo, không tự sửa); ô tiêu đề là công thức đang hiện 0 (VD "GÓI THẦU CHÍNH" trỏ ô trống) -> báo để gõ lại.
+2. **ROUND** – mọi dòng hạng mục trong vùng in: ô Vật tư / Nhân công (nhận theo tiêu đề) phải là `=ROUND(…,0)`. Số gõ tay / công thức khác -> liệt kê, **không cho tạo file** tới khi sửa hết. Ô chữ (Excluded…) bỏ qua; dòng có KL mà chưa có giá -> chỉ thông tin.
+3. **Số chết** – ô ROUND -> giá trị Excel đã tính. Công thức khác TRONG vùng in mà trỏ ra ngoài vùng in / sheet sẽ xóa / name sẽ xóa -> cũng thành số. H = F+G, I, J, SUBTOTAL, STT giữ công thức.
+4. **Xóa** – sheet INDEX (và RATE, TPM_CHO_CLAUDE nếu có – người dùng bỏ chọn được); MỌI ô ngoài vùng in (khung điền giá N:AJ, giá NCC, hàng 1-2 hệ số, công thức, ghi chú/note), ô gộp, định dạng có điều kiện / kiểm tra dữ liệu (cắt theo vùng in), kiểu cột/hàng ngoài vùng in; name lỗi #REF! / trỏ sheet đã xóa. Sheet chưa đặt vùng in: giữ nguyên. Ghi chú TRONG vùng in giữ (file mẫu giữ) trừ khi người dùng chọn xóa.
+   **Tên file**: thay "HS x.x" trong tên bằng hệ số WEC (VD "… HS 1.0 - GUI XD" -> "… HS 1.14 - GUI XD"); không có "HS" -> thêm " - HS 1.14". Người dùng sửa được ô tên.
+5. **Màu nền** (trong vùng in, dưới hàng tiêu đề): ô khác màu phần lớn của hàng (tô đánh dấu lẻ) -> màu chung của hàng; hàng hạng mục tô màu hiếm (≤5%) -> màu chung các hàng hạng mục. Trắng đặc = không màu. Tùy chọn "giữ màu ô có ghi chú" (đánh dấu sửa đổi cho CĐT).
+6. **Soát lại file gửi**: không còn công thức trỏ sheet không còn / ra ngoài vùng in / #REF!, không còn ô ngoài vùng in -> báo số còn lại.
+Đối chiếu MIS (17.12.2026): file tạo ra trùng file người dùng tự làm từng ô giá, cột A:K, số định dạng có điều kiện; chỗ khác chỉ là phần người dùng sửa tay (ô #REF! ELV, ô tiêu đề hiện 0, giữ màu vài ô có ghi chú) – add-in báo đúng các ô đó.
