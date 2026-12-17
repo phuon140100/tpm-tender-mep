@@ -1044,6 +1044,15 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert M_["ncc"] == "DELTA" and M_["date"] == "", M_
     M_ = dien_ncc.quote_meta(["Kính gửi: GAMMA JSC", "OMEGA CO., LTD", "SIGMA PUMPS CO., LTD"], [], "Quotation Sigma - GAMMA - 20261203.pdf")
     assert M_["ncc"] == "OMEGA" and M_["date"] == "03.12", M_     # ưu tiên công ty không có trong tên file; ngày lấy từ tên file
+    # (17.12.2026) THÀNH PHẦN cùng thiết bị: phụ kiện lắp đặt + phí hiệu chuẩn ngay dưới, cùng SL -> cộng vào thiết bị;
+    # phí vận chuyển (chung) vẫn PRELIM; hàng đứng riêng (mặt bích) không gộp; phí hiệu chuẩn ĐVT lô không gộp
+    it_ = [{"desc": "Đồng hồ nước DN50", "qty": 2, "price": 3000000}, {"desc": "Bộ phụ kiện lắp đặt đồng hồ DN50", "qty": 2, "price": 400000},
+           {"desc": "Phí hiệu chuẩn đồng hồ", "qty": 2, "price": 250000, "fee": True}, {"desc": "Mặt bích DN50", "qty": 2, "price": 90000},
+           {"desc": "Phí vận chuyển", "qty": 1, "price": 500000, "fee": True}, {"desc": "Van cổng DN80", "qty": 1, "price": 900000},
+           {"desc": "Phí kiểm định", "qty": 1, "price": 300000, "fee": True, "unit": "lô"}]
+    D.mark_accessories(it_)
+    assert it_[0].get("acc") == [1, 2] and it_[2]["fee"] is False, it_[:3]
+    assert it_[3].get("acc_of") is None and it_[4]["fee"] and it_[6]["fee"] and it_[6].get("acc_of") is None, it_[3:]
     # tỷ giá / hệ số người dùng nhập dạng chữ ở add-in
     assert dien_ncc.plan([snap], None, "X", "16.12", {"rate": "26.200", "mult": "1,69"}, [["x"]]) is not None
 

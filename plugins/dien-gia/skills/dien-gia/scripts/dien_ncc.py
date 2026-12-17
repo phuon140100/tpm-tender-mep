@@ -934,11 +934,34 @@ def _fnum(p):
 _ACC = re.compile(r"^\W*(\d+\W+)?(khop noi nhanh|bo khop noi nhanh|auto ?coupling|de khop noi|vo mba|vo may bien ap|vo bao ve mba|vo tu cho mba|vo tu mba|vo tu cho may bien ap|bo nguon phu|nguon phu)\b")
 
 
+# THÀNH PHẦN của cùng một thiết bị (người dùng duyệt 17.12.2026): bộ phụ kiện lắp đặt, phí hiệu chuẩn / kiểm định đồng hồ…
+# ghi NGAY DƯỚI thiết bị, CÙNG SL, tính theo cái/bộ -> cộng vào giá thiết bị. Phí chung cả lô (vận chuyển, bốc xếp, giao hàng,
+# đóng gói…) hoặc ĐVT lô/gói/hệ thống vẫn là PRELIM. Hàng bán lẻ đứng riêng (VD "Mặt bích DN100") không gộp.
+_COMP = re.compile(r"\b(bo phu kien|phu kien (lap dat|di kem|kem theo|cho)|bo lap dat|vat tu lap dat (di kem|cho)|installation kit|fitting kit|"
+                   r"accessor(y|ies)( kit| for)|phi hieu chuan|hieu chuan|calibration|phi kiem dinh|kiem dinh|tem kiem dinh|chung nhan kiem dinh)\b")
+_COMP_GEN = re.compile(r"\b(van chuyen|boc xep|boc do|giao hang|dong goi|delivery|freight|transport(ation)?|packing|cuoc|toan bo|he thong|tron goi)\b")
+_LOT_UNIT = re.compile(r"^(lo|goi|he thong|ht|ls|lot|tron goi|set he thong)$")
+
+
+def _comp_line(it):
+    d = " " + norm(it["desc"]) + " "
+    return bool(_COMP.search(d)) and not _COMP_GEN.search(d) and not _LOT_UNIT.match(norm(it.get("unit") or "").strip(" ."))
+
+
 def mark_accessories(items):
     """Phụ kiện đi kèm (chốt 16.12.2026, theo cách điền của người dùng): dòng "Khớp nối nhanh / Auto coupling" NGAY DƯỚI
     một hạng mục chính, cùng SL -> cộng vào giá hạng mục đó =(bơm+khớp nối), luôn "cần xem"; không khớp riêng vào BOQ."""
     for i in range(1, len(items)):
         it, pv = items[i], items[i - 1]
+        if not _ACC.match(norm(it["desc"])) and _comp_line(it):
+            # thành phần / phí gắn thiết bị: thiết bị chính = dòng ngay trên (hoặc thiết bị mà dòng ngay trên đã gộp vào)
+            m = pv.get("acc_of") if pv.get("acc_of") is not None and _comp_line(pv) else i - 1
+            main = items[m]
+            if (main.get("acc_of") is None and not main.get("fee") and not _comp_line(main) and not _ACC.match(norm(main["desc"]))
+                    and it.get("qty") and main.get("qty") and abs(it["qty"] - main["qty"]) < 1e-6):
+                it["acc_of"], it["fee"] = m, False
+                main.setdefault("acc", []).append(i)
+            continue
         if not _ACC.match(norm(it["desc"])):
             continue
         ra = sizes(canon(it["desc"])).get("rate")
@@ -1162,7 +1185,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
             for j in it.get("acc", ()):
                 items[j]["_used"] = True                # phụ kiện đã cộng vào thiết bị này
             if acc:
-                why = (why + ", " if why else "") + "cộng phụ kiện đi kèm dòng dưới báo giá: " + "; ".join(items[j]["desc"][:40] for j in it["acc"])
+                why = (why + ", " if why else "") + "cộng phụ kiện / thành phần đi kèm dòng dưới báo giá: " + "; ".join(items[j]["desc"][:40] for j in it["acc"])
             fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc), price_value(it["price"], None, div, rate, opts.get("mult"), acc)
             for j_ in m.get("src", ()):                   # co ngang/co dọc: các giá đã liệt kê ở lý do
                 items[j_]["_used"] = True
