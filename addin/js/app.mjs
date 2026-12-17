@@ -631,11 +631,12 @@ const NDROP = createDropzone($("n-drop"), {
     catch (e) { console.warn("meta", e); status("Không đọc được thông tin báo giá – gõ tay Tên NCC / Ngày", "ok"); }
     $("n-ncc").value = M.ncc || "";
     if (M.date) $("n-date").value = M.date;
-    $("n-brand").value = M.brand || "";
+    $("n-brand").value = "";   // nhãn tự theo hãng từng hạng mục báo giá; ô Hãng chỉ dùng cho dòng không ghi hãng
     const why = [];
     why.push(M.ncc ? "Tên NCC ← “" + (M.why.ncc || "") + "”" : "Không thấy tên NCC trong báo giá – gõ tay");
     why.push(M.date ? "Ngày ← " + (M.why.date === "tên file" ? "tên file" : "“" + (M.why.date || "") + "”") : "Không thấy ngày báo giá – kiểm tra ô Ngày");
-    if (M.brand) why.push("Hãng ← cột Hãng của báo giá");
+    const B = M.brands || (M.brand ? [M.brand] : []);
+    why.push(B.length ? "Nhãn tự theo hãng từng hạng mục (" + B.slice(0, 5).join(", ") + (B.length > 5 ? "…" : "") + ")" : "Báo giá không ghi hãng – nhãn dùng ô Hãng, trống thì tên NCC");
     $("n-meta").textContent = "Đọc từ báo giá: " + why.join(" · ") + ". Sửa nếu chưa đúng.";
     $("n-meta").classList.remove("hidden");
     if (!M.ncc) $("n-ncc").focus();

@@ -734,6 +734,33 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert p["labels"] and all(re.fullmatch(r"[^-]+-16\.12", l["text"]) for l in p["labels"]), p["labels"]
     assert any(l["text"] == "NCC GIẢ/HÃNG A-16.12" for l in p["labels"]), p["labels"]   # 17.12.2026: NCC khác hãng -> NCC/HÃNG-dd.mm
     assert all(l["addr"].startswith(R) for l in p["labels"]), p["labels"]
+    # (17.12.2026, người dùng yêu cầu) HÃNG THEO TỪNG HẠNG MỤC BÁO GIÁ: một báo giá nhiều hãng -> nhãn theo hãng dòng được khớp
+    assert dien_ncc.item_brand({"brand": "HÃNG B / Korea"}) == "HÃNG B" and dien_ncc.item_brand({"brand": "Việt Nam"}) == ""
+    assert dien_ncc.item_brand({"brand": "", "text": "Van bướm DN100, Hãng: OMEGA, xuất xứ Ý"}) == "OMEGA"
+    assert dien_ncc.item_brand({"brand": "", "text": "Van bướm DN100"}) == ""
+    import copy as _cp
+    itb = _cp.deepcopy(items)
+    for x in itb:
+        x.pop("_brand", None)
+        x["brand"] = "HÃNG B" if "Van cổng" in x["text"] else ("" if "uPVC" in x["text"] else x["brand"])
+    pb = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(openpyxl.load_workbook(path_k)["BILL 4.5"], None), itb, "NCC GIẢ", "16.12")
+    vb = [w for w in pb["writes"] if "Van cổng" in w["quote"]]
+    assert vb and all("Hãng: HÃNG B" in w["note"] for w in vb), vb
+    lbb = {l["text"] for l in pb["labels"]}
+    assert all(t.endswith("-16.12") and "HÃNG B" not in t for t in lbb) or any(l["brand"] == "HÃNG B" for l in pb["labels"]), lbb
+    for l in pb["labels"]:                       # nhãn của cụm = hãng nhiều dòng nhất trong cụm
+        ws_ = [w for w in pb["writes"] if w["addr"] in l["for"]]
+        if ws_ and all("Van cổng" in w["quote"] for w in ws_):
+            assert l["text"] == "NCC GIẢ/HÃNG B-16.12", l
+    # NCC có hãng riêng (hãng A báo kèm hãng B) -> hãng B chỉ ghi HÃNG-dd.mm ; NCC chỉ là đại lý -> NCC/HÃNG-dd.mm
+    for x in itb:
+        x.pop("_brand", None)
+    po_ = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(openpyxl.load_workbook(path_k)["BILL 4.5"], None), itb, "HÃNG A", "16.12")
+    assert po_["labels"] and not any("/" in l["text"] for l in po_["labels"]), po_["labels"]
+    up_ = [w for w in pb["writes"] if "uPVC" in w["quote"]]
+    assert up_ and up_[0]["_lb"] == "HÃNG A", ("dòng không ghi hãng -> hãng nhiều dòng nhất của báo giá", up_[0]["_lb"])
+    M3 = dien_ncc.quote_meta([], [{"brand": "HÃNG A"}, {"brand": "HÃNG A"}, {"brand": "HÃNG B / Korea"}], "x.xlsx")
+    assert M3["brand"] == "HÃNG A" and M3["brands"] == ["HÃNG A", "HÃNG B"], M3
     U = cols["unit"]
     for l in p["labels"]:
         lr = int(l["addr"][len(R):])
@@ -842,8 +869,8 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     ws2[lab["addr"]] = "OMEGA/HÃNG A-01.12"
     po = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "ABT", "16.12", {"brand": "HÃNG A", "update": True})
     assert not any(w["addr"] in lab["for"] for w in po["writes"]), "cột của NCC khác cùng hãng không bị ghi đè"
-    assert dien_ncc.make_label("HÃNG A", "08.12", "ABT") == "ABT/HÃNG A-08.12"
-    assert dien_ncc.make_label("HÃNG A", "08.12", "HÃNG A VIỆT NAM") == "HÃNG A-08.12", "NCC chính là hãng: chỉ ghi hãng"
+    assert dien_ncc.make_label("HÃNG A", "08.12", "ABT", multi=True) == "ABT/HÃNG A-08.12"
+    assert dien_ncc.make_label("HÃNG A", "08.12", "ABT") == "HÃNG A-08.12", "không phải đại lý / không trùng hãng: chỉ ghi hãng"
     assert dien_ncc.make_label("HÃNG A", "08.12", "") == "HÃNG A-08.12"
     M2 = dien_ncc.quote_meta(["Kính gửi: GAMMA JSC", "CÔNG TY TNHH THƯƠNG MẠI ALPHA BETA", "Email: sales@alphabeta.vn"], [], "bg.xlsx")
     assert "ALPHABETA" in M2["aliases"] and "ALPHA BETA" in M2["aliases"], M2

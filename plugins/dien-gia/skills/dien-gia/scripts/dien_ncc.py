@@ -942,6 +942,35 @@ def _cpt(s):
     return re.sub(r"[^a-z0-9]", "", norm(str(s or "")))
 
 
+_COUNTRY = re.compile(r"^(viet ?nam|vn|han quoc|korea|trung quoc|china|prc|nhat( ban)?|japan|thai ?lan|thailand|malaysia|indonesia|"
+                      r"singapore|dai loan|taiwan|an do|india|duc|germany|y|italy|phap|france|anh|uk|my|usa|us|eu|g7|chau au|europe|"
+                      r"tay ban nha|spain|tho nhi ky|turkey|thuy dien|sweden|dan mach|denmark|uc|australia|asean|nhap khau|import(ed)?|"
+                      r"oem|tuong duong|equivalent|n/?a|-)$")
+_BRAND_IN = re.compile(r"(?:\bhang(?: sx| san xuat)?|\bnhan hieu|\bthuong hieu|\bbrand|\bmake|\bmanufacturer)\s*[:：]\s*([a-z0-9][a-z0-9&.\- ]{1,24})")
+
+
+def item_brand(it):
+    """Hãng của MỘT dòng báo giá: cột Hãng/Brand (bỏ xuất xứ: 'HANGX / Korea' -> 'HANGX', 'Việt Nam' -> '') ; không có cột thì
+    'Hãng: X' / 'Brand: X' trong mô tả. Trả chữ IN HOA, '' nếu không biết."""
+    if "_brand" in it:
+        return it["_brand"]
+    b = ""
+    for part in re.split(r"[/,;(\n]|\s-\s", str(it.get("brand") or "")):
+        p = part.strip(" .)-")
+        if p and not _COUNTRY.match(norm(p)) and not re.fullmatch(r"[\d\W]+", p):
+            b = p
+            break
+    if not b:
+        txt = str(it.get("text") or it.get("desc") or "")
+        m = _BRAND_IN.search(norm(txt))
+        if m:
+            w = m.group(1).split()[:2]
+            if w and not _COUNTRY.match(" ".join(w)):
+                b = " ".join(w)
+    it["_brand"] = b.strip().upper()[:20]
+    return it["_brand"]
+
+
 def _distinct_ncc(ncc, brand):
     """NCC là đại lý/nhà phân phối khác hãng (NCC ABT bán hãng HANGX) -> True ; NCC chính là hãng (HANGX / HANGX VIỆT NAM) -> False."""
     a, b = _cpt(ncc), _cpt(brand)
@@ -982,11 +1011,10 @@ def label_owner(text, ncc, brand, aliases=()):
 
 
 def make_label(brand, date, ncc="", multi=False, discount=None, suffix=""):
-    """Nhãn NCC: HÃNG-dd.mm ; NCC là đại lý khác hãng (NCC ABT bán hãng HANGX) hoặc >=2 NCC cùng hãng -> NCC/HÃNG-dd.mm (chốt 17.12.2026,
-    theo BOQ người dùng điền bằng skill: ABT/HANGX-08.12) ; chiết khấu (chỉ khi người dùng nêu) -> đuôi (2%) ;
-    hậu tố (VE) nếu có."""
+    """Nhãn NCC: HÃNG-dd.mm ; multi (NCC chỉ là đại lý của hãng, hoặc >=2 NCC cùng hãng – plan_sheet quyết) -> NCC/HÃNG-dd.mm ;
+    chiết khấu (chỉ khi người dùng nêu) -> đuôi (2%) ; hậu tố (VE) nếu có."""
     lab = f"{str(brand).strip().upper()}-{short_date(date)}"
-    if ncc and (multi or _distinct_ncc(ncc, brand)) and norm(ncc) != norm(brand):
+    if ncc and multi and norm(ncc) != norm(brand):
         lab = f"{str(ncc).strip().upper()}/{lab}"
     if discount not in (None, "", 0):
         lab += f"({float(str(discount).replace(',', '.')):g}%)"
@@ -1152,7 +1180,7 @@ def price_value(p, factor=None, div=None, rate=None, mult=None, add=None):
 
 
 def plan_sheet(g, items, ncc, date, opts=None):
-    """opts: brand (hãng trên nhãn; trống -> hãng nhiều dòng nhất của báo giá, không có -> tên NCC), discount, suffix,
+    """opts: brand (hãng dùng khi dòng báo giá KHÔNG ghi hãng – nhãn theo hãng từng hạng mục; trống -> hãng nhiều dòng nhất, không có -> tên NCC), discount, suffix,
     update (báo giá cập nhật: ghi đè cột cũ của NCC/hãng này)."""
     opts = opts or {}
     cols = detect(g)
@@ -1209,6 +1237,22 @@ def plan_sheet(g, items, ncc, date, opts=None):
     groups.append(cur)
     keys = [k for k in (norm(ncc), norm(opts.get("brand") or "")) if k]
     ubrand, aliases = (opts.get("brand") or "").strip(), opts.get("aliases") or ()
+    qb = Counter(item_brand(it) for it in items if item_brand(it))
+    q_brand = qb.most_common(1)[0][0] if qb else ""
+
+    def brand_of(it):                                # hãng trên nhãn của MỘT hạng mục báo giá
+        return item_brand(it) or ubrand or q_brand or ncc
+
+    # NCC CÓ HÃNG RIÊNG trong báo giá (hãng X báo kèm hãng Y) -> hãng khác chỉ ghi HÃNG-dd.mm ; NCC CHỈ LÀ ĐẠI LÝ -> NCC/HÃNG-dd.mm
+    # (chốt 17.12.2026, khớp toàn bộ nhãn BOQ người dùng điền bằng skill)
+    names_ = _ncc_names(ncc, aliases)
+    own_brand = any(_cpt(b_) in names_ or any(len(n) >= 4 and (n in _cpt(b_) or _cpt(b_) in n) for n in names_) for b_ in qb)
+
+    def dealer(b):
+        return not own_brand and _distinct_ncc(ncc, b)
+
+    def owner(text, brands):
+        return next((o for o in (label_owner(text, ncc, b, aliases) for b in brands) if o), None)
 
     for gr in groups:
         hits = []
@@ -1264,8 +1308,8 @@ def plan_sheet(g, items, ncc, date, opts=None):
                     if not empty(x, ic):
                         nlab[a] = None
                         continue
-                    nlab[a] = {"addr": a, "text": make_label((opts.get("brand") or "").strip() or src_[0]["brand"] or ncc, date, ncc,
-                                                             False, None, "(NS)"),
+                    nlab[a] = {"addr": a, "text": make_label(brand_of(src_[0]), date, ncc,
+                                                             dealer(brand_of(src_[0])), None, "(NS)"),
                                "group": f"{g.name}|NS|{lo}", "for": [f"{Li}{r}"], "overwrite": False}
                 out["labels"] += [lb for lb in nlab.values() if lb]
             ns = []
@@ -1275,7 +1319,8 @@ def plan_sheet(g, items, ncc, date, opts=None):
         label_rows = [r for r in range(lo, hi + 1) if not item_row(r)]
         col, overwrite = None, False
         if opts.get("update") and keys:              # báo giá cập nhật: cột đã có nhãn của NCC này (mọi cách viết tên), không thì nhãn chỉ ghi hãng
-            own = {c: {label_owner(g.value(r, c), ncc, ubrand, aliases) for r in label_rows if isinstance(g.value(r, c), str)} for c in supp}
+            hb = list(dict.fromkeys([ubrand] + [brand_of(items[m["i"]]) for _, _, m in hits]))
+            own = {c: {owner(g.value(r, c), hb) for r in label_rows if isinstance(g.value(r, c), str)} for c in supp}
             col = next((c for c in supp if "ncc" in own[c]), None) or next((c for c in supp if "brand" in own[c]), None)
             overwrite = col is not None
             if col is None:
@@ -1288,21 +1333,17 @@ def plan_sheet(g, items, ncc, date, opts=None):
         if col is None:
             out["info"].append(f"Nhóm dòng {gr['rows'][0][0]}–{hi}: hết cột SUPP trống – không ghi ({len(hits)} dòng khớp)")
             continue
-        brands = {}
-        for b in [items[m["i"]]["brand"] for _, _, m in hits] + [x[3][0]["brand"] for _, _, x in ns]:
-            if b:
-                brands[b] = brands.get(b, 0) + 1
-        main_b = max(brands, key=brands.get) if brands else ""
-        brand = (opts.get("brand") or "").strip() or main_b or ncc
-        up = str(brand).strip().upper()
-        multi = any(c != col and isinstance(g.value(r, c), str) and re.search(r"(^|/)" + re.escape(up) + r"-\d", g.value(r, c).upper())
-                    for c in supp for r in label_rows)
-        text = make_label(brand, date, ncc, multi, opts.get("discount"), opts.get("suffix"))
+        # HÃNG THEO TỪNG HẠNG MỤC (chốt 17.12.2026, như skill điền giá gốc: nhãn = hãng của dòng báo giá được khớp):
+        # hãng ghi ở dòng báo giá > hãng người dùng gõ > hãng nhiều dòng nhất của báo giá > tên NCC
+        def multi_of(b):                             # hãng này đã có nhãn của NCC khác trong nhóm
+            up = str(b).strip().upper()
+            return any(c != col and isinstance(g.value(r, c), str) and re.search(r"(^|/)\s*" + re.escape(up) + r"\s*-\s*\d", g.value(r, c).upper())
+                       for c in supp for r in label_rows)
         gid = f"{g.name}|{gr['head'] or gr['rows'][0][0]}"
         L = col_letter(col)
         for r, desc, m in list(hits):
             it = items[m["i"]]
-            note = f"Hãng: {it['brand']}" if it["brand"] and norm(it["brand"]) != norm(brand) else ""
+            note = ""
             old = g.formula(r, col) or g.value(r, col)
             ub, uq = unit_class(g.value(r, U)), unit_class(it.get("unit"))
             div = unit_conv(g.value(r, U), it)
@@ -1337,7 +1378,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
                                   "score": m["score"],
                                   "why": why,
                                   "_bq": qty_of(r),
-                                  "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"],
+                                  "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"], "_lb": brand_of(it),
                                   "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"]})
             it["_used"] = True
             bq = qty_of(r)
@@ -1351,11 +1392,11 @@ def plan_sheet(g, items, ncc, date, opts=None):
             out["writes"].append({"addr": f"{L}{r}", "row": r, "value": v_, "formula": f_, "_div": None, "group": gid,
                                   "sure": True, "interp": True, "score": 0, "why": why_, "_bq": None, "boq": desc[:90],
                                   "quote": "nội suy từ " + " / ".join(x["desc"][:40] for x in src_),
-                                  "qref": ", ".join(x["ref"] for x in src_), "brand": src_[0]["brand"], "note": "NS: " + why_,
+                                  "qref": ", ".join(x["ref"] for x in src_), "brand": src_[0]["brand"], "_lb": brand_of(src_[0]), "note": "NS: " + why_,
                                   "overwrite": bool(overwrite and not empty(r, col)), "old": g.formula(r, col) or g.value(r, col), "_item": None})
             hits.append((r, desc, None))
         # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
-        labels = {}
+        labels, wby = {}, {w["addr"]: w for w in out["writes"] if w["group"] == gid}
         for r, _, _ in hits:
             x = r - 1
             while x >= lo and item_row(x):
@@ -1366,14 +1407,25 @@ def plan_sheet(g, items, ncc, date, opts=None):
             a = f"{L}{x}"
             if a not in labels:
                 cur_v = g.formula(x, col) or g.value(x, col)
-                ow = overwrite and isinstance(cur_v, str) and label_owner(cur_v, ncc, ubrand, aliases) is not None
+                ow = overwrite and isinstance(cur_v, str) and owner(cur_v, hb if opts.get("update") else [ubrand]) is not None
                 if cur_v is not None and not ow:
                     out["info"].append(f"{a}: ô nhãn đã có dữ liệu – không ghi nhãn")
                     labels[a] = None
                     continue
-                labels[a] = {"addr": a, "text": text, "group": gid, "for": [], "overwrite": bool(ow)}
+                labels[a] = {"addr": a, "text": "", "group": gid, "for": [], "overwrite": bool(ow)}
             if labels[a]:
                 labels[a]["for"].append(f"{L}{r}")
+        for lb in labels.values():                   # một nhãn cho cụm dòng giá liền nhau: hãng nhiều dòng nhất (hòa: dòng trên cùng)
+            if not lb:
+                continue
+            ws_ = [wby[a] for a in lb["for"] if a in wby]
+            cnt = Counter(w["_lb"] for w in ws_)
+            b = max(cnt, key=lambda k: (cnt[k], -[w["_lb"] for w in ws_].index(k))) if cnt else (ubrand or q_brand or ncc)
+            lb["text"] = make_label(b, date, ncc, multi_of(b) or dealer(b), opts.get("discount"), opts.get("suffix"))
+            lb["brand"] = b
+            for w in ws_:                            # dòng khác hãng với nhãn của cụm -> ghi chú "Hãng: …" ở ô giá
+                if _cpt(w["_lb"]) != _cpt(b) and not w.get("interp"):
+                    w["note"] = (w["note"] + "; " if w["note"] else "") + f"Hãng: {w['_lb']}"
         out["labels"] += [lb for lb in labels.values() if lb]
         hit_rows = {r for r, _, _ in hits} | {w["row"] for w in out["writes"] if w.get("interp")}
         for r, desc, _ in gr["rows"]:              # cùng nhóm với giá NCC này mà chưa khớp -> việc cho Claude
@@ -1935,9 +1987,10 @@ def quote_meta(lines, items=None, name=""):
     if best:
         out["date"], out["why"]["date"] = best[1], best[2]
     # hãng: cột Hãng/Brand/Xuất xứ của các dòng hàng – hãng nhiều dòng nhất
-    br = Counter(str(it.get("brand") or "").strip() for it in (items or []) if str(it.get("brand") or "").strip())
+    br = Counter(item_brand(it) for it in (items or []) if item_brand(it))
     if br:
-        out["brand"] = re.split(r"[/,(\n]", br.most_common(1)[0][0])[0].strip().upper()[:20]
+        out["brand"] = br.most_common(1)[0][0]
+    out["brands"] = [b for b, _ in br.most_common(8)]          # báo giá nhiều hãng: nhãn tự theo hãng từng hạng mục
     return out
 
 
