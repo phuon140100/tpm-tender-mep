@@ -165,14 +165,18 @@
         <button class="btn primary" id="n-apply">Điền vào Excel</button>
       </div>
       <div class="sub">Phần còn lại cho Claude for Excel<button class="help-btn" title="Chuyển cho Claude" aria-label="Chuyển cho Claude">i</button></div>
-      <div class="help">Ghi các ô "cần xem" chưa tick, dòng cùng nhóm chưa khớp và hạng mục báo giá chưa dùng vào sheet <b>TPM_CHO_CLAUDE</b>, kèm câu lệnh. Mở <b>Claude for Excel</b> (đăng nhập tài khoản của bạn), kéo file báo giá vào, dán câu lệnh – Claude chỉ xử lý phần này nên tốn ít token. Xong bấm "Dọn sheet".</div>
+      <div class="help">Đây KHÔNG phải ô chat. Nút "Chuyển cho Claude" ghi các ô "cần xem" chưa tick, dòng cùng nhóm chưa khớp và hạng mục báo giá chưa dùng vào sheet <b>TPM_CHO_CLAUDE</b> rồi tự chép câu lệnh. Bạn chat với Claude ở pane <b>Claude for Excel</b> (dùng gói claude.ai của bạn, add-in không tốn phí): dán câu lệnh, kéo file báo giá vào. Xong bấm "Dọn sheet".</div>
       <div class="row end">
         <button class="btn" id="n-clean">Dọn sheet TPM_CHO_CLAUDE</button>
         <button class="btn primary" id="n-handoff">Chuyển cho Claude</button>
       </div>
       <div class="hidden" id="n-hbox">
-        <textarea id="n-prompt" rows="5" readonly style="width:100%;font-size:12px"></textarea>
-        <div class="row end"><button class="btn primary" id="n-copy">Chép câu lệnh</button></div>
+        <div class="hint" id="n-hmsg"></div>
+        <div class="hint">Mở chat Claude cạnh pane này: tab <b>Home</b> (hoặc <b>Add-ins</b>) → nút <b>Claude</b> (Claude for Excel) → dán câu lệnh (Ctrl+V) vào ô chat.</div>
+        <div class="row end"><button class="btn" id="n-copy">Chép lại câu lệnh</button></div>
+        <details class="prompt-box"><summary>Xem câu lệnh</summary>
+          <textarea id="n-prompt" rows="5" readonly style="width:100%;font-size:12px"></textarea>
+        </details>
       </div>
     </section>
   </main>

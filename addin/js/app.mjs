@@ -817,14 +817,30 @@ $("n-handoff").onclick = () => guard("Đang lập danh sách cho Claude…", asy
   });
   $("n-prompt").value = H.prompt;
   $("n-hbox").classList.remove("hidden");
-  status(`Đã ghi ${H.count} việc vào sheet ${H.sheet}. Chép câu lệnh, mở Claude for Excel, kéo file báo giá vào rồi dán.`, "ok");
+  const ok = await copyText(H.prompt);
+  $("n-hmsg").textContent = ok
+    ? `Đã ghi ${H.count} việc vào sheet ${H.sheet} và ĐÃ CHÉP câu lệnh – dán (Ctrl+V) vào ô chat Claude for Excel, kéo file báo giá vào.`
+    : `Đã ghi ${H.count} việc vào sheet ${H.sheet}. Excel chặn tự chép – bấm "Chép lại câu lệnh" rồi dán vào Claude for Excel.`;
+  status(ok ? `Đã ghi ${H.count} việc vào ${H.sheet}, câu lệnh đã chép – dán sang Claude for Excel.`
+            : `Đã ghi ${H.count} việc vào ${H.sheet} – bấm "Chép lại câu lệnh".`, ok ? "ok" : "");
 });
 
+// chép chữ vào clipboard; trả false nếu WebView chặn (không giả vờ đã chép)
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* thử cách cũ */ }
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(t); t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  t.remove();
+  return ok;
+}
+
 $("n-copy").onclick = async () => {
-  const t = $("n-prompt");
-  try { await navigator.clipboard.writeText(t.value); }
-  catch (e) { t.select(); document.execCommand("copy"); }       // Excel cũ chặn clipboard API
-  status("Đã chép câu lệnh – dán vào ô chat của Claude for Excel.", "ok");
+  const ok = await copyText($("n-prompt").value);
+  if (ok) status("Đã chép câu lệnh – dán vào ô chat của Claude for Excel.", "ok");
+  else { $("n-hbox").querySelector("details").open = true; $("n-prompt").select(); status("Không chép tự động được – câu lệnh đã bôi đen, bấm Ctrl+C.", "bad"); }
 };
 
 $("n-clean").onclick = () => guard("Đang dọn…", async () => {

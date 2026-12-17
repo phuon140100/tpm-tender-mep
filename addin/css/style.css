@@ -193,3 +193,9 @@ label.btn.disabled { opacity: .45; pointer-events: none; }
 .faq details[open] summary::after { transform: rotate(90deg); }
 .faq summary:hover { text-decoration: none; background: var(--hover); }
 .faq p { margin: 0 2px 10px; color: var(--mut); font-size: 12px; }
+
+/* câu lệnh Chuyển cho Claude: thu gọn, không giống ô chat */
+.prompt-box { margin-top: 6px; font-size: 12px; }
+.prompt-box summary { cursor: pointer; color: var(--muted, #666); }
+.prompt-box textarea { margin-top: 4px; }
+

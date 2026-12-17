@@ -359,7 +359,13 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (miss.length) throw new Error("app.mjs dùng id không có trong taskpane.html: " + miss.join(", "));
     if (!/cmd === "ncc"/.test(wk) || !/ncc: \d+/.test(app)) throw new Error("thiếu lệnh ncc ở worker hoặc LIMIT");
     if (!/cmd === "handoff"/.test(wk) || !/handoff: \d+/.test(app)) throw new Error("thiếu lệnh handoff (Chuyển cho Claude) ở worker hoặc LIMIT");
-    ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối`);
+    // (17.12.2026) Chuyển cho Claude: tự chép câu lệnh, báo thật khi bị chặn; câu lệnh thu gọn trong <details> (không giống ô chat)
+    const ho = app.slice(app.indexOf('$("n-handoff").onclick'), app.indexOf('$("n-clean").onclick'));
+    if (!/await copyText\(H\.prompt\)/.test(ho)) throw new Error("Chuyển cho Claude phải tự chép câu lệnh");
+    if (!/function copyText[\s\S]*?return ok;/.test(ho) || !/Excel chặn tự chép/.test(ho)) throw new Error("chép thất bại phải trả false và báo người dùng");
+    if (!/<details class="prompt-box">[\s\S]*?id="n-prompt"[\s\S]*?<\/details>/.test(html)) throw new Error("ô câu lệnh phải thu gọn trong <details>");
+    if (!/KHÔNG phải ô chat/.test(html)) throw new Error("thiếu lời giải thích ô câu lệnh không phải ô chat");
+    ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối, Chuyển cho Claude tự chép câu lệnh`);
   } catch (e) { bad("giao diện add-in", e); }
 
   console.log(`\nKẾT QUẢ: ${passed} đạt, ${failed} lỗi`);
