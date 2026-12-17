@@ -1017,7 +1017,17 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     me_ = D.best_match("Busway 1000A Elbow 1000A", None, [{"text": "Thanh dẫn (Feeder) 1000A", "price": 1, "qty": 13},
                                                          {"text": "Phí gia công co ngang (H. Elbow Workmanship) - 1000A", "price": 2, "qty": 3},
                                                          {"text": "Phí gia công co dọc (V. Elbow Workmanship) - 1000A", "price": 4, "qty": 3}], None, None, "Busway 1000A")
-    assert me_ and "avg" not in me_ and me_["i"] == 2 and me_["level"] == "review" and "2 giá" in me_["why"], me_   # 17.12.2026: không bình quân – gợi ý giá thật cao nhất, cần xem
+    # (17.12.2026) BOQ một dòng co, báo giá tách ngang/dọc: luôn giá CAO HƠN (không bình quân, kể cả KL bằng nhau)
+    assert me_ and "avg" not in me_ and me_["i"] == 2 and me_["level"] == "review" and "giá cao hơn" in me_["why"], me_
+    q3_ = [{"text": "Thanh dẫn (Feeder) 1000A", "price": 1, "qty": 13},
+           {"text": "Phí gia công co ngang (H. Elbow Workmanship) - 1000A", "price": 2, "qty": 3},
+           {"text": "Phí gia công co dọc (V. Elbow Workmanship) - 1000A", "price": 4, "qty": 3}]
+    me_ = D.best_match("Busway 1000A Elbow 1000A", None, q3_, None, 6, "Busway 1000A")
+    assert me_ and "avg" not in me_ and me_["i"] == 2 and me_["level"] == "review", me_
+    me_ = D.best_match("Busway 1000A Elbow 1000A", None, q3_, None, 5, "Busway 1000A")
+    assert me_ and "avg" not in me_ and me_["i"] == 2, me_
+    me_ = D.best_match("Busway 1000A Co ngang 1000A", None, q3_, None, 3, "Busway 1000A")
+    assert me_ and "avg" not in me_ and me_["i"] == 1, me_           # BOQ tách riêng co ngang -> đúng giá co ngang
     # (17.12.2026) PHỤ KIỆN cộng thẳng vào thiết bị và tính chung thành tiền thiết bị khi tính PRELIM; PRELIM chỉ lấy từ PHÍ
     Pk_ = dien_ncc.plan([snap], None, "NCC GIẢ", "17.12", {"fee": "prelim"},
                         [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Van cổng DN100 cái 2 1.500.000 3.000.000",

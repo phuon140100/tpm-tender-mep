@@ -861,17 +861,18 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
         return None
     cand.sort(key=lambda x: -x[0])
     s, lvl, why, i = cand[0]
-    # BOQ một dòng co/cút không ghi ngang/dọc, báo giá tách co ngang + co dọc khác giá. KHÔNG tính bình quân (người dùng
-    # chốt 17.12.2026: bình quân tạo ra giá không có trong báo giá -> lệch dự toán). Gợi ý giá CAO NHẤT có thật trong báo giá,
-    # luôn "cần xem", lý do liệt kê đủ các giá để người dùng chọn đúng loại.
+    # BOQ một dòng co/cút không ghi ngang/dọc, báo giá tách co ngang + co dọc khác giá (người dùng chốt 17.12.2026):
+    # luôn lấy giá CAO HƠN có thật trong báo giá (an toàn cho dự toán) – KHÔNG bình quân, KHÔNG cộng các loại lại.
+    # Luôn "cần xem", lý do liệt kê đủ các giá. BOQ tách riêng co ngang / co dọc -> khớp đúng từng loại (không vào nhánh này).
     if re.search(r"\b(elbow|co|cut)\b", norm(boq_text)) and not re.search(_ORI, norm(boq_text)):
         top = [c for c in cand if c[0] >= s - 0.08]
         ori = [c for c in top if re.search(_ORI, norm(items[c[3]]["text"])) and items[c[3]].get("qty")]
         if len(ori) >= 2 and len({items[c[3]]["price"] for c in ori}) >= 2:
             hi = max(ori, key=lambda c: items[c[3]]["price"])
-            opts_ = "; ".join(f"{(items[c[3]].get('desc') or items[c[3]]['text'])[:45]} = {items[c[3]]['price']:,.0f}" for c in ori)
+            opts_ = "; ".join(f"{(items[c[3]].get('desc') or items[c[3]]['text'])[:45]} = {items[c[3]]['price']:,.0f} (SL {items[c[3]]['qty']:g})"
+                              for c in ori)
             return {"i": hi[3], "score": round(s, 2), "level": "review", "src": [c[3] for c in ori],
-                    "why": "BOQ không ghi ngang/dọc, báo giá có " + str(len(ori)) + " giá: " + opts_ + " – đang gợi ý giá cao nhất, chọn đúng loại"}
+                    "why": "BOQ không ghi ngang/dọc – lấy giá cao hơn (an toàn): " + opts_}
     
     if lvl == "review" and qty:                     # nhiều giá ngang điểm: đúng một dòng có SL = KL BOQ -> chọn dòng đó
         close = [c for c in cand if c[0] > s - 0.05]
@@ -1534,7 +1535,6 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
                 w.pop("_bq", None)
                 w.pop("_div", None)
                 w.pop("_rate", None)
-                w.pop("_avg", None)
                 w.pop("_acc", None)
                 if chk["ok"] is False and w["sure"]:
                     w["sure"], w["why"] = False, "báo giá không khớp tổng, " + w["why"]
