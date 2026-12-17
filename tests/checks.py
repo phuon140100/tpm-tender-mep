@@ -713,6 +713,33 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert lv("Bộ chuyển mạch 24 cổng UTP", "Bộ chuyển mạch 16 cổng UTP") is None, "khác số cổng"
     assert lv("Tủ MCCP-SP.1-BF", "Tủ MCCP-SP-BF") != "sure", "khác mã hiệu"
     assert lv("Tường gạch dày 200mm", "Ống gió 0.48mm") is None, "chữ đơn vị mm không phải từ khóa chung"
+    # (17.12.2026, người dùng duyệt) cụm Việt/Anh theo hệ: khớp được EN<->VN; khác LOẠI cùng nhóm thì loại hẳn
+    pairs_ok = [("Van cổng DN100", "Gate valve DN100"), ("Van một chiều DN80", "Check valve DN80"),
+                ("Van giảm áp DN50", "Pressure reducing valve DN50"), ("Đầu phun sprinkler hướng lên 68 độ", "Upright sprinkler 68"),
+                ("Đầu phun hướng xuống 68 độ", "Pendent sprinkler head 68"), ("Bơm bù áp", "Jockey pump"),
+                ("Bình bột 4kg", "Powder extinguisher 4kg"), ("Bình CO2 5kg", "CO2 fire extinguisher 5kg"),
+                ("Quạt hút khí thải", "Exhaust fan"), ("Quạt cấp gió tươi", "Fresh air fan"),
+                ("Đèn chiếu sáng sự cố", "Emergency light"), ("Đèn exit", "Exit sign"), ("Tủ điện phân phối", "Distribution board"),
+                ("Cút thép DN50", "Steel elbow DN50"), ("Khớp nối mềm DN100", "Flexible joint DN100"),
+                ("Phễu thu sàn D100", "Floor drain D100"), ("Bảo ôn ống đồng 13mm", "Copper pipe insulation 13mm"),
+                ("Đầu báo khói", "Smoke detector"), ("Đồng hồ áp suất", "Pressure gauge")]
+    for b, q in pairs_ok:
+        assert lv(b, q) in ("sure", "review"), ("phải khớp EN/VN", b, q, dien_ncc.score(b, None, {"text": q}, [b]))
+    traps = [("Van cổng DN100", "Check valve DN100"), ("Van cổng DN100", "Butterfly valve DN100"), ("Van một chiều DN80", "Gate valve DN80"),
+             ("Van giảm áp DN50", "Safety valve DN50"), ("Van báo động DN150", "Check valve DN150"),
+             ("Đầu phun hướng lên 68 độ", "Pendent sprinkler head 68"), ("Đầu phun hướng xuống 68 độ", "Sidewall sprinkler 68"),
+             ("Máy bơm chữa cháy điện", "Diesel fire pump"), ("Máy bơm chữa cháy diesel", "Jockey pump"),
+             ("Bình bột 4kg", "CO2 fire extinguisher 4kg"), ("Quạt hút khí thải", "Fresh air fan"), ("Quạt hút khói", "Stair pressurization fan"),
+             ("Đèn chiếu sáng sự cố", "Exit sign light"), ("Đèn âm trần", "Emergency light"),
+             ("Tủ điện phân phối DB-1", "Main switchboard"), ("Co 90 độ thép DN50", "Steel tee DN50"), ("Tê thép DN50", "Steel reducer DN50")]
+    for b, q in traps:
+        s_, l_, w_ = dien_ncc.score(b, None, {"text": q}, [b])
+        assert l_ is None and w_.startswith("khác loại"), ("khác loại phải bị loại", b, q, s_, l_, w_)
+    assert dien_ncc.type_clash(dien_ncc.words("Đèn sự cố + đèn exit"), dien_ncc.words("Exit sign")) is None, "BOQ gộp 2 loại vẫn khớp từng loại"
+    two_v = [{"text": "Check valve DN100", "desc": "Check valve DN100", "price": 900000, "qty": 7},
+             {"text": "Gate valve DN100", "desc": "Gate valve DN100", "price": 1200000, "qty": 7}]
+    m = dien_ncc.best_match("Van cổng DN100", None, two_v, ["Van cổng DN100"], qty=7)
+    assert m and m["i"] == 1, ("van cổng phải lấy giá gate valve, không phải check valve", m)
 
     wf = openpyxl.load_workbook(path_k)
     res = {}

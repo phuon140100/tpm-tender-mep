@@ -50,7 +50,7 @@ def is_spec_only(desc):
     t = norm(desc)
     return bool(t) and not re.search(r"[a-z]{3,}", re.sub(r"\b(dn|mm2?|pn|sch|kw|hp)\b", " ", t))
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 BLUE = "0000FF"
 NUMFMT = "#,##0"
 
@@ -62,7 +62,7 @@ _PHRASE = [  # cụm Việt/Anh -> 1 token chung (sau norm: không dấu, chữ 
     (r"\bcong tac\b|\bswitch(es)?\b", " congtac "), (r"\bo cam\b|\bsocket(s)?\b|\boutlet(s)?\b", " ocam "),
     (r"\bdau phun\b|\bsprinkler(s)?\b", " dauphun "), (r"\bong gio\b|\bduct(work)?s?\b", " onggio "),
     (r"\bmieng gio\b|\bgrille(s)?\b|\bdiffuser(s)?\b", " mienggio "), (r"\bvan gio\b|\bdamper(s)?\b", " vangio "),
-    (r"\bbuom\b|\bbutterfly\b", " buom "), (r"\bvan cong\b|\bgate valve\b", " van cong "), (r"\bvan bi\b|\bball valve\b", " van bi "),
+    (r"\bbuom\b|\bbutterfly\b", " buom "), (r"\bvan cong\b|\bgate valves?\b", " van vancong "), (r"\bvan bi\b|\bball valves?\b", " van vanbi "),
     (r"\by loc\b|\bloc y\b|\bstrainer\b|\by.?strainer\b", " yloc "), (r"\bthang cap\b|\bcable ladder\b", " thangcap "),
     (r"\bmang cap\b|\bcable tray\b", " mangcap "), (r"\bmay bom\b|\bpump(s)?\b", " bom "), (r"\bfan(s)?\b", " quat "),
     (r"\bpipe(s)?\b|\btube(s)?\b", " ong "), (r"\bvalve(s)?\b", " van "), (r"\bcable(s)?\b|\bwire(s)?\b", " cap "),
@@ -73,6 +73,96 @@ _PHRASE = [  # cụm Việt/Anh -> 1 token chung (sau norm: không dấu, chữ 
     (r"\bupvc\b|\bu-pvc\b", " upvc "), (r"\bma kem\b|\bgalvani[sz]ed\b|\bgi\b", " makem "),
     (r"\bcung cap\b|\blap dat\b|\bsupply\b|\binstall(ation)?\b", " "),
 ]
+_PHRASE_MEP = [  # (17.12.2026, người dùng duyệt) cụm Việt/Anh theo hệ – đặt TRƯỚC _PHRASE cũ: cụm cụ thể trước cụm chung
+    # --- PCCC ---
+    (r"\bvan bao dong\b|\bvan bao uot\b|\b(wet )?alarm (check )?valves?\b", " van baodong "),
+    (r"\bcong tac dong chay\b|\bflow switch(es)?\b", " ctdongchay "),
+    (r"\bcong tac giam sat( van)?\b|\b(supervisory|tamper) switch(es)?\b", " ctgiamsat "),
+    (r"\bdau bao khoi\b|\bsmoke detectors?\b", " baokhoi "), (r"\bdau bao nhiet\b|\bheat detectors?\b", " baonhiet "),
+    (r"\bnut (an|nhan) bao chay\b|\bmanual call points?\b|\bbreak glass( units?)?\b", " nutbaochay "),
+    (r"\bchuong bao chay\b|\b(fire )?alarm bells?\b", " chuongbaochay "),
+    (r"\bcoi (kem )?den\b|\b(horn|sounder) strobes?\b", " coiden "),
+    (r"\b(tu )?trung tam bao chay\b|\bfire alarm control panels?\b|\bfacp\b", " trungtambaochay "),
+    (r"\bhuong len\b|\bupright\b", " huonglen "), (r"\b(huong|quay) xuong\b|\bpend[ae]nt\b", " huongxuong "),
+    (r"\bside ?wall\b|\bgan tuong\b", " gantuong "),
+    (r"\bbom bu ap\b|\bbu ap\b|\bjockey( pumps?)?\b", " bom buap "),
+    (r"\bdong co diesel\b|\bdiesel( engine)?( driven)?\b", " diesel "),
+    (r"\bdong co dien\b|\belectric(al)?( motor)?( driven)?\b", " dien "),
+    (r"\bbinh bot\b|\b(abc |dry )?(chemical |)powder\b|\bdry chemical\b", " binh bot "),
+    (r"\bbinh khi co2\b|\bbinh co2\b|\bco2\b", " binh khico "), (r"\bextinguishers?\b|\bbinh chua chay\b", " binh "),
+    (r"\b(cuon voi|voi cuon)\b|\bhose reels?\b", " cuonvoi "),
+    (r"\b(tu|hop) chua chay\b|\bfire hose cabinets?\b|\bfhc\b", " tupccc "),
+    (r"\bhong tiep nuoc\b|\bfire department connections?\b|\bfdc\b|\bsiamese( connections?)?\b", " hongtiepnuoc "),
+    (r"\btru (cuu hoa|chua chay)\b|\b(pillar |fire )?hydrants?\b", " trucuuhoa "),
+    # --- cấp thoát nước ---
+    (r"\bcheck valves?\b|\bnon.?return valves?\b", " van motchieu "),   # giữ chữ "van" để so loại van
+    (r"\bvan giam ap\b|\bpressure reducing valves?\b|\bprv\b", " van giamap "),
+    (r"\bvan an toan\b|\b(pressure )?(safety|relief) valves?\b", " van antoan "),
+    (r"\bvan xa khi\b|\bair (release|vent) valves?\b|\bair vents?\b", " van xakhi "),
+    (r"\bkhop noi mem\b|\bflexible (joints?|connectors?|couplings?)\b", " khopmem "),
+    (r"\bkhop noi nhanh\b|\b(quick|auto) ?couplings?\b", " khopnhanh "),
+    (r"\bmat bich\b|\bflanges?d?\b", " bich "),
+    (r"\bpheu thu san\b|\bfloor drains?\b", " pheuthusan "), (r"\bpheu thu mai\b|\broof drains?\b", " pheuthumai "),
+    (r"\b(bon|ban) cau\b|\bwater closets?\b|\bwc\b|\btoilet (bowl|suite)s?\b", " boncau "),
+    (r"\bchau rua mat\b|\blavabo\b|\b(wash ?basin|lavator(y|ies)|basin)s?\b", " chaurua "),
+    (r"\bbinh (nong lanh|nuoc nong)\b|\bwater heaters?\b", " binhnonglanh "),
+    (r"\bdong ho nuoc\b|\bwater meters?\b", " donghonuoc "), (r"\bdong ho ap( suat)?\b|\bpressure gauges?\b", " donghoap "),
+    (r"\bbe tach mo\b|\bgrease (traps?|interceptors?)\b", " tachmo "),
+    # --- điều hòa thông gió ---
+    (r"\b(hut|thoat) khoi\b|\bsmoke (extract(ion)?|exhaust|evacuation)\b", " hutkhoi "),
+    (r"\b(hut )?khi thai\b|\bthai khi\b|\bexhaust\b", " khithai "),
+    (r"\b(cap )?gio tuoi\b|\bfresh air\b", " giotuoi "),
+    (r"\btang ap\b|\b(stair(case)? )?pressuri[sz]ation\b", " tangap "),
+    (r"\bong gio mem\b|\bflex(ible)? ducts?\b", " onggio mem "),
+    (r"\bbao on\b|\bcach nhiet\b|\binsulation\b|\binsulated\b", " baoon "),
+    (r"\bvan chan lua\b|\bfire dampers?\b", " damper chanlua "),
+    (r"\bvan dieu chinh luu luong\b|\bvolume control dampers?\b|\bvcd\b", " damper vcd "),
+    (r"\bong dong\b|\bcopper (pipes?|tubes?|tubing)\b", " ongdong "),
+    (r"\bdan lanh\b|\bindoor units?\b|\bfan coil( units?)?\b|\bfcu\b", " danlanh "),
+    (r"\bdan nong\b|\b(outdoor|condensing) units?\b", " dannong "),
+    (r"\bthap giai nhiet\b|\bcooling towers?\b", " thapgiainhiet "),
+    # --- điện ---
+    (r"\btu (dien )?phan phoi\b|\bdistribution boards?\b", " tuphanphoi "),
+    (r"\btu (dien )?tong\b|\bmain switch ?boards?\b|\bmsb\b", " tutong "),
+    (r"\btu dieu khien\b|\bcontrol panels?\b", " tudieukhien "),
+    (r"\bden (chieu sang )?(su co|khan cap)\b|\bemergency (light(s|ing)?|lamps?|luminaires?)\b", " den densuco "),
+    (r"\bden (exit|thoat hiem|chi dan( thoat hiem)?)\b|\bexit (sign|light)s?\b", " den denexit "),
+    (r"\bden am tran\b|\bdown ?lights?\b|\brecessed (light|lamp|luminaire)s?\b", " den amtran "),
+    (r"\bden huynh quang\b|\bmang den\b|\bfluorescent\b|\bbattens?\b", " den huynhquang "),
+    (r"\bo cam doi\b|\b(double|twin) (socket|outlet)s?\b", " ocam doi "),
+    (r"\bcong tac (dao chieu|2 chieu|hai chieu)\b|\b(2|two)[ -]way switch(es)?\b", " congtac haichieu "),
+    (r"\b(1|one)[ -]way\b", " motchieu "),
+    (r"\baptomat\b|\bcircuit breakers?\b", " aptomat "), (r"\bthanh cai\b|\bbus ?bars?\b", " thanhcai "),
+    (r"\bhop noi\b|\bjunction box(es)?\b", " hopnoi "),
+    (r"\bcoc tiep dia\b|\b(earth(ing)?|ground(ing)?) rods?\b", " coctiepdia "),
+    (r"\bkim thu set\b|\blightning (rods?|conductors?)\b|\bair terminals?\b", " kimthuset "),
+    (r"\bcut\b", " co "),                            # cút = co (elbow)
+    (r"\bchieu sang\b", " den "),                   # "đèn chiếu sáng" = đèn
+]
+# Nhóm loại: BOQ và báo giá cùng nhóm nhưng KHÔNG có chung loại nào -> loại dòng báo giá (người dùng duyệt 17.12.2026).
+# (tên, chữ gốc bắt buộc có ở cả hai bên – None = không cần, tập loại). BOQ gộp nhiều loại (đèn sự cố + exit) vẫn khớp từng loại.
+_EXCL = [
+    ("van", "van", {"vancong", "vanbi", "buom", "motchieu", "giamap", "antoan", "xakhi", "baodong"}),
+    ("đầu phun", "dauphun", {"huonglen", "huongxuong", "gantuong"}),
+    ("phụ kiện ống", None, {"co", "te", "con", "bich", "khopmem"}),
+    ("bơm", "bom", {"dien", "diesel", "buap"}),
+    ("bình chữa cháy", "binh", {"bot", "khico"}),
+    ("quạt", "quat", {"khithai", "giotuoi", "hutkhoi", "tangap"}),
+    ("tủ điện", None, {"tuphanphoi", "tutong", "tudieukhien"}),
+    ("đèn", "den", {"densuco", "denexit", "amtran"}),
+]
+
+
+def type_clash(wb, wq):
+    """Tên nhóm nếu BOQ và báo giá ghi hai LOẠI khác nhau của cùng nhóm (van cổng ≠ van một chiều…), không thì None."""
+    for name, base, grp in _EXCL:
+        if base and not (base in wb and base in wq):
+            continue
+        b, q = wb & grp, wq & grp
+        if b and q and not (b & q):
+            return name
+    return None
+_PHRASE = _PHRASE_MEP + _PHRASE
 _STOPW = set("va cac cho loai bao gom gom theo kem the and with of for type including include included "
              "thi tai tren duoi trong ngoai bang mot nhung hoac or to in on by as per at is be this that hang muc "
              "vat tu thiet bi he thong cai bo chiec m md m2 kg lo set pcs no item ea nos unit dvt hieu nhan "
@@ -720,6 +810,9 @@ def score(boq_text, code, item, boq_lines=None, own=None):
     wb, wq = words(boq_text), item.setdefault("_w", words(item["text"]))
     if not wq:
         return 0.0, None, ""
+    tc = type_clash(wb, wq)
+    if tc:
+        return 0.0, None, "khác loại " + tc
     inter = wb & wq
     cq = len(inter) / len(wq)
     s = 0.7 * cq + 0.3 * len(inter) / max(1, len(wb))
@@ -837,7 +930,7 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
                 continue
             qt = canon(str(it["text"]))
             sq_ = sizes(qt)
-            if sb_ and sq_ and size_check(sb_, sq_) == "ok" and _plain_nums(qt) <= nb_ and (not wb_ or wb_ & words(qt)):
+            if sb_ and sq_ and size_check(sb_, sq_) == "ok" and _plain_nums(qt) <= nb_ and (not wb_ or wb_ & words(qt)) and not type_clash(wb_, words(qt)):
                 fb.append(i)
         if len(fb) > 1 and wb_:                     # nhiều dòng cùng cỡ + SL: giữ dòng trùng nhiều từ nhất (loại thiết bị)
             ov = [(len(wb_ & words(canon(str(items[i]["text"])))), i) for i in fb]
@@ -851,7 +944,8 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
         wbt = words(bt)
         if rb:
             fr = [i for i, it in enumerate(items) if not it.get("fee") and it.get("acc_of") is None
-                  and sizes(canon(str(it["text"]))).get("rate") == rb and wbt & words(canon(str(it["text"])))]
+                  and sizes(canon(str(it["text"]))).get("rate") == rb and wbt & words(canon(str(it["text"])))
+                  and not type_clash(wbt, words(canon(str(it["text"]))))]
             if len(fr) == 1:
                 return {"i": fr[0], "score": 0.5, "level": "review", "why": "chữ khác (EN/VN) – cùng loại thiết bị và công suất " + ",".join(sorted(rb))}
     items_nos = items
@@ -869,7 +963,7 @@ def best_match(boq_text, code, items, boq_lines=None, qty=None, head=""):
             qt = canon(str(it["text"]))
             sq_ = sizes(qt)
             k = next((x for x in ("d", "dn", "mm2", "dim") if x in sq_), None)
-            if k and bw and bw <= words(qt):
+            if k and bw and bw <= words(qt) and not type_clash(bw, words(qt)):
                 v = min(_f(re.split(r"[x/]", x)[0]) for x in sq_[k])
                 pool.append((v, k, i))
         if len({(k, v) for v, k, _ in pool}) >= 2 and len({k for _, k, _ in pool}) == 1:
