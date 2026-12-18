@@ -646,9 +646,9 @@ $("n-plan").onclick = () => guard("Đang đọc báo giá…", async () => {
   const ncc = $("n-ncc").value.trim();
   if (!ncc) throw new Error("Nhập tên NCC (hiện trên nhãn cột SUPP)");
   const opts = { brand: $("n-brand").value.trim(), discount: $("n-disc").value.trim(), suffix: $("n-suffix").value.trim(),
-    fee: $("n-fee").value, update: $("n-upd").checked, interp_cable: $("n-ncap").checked, interp_col: $("n-ncol").value.trim(),
+    fee: $("n-fee").value, update: $("n-upd").checked, interp_cable: $("n-ncap").checked, extrap_cable: $("n-nxs").checked, interp_col: $("n-ncol").value.trim(),
     rate: $("n-rate").value.trim(), mult: $("n-mult").value.trim() };
-  if (opts.interp_cable && !/^(SUPP\s*\d|[A-Za-z]{1,3}|ncc|cột ncc)$/i.test(opts.interp_col)) {
+  if ((opts.interp_cable || opts.extrap_cable) && !/^(SUPP\s*\d|[A-Za-z]{1,3}|ncc|cột ncc)$/i.test(opts.interp_col)) {
     $("n-ncol").focus();
     throw new Error("Nội suy giá: gõ cột cần điền giá nội suy (NCC = cột của NCC, hoặc VD V / SUPP5) rồi bấm Khớp báo giá lại.");
   }
@@ -706,16 +706,21 @@ function renderNcc() {
     return `<details ${p.writes.length < 60 ? "open" : ""}><summary><b>${esc(p.sheet)}</b> – chắc chắn ${nsure}, cần xem ${p.writes.length - nsure}</summary>
       ${it ? `<div class="list">${it}</div>` : ""}${p.info.length ? `<div class="hint">${p.info.map(esc).join("<br>")}</div>` : ""}</details>`;
   }).join("");
+  // BẢNG SOÁT CÁP (18.12.2026, quy tắc điền giá cáp mục 5): vật liệu, số lõi, cỡ, hệ số nhân, giá báo giá, giá đang có
+  const KIND = { exact: "đúng N lõi", "1c": "N × giá 1 lõi", interp: "NỘI SUY", extrap: "NGOẠI SUY", none: "để trống" };
+  const cabs = P.sheets.flatMap((p) => (p.cables || []).map((c) => ({ ...c, sheet: p.sheet })));
+  const cabHtml = cabs.map((c) => `<div class="it"><code>${esc(c.sheet)}!${c.row}</code><span>${esc(c.boq)} – <b>${esc(c.key)}</b> · ${KIND[c.kind] || c.kind}${c.price ? ` · ${fmt(c.price)}${c.k > 1 ? " × " + c.k : ""}` : ""}${c.formula ? " · " + esc(c.formula) : ""}${c.old && c.old.length ? ` <span class="muted">đang có ${c.old.map((o) => o[0] + "=" + fmt(o[1])).join(", ")}</span>` : ""}${c.lech ? ` <span class="why" style="color:#c00">${esc(c.lech)}</span>` : (c.kind === "none" ? ` <span class="why">${esc(c.why)}</span>` : "")}</span></div>`).join("");
   const unused = P.unused.map((u) => `<div class="it"><code>${esc(u.ref)}</code><span>${esc(u.desc)} – ${fmt(u.price)}</span></div>`).join("");
   S.nshown = P.sheets.filter((p) => p.writes.length || p.info.length);
   $("n-detail").innerHTML = (body || `<div class="muted">Không khớp được hạng mục nào.</div>`)
+    + (cabHtml ? `<details><summary>Soát cáp điện (${cabs.length} dòng – ${cabs.filter((c) => c.kind === "none").length} để trống, ${cabs.filter((c) => c.lech).length} lệch quy ước)</summary><div class="list">${cabHtml}</div></details>` : "")
     + (unused ? `<details><summary>Hạng mục báo giá chưa khớp – điền tay nếu cần (${P.unused.length})</summary><div class="list">${unused}</div></details>` : "");
   $("n-detail").querySelectorAll(".it[data-s]").forEach((el) => el.onclick = (e) => { if (e.target.tagName !== "INPUT") goTo(el.dataset.s, el.dataset.a); });
   $("n-result").classList.remove("hidden");
   status(sure + rev ? "Xem lại: ô \"cần xem\" chưa tick – tick nếu đúng rồi bấm \"Điền vào Excel\". Bấm một dòng để nhảy tới ô." : "Không khớp được hạng mục nào.", sure + rev ? "ok" : "");
 }
 
-$("n-ncap").onchange = () => $("n-ncol-w").classList.toggle("hidden", !$("n-ncap").checked);
+$("n-ncap").onchange = $("n-nxs").onchange = () => $("n-ncol-w").classList.toggle("hidden", !$("n-ncap").checked && !$("n-nxs").checked);
 
 $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   if (!S.nshown) return;
@@ -733,7 +738,7 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
   await Excel.run(async (ctx) => {
     for (const j of jobs) {
       const sh = ctx.workbook.worksheets.getItem(j.sheet);
-      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite, ns: !!w.interp })),
+      const cells = [...j.writes.map((w) => ({ addr: w.addr, v: w.formula || w.value, kind: "price", note: w.note, ow: w.overwrite, red: !!w.red })),
         ...j.labels.map((l) => ({ addr: l.addr, v: l.text, kind: "label", ow: l.overwrite }))];
       const rs = cells.map((c) => { const r = sh.getRange(c.addr); r.load("formulas,values,numberFormat,format/font/color,format/font/bold,format/font/name,format/font/size,format/horizontalAlignment,format/wrapText"); return r; });
       await ctx.sync();
@@ -745,7 +750,7 @@ $("n-apply").onclick = () => guard("Đang điền vào Excel…", async () => {
         if (c.kind === "price") { r.formulas = [[c.v]]; r.numberFormat = [[S.nplan.numfmt || "#,##0"]]; }
         else r.values = [[c.v]];
         f.name = "Arial"; f.size = 10;
-        f.color = c.kind === "label" ? "#0000FF" : (c.ns ? "#FF0000" : "#000000");   // ô nội suy cáp: chữ đỏ
+        f.color = c.kind === "label" ? "#0000FF" : (c.red ? "#FF0000" : "#000000");   // báo giá cập nhật: ô đổi giá chữ đỏ (18.12.2026); xóa/điền thường: đen
         f.bold = c.kind === "label";
         r.format.horizontalAlignment = "Right";
         if (c.kind === "label") r.format.wrapText = false;   // nhãn 1 dòng, không đụng viền (theo skill điền giá gốc (chat Claude))

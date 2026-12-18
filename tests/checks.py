@@ -722,7 +722,9 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
                 ("Đèn chiếu sáng sự cố", "Emergency light"), ("Đèn exit", "Exit sign"), ("Tủ điện phân phối", "Distribution board"),
                 ("Cút thép DN50", "Steel elbow DN50"), ("Khớp nối mềm DN100", "Flexible joint DN100"),
                 ("Phễu thu sàn D100", "Floor drain D100"), ("Bảo ôn ống đồng 13mm", "Copper pipe insulation 13mm"),
-                ("Đầu báo khói", "Smoke detector"), ("Đồng hồ áp suất", "Pressure gauge")]
+                ("Đầu báo khói", "Smoke detector"), ("Đồng hồ áp suất", "Pressure gauge"),
+                ("Van hút đáy DN100", "Foot Valve DN100"), ("Van phao DN50", "Float valve DN50"), ("Van chặn DN40", "Sluice valve DN40"),
+                ("Van cân bằng DN50", "Static Balancing Valve DN50")]
     for b, q in pairs_ok:
         assert lv(b, q) in ("sure", "review"), ("phải khớp EN/VN", b, q, dien_ncc.score(b, None, {"text": q}, [b]))
     traps = [("Van cổng DN100", "Check valve DN100"), ("Van cổng DN100", "Butterfly valve DN100"), ("Van một chiều DN80", "Gate valve DN80"),
@@ -731,7 +733,10 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
              ("Máy bơm chữa cháy điện", "Diesel fire pump"), ("Máy bơm chữa cháy diesel", "Jockey pump"),
              ("Bình bột 4kg", "CO2 fire extinguisher 4kg"), ("Quạt hút khí thải", "Fresh air fan"), ("Quạt hút khói", "Stair pressurization fan"),
              ("Đèn chiếu sáng sự cố", "Exit sign light"), ("Đèn âm trần", "Emergency light"),
-             ("Tủ điện phân phối DB-1", "Main switchboard"), ("Co 90 độ thép DN50", "Steel tee DN50"), ("Tê thép DN50", "Steel reducer DN50")]
+             ("Tủ điện phân phối DB-1", "Main switchboard"), ("Co 90 độ thép DN50", "Steel tee DN50"), ("Tê thép DN50", "Steel reducer DN50"),
+             # (18.12.2026, báo giá van thật) van phao ≠ van hút đáy, van giảm áp ≠ van hút đáy, relief ≠ air valve, hút đáy ≠ van bi
+             ("Float valve Van phao DN100", "Foot Valve DN100"), ("Van giảm áp DN150", "Foot Valve DN150"),
+             ("Pump casing relief valve DN25", "Air valve DN25"), ("Van hút đáy DN50", "Ball valve DN50"), ("Van phao DN150", "Ball valve DN150")]
     for b, q in traps:
         s_, l_, w_ = dien_ncc.score(b, None, {"text": q}, [b])
         assert l_ is None and w_.startswith("khác loại"), ("khác loại phải bị loại", b, q, s_, l_, w_)
@@ -888,6 +893,27 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     wu = [w for w in pu["writes"] if w["addr"] in lab["for"]]
     assert wu and all(w["overwrite"] and w["old"] == 20000 for w in wu), wu
     assert any(l["addr"] == lab["addr"] and l["overwrite"] for l in pu["labels"]), pu["labels"]
+    # (18.12.2026) báo giá cập nhật: trùng giá -> giữ nguyên ô (không tô đỏ); đổi giá -> chữ đỏ; ô cũ là số gõ tay -> cần xem
+    wb3 = openpyxl.load_workbook(path_k)
+    W0, L0 = P0["sheets"][0]["writes"], P0["sheets"][0]["labels"]
+    l0 = next(l for l in L0 if len(l["for"]) >= 1)
+    wb3["BILL 4.5"][l0["addr"]] = "NCC GIẢ-01.12"
+    same_w = next(w for w in W0 if w["addr"] in l0["for"])
+    wb3["BILL 4.5"][same_w["addr"]] = same_w["value"]
+    others = [w for w in W0 if w["addr"] in l0["for"] and w is not same_w]
+    for w in others:
+        wb3["BILL 4.5"][w["addr"]] = "=%d" % (w["value"] + 1000)
+    Pu = dien_ncc.plan([snapshot_of(wb3, wb3, "BILL 4.5")], None, "NCC GIẢ", "18.12", {"update": True}, pdf("6.000.000"))
+    Wu = Pu["sheets"][0]["writes"]
+    assert not any(w["addr"] == same_w["addr"] for w in Wu), "trùng giá -> không ghi lại"
+    assert any(same_w["addr"] in x and "giữ nguyên" in x for x in Pu["sheets"][0]["info"]), Pu["sheets"][0]["info"]
+    assert Wu and all(w["red"] for w in Wu), "báo giá cập nhật: ô ghi = chữ đỏ"
+    P0b = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {}, pdf("6.000.000"))
+    assert not any(w["red"] for w in P0b["sheets"][0]["writes"]), "lần điền thường: chữ đen"
+    wb3["BILL 4.5"][same_w["addr"]] = same_w["value"] + 7
+    Pu2 = dien_ncc.plan([snapshot_of(wb3, wb3, "BILL 4.5")], None, "NCC GIẢ", "18.12", {"update": True}, pdf("6.000.000"))
+    wt = [w for w in Pu2["sheets"][0]["writes"] if w["addr"] == same_w["addr"]]
+    assert wt and wt[0]["red"] and not wt[0]["sure"] and "gõ tay" in wt[0]["why"], wt
     pn = dien_ncc.plan_sheet(chon_gia.OpenpyxlGrid(ws2, None), items, "NCC GIẢ", "16.12", {"brand": "HÃNG A"})
     assert not any(w["addr"] in lab["for"] for w in pn["writes"]), "không chọn cập nhật -> không ghi đè cột cũ"
     # (17.12.2026) nhãn cũ viết tên NCC khác cách (tên liền / tên miền email) vẫn nhận ra cột cũ; nhãn đại lý = NCC/HÃNG-dd.mm
@@ -996,11 +1022,40 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert dien_ncc.interp_column("v", [18, 19]) == 22 and dien_ncc.interp_column("SUPP 2", [18, 19]) == 19
     assert dien_ncc.interp_column("", [18]) is None and dien_ncc.interp_column("SUPP9", [18]) is None
     ci = lambda t, its: dien_ncc.cable_interp(t, [dict(x, ref=f"Q{i}", desc=x["text"], brand="CADIVI") for i, x in enumerate(its)])
-    f_, v_, w_, _ = ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 2C-25mm2", "price": 200000, "unit": "m"},
-                                           {"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}])
-    assert f_ == "=200000+(380000-200000)*(3-2)/(4-2)" and v_ == 290000 and "lõi" in w_, (f_, v_)
-    f_, v_, _, _ = ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}])
-    assert f_ == "=380000/4*3" and v_ == 285000
+    # 18.12.2026 chủ repo đổi quy tắc (ĐIỀN GIÁ CÁP): KHÔNG nội suy theo số lõi / chia-nhân giá cáp nhiều lõi nữa
+    assert ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 2C-25mm2", "price": 200000, "unit": "m"},
+                                  {"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}]) is None, "không nội suy theo lõi"
+    assert ci("Cáp CXV 3C-25mm2", [{"text": "Cáp CXV 4C-25mm2", "price": 380000, "unit": "m"}]) is None, "không ÷4×3"
+    # ---- QUY TẮC ĐIỀN GIÁ CÁP (18.12.2026)
+    cpz = dien_ncc.cable_parse
+    assert cpz("Cable 4x1C-70mm2 Cu/Mica/XLPE/LSHF") == {"mat": "LSHF", "n": 1, "s": 70.0, "m": 4, "ro1c": True}
+    assert cpz("Cable 4x2x1C-185mm2 Cu/XLPE/PVC")["m"] == 8 and cpz("Cable 3x1Cx2.5mm2 Cu/PVC")["m"] == 3
+    assert cpz("Cable 1x2C-2.5mm2 Cu/PVC/PVC")["n"] == 2 and cpz("Cable 1x6C-2.5mm2 Cu/PVC/PVC (ĐK)")["mat"] == "PVC/PVC/DK"
+    assert cpz("Cable 3C-50mm2 Cu/Mica/XLPE/LSHF (E)")["n"] == 3 and cpz("Cáp Cu/Mica/XLPE/Fr-PVC 1C x 35mm²")["mat"] == "FR"
+    assert cpz("Cu/XLPE/PVC 1x35mm2 0,6/1kV")["s"] == 35 and cpz("Cable 4Cx6mm2 XLPE/DSTA/PVC")["mat"] == "XLPE/DSTA"
+    assert cpz("Đầu cos cáp Cu/XLPE 1C-35mm2") is None and cpz("Cáp CXV 4x25+1x16") is None
+    qz = [dict(text=t, desc=t, price=p, unit="m", ref=f"Q{i}", brand="X") for i, (t, p) in enumerate([
+        ("Cu/Mica/XLPE/LSHF 1x35mm2", 139495), ("Cu/Mica/XLPE/LSHF 1x4mm2", 24290), ("Cu/XLPE/PVC 4x70mm2", 900000),
+        ("Cu/XLPE/PVC 1x70mm2", 200000), ("Cu/PVC/PVC 2x2.5", 15000), ("Cu/PVC/PVC 2x2.5 (ĐK)", 18000)])]
+    cz = lambda b, *a: dien_ncc.cable_price(b, qz, *a)
+    r_ = cz("Cable 3C-35mm2 Cu/Mica/XLPE/LSHF")
+    assert r_["kind"] == "1c" and r_["i"] == 0 and r_["k"] == 3, r_                 # (b) 3 x giá 1 lõi
+    r_ = cz("Cable 4x1C-70mm2 Cu/XLPE/PVC")
+    assert r_["kind"] == "1c" and r_["i"] == 3 and r_["k"] == 4 and r_["alt"][0] == 900000, r_   # ghi rõ 1C: KHÔNG lấy cáp 4 lõi
+    r_ = cz("Cable 4C-70mm2 Cu/XLPE/PVC")
+    assert r_["kind"] == "exact" and r_["i"] == 2 and r_["k"] == 1 and r_["alt"][0] == 800000, r_   # (a) đúng 4 lõi
+    r_ = cz("Cable 1x2C-2.5mm2 Cu/PVC/PVC")
+    assert r_["kind"] == "exact" and r_["i"] == 4, r_                                 # không lấy dòng (ĐK)
+    assert cz("Cable 1x2C-2.5mm2 Cu/PVC/PVC (ĐK)")["i"] == 5
+    assert cz("Cable 3C-35mm2 Cu/XLPE/PVC")["kind"] == "none", "khác vật liệu (LSHF có 1x35) -> để trống"
+    assert cz("Cable 3C-35mm2 Cu/Mica/XLPE/Fr-PVC")["kind"] == "none", "Mica/Fr-PVC ≠ Mica/LSHF"
+    assert cz("Cable 3C-50mm2 Cu/Mica/XLPE/LSHF")["kind"] == "none", "không tự nội suy/ngoại suy"
+    assert cz("Cable 3C-50mm2 Cu/Mica/XLPE/LSHF", True)["kind"] == "none", "nội suy không ngoại suy"
+    r_ = cz("Cable 3C-50mm2 Cu/Mica/XLPE/LSHF", False, True)
+    assert r_["kind"] == "extrap" and r_["formula"] == "=3*(24290+(139495-24290)*(50-4)/(35-4))", r_
+    r_ = cz("Cable 3C-10mm2 Cu/Mica/XLPE/LSHF", True)
+    assert r_["kind"] == "interp" and r_["formula"] == "=3*(24290+(139495-24290)*(10-4)/(35-4))", r_
+    assert cz("Ống PPR DN25") is None and dien_ncc.price_formula(139495, None, None, None, 1.05, None, 3) == "=139495*3*1.05"
     f_, v_, w_, _ = ci("Cáp CXV 3C-35mm2", [{"text": "Cáp CXV 3C-25mm2", "price": 300000, "unit": "m"},
                                            {"text": "Cáp CXV 3C-50mm2", "price": 550000, "unit": "m"}])
     assert f_ == "=300000+(550000-300000)*(35-25)/(50-25)" and v_ == 400000 and "tiết diện" in w_
@@ -1022,6 +1077,17 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     wk = [w for w in Pk["sheets"][0]["writes"] if w.get("interp")]
     assert len(wk) == 1 and wk[0]["addr"][0] in "RSTUVWX" and wk[0]["formula"] == wn[0]["formula"], wk
     assert any(wk[0]["addr"] in lb["for"] and not lb["text"].endswith("(NS)") for lb in Pk["sheets"][0]["labels"]), Pk["sheets"][0]["labels"]
+    # (18.12.2026) ĐIỀN GIÁ CÁP trên plan: không có cáp 2 lõi -> 2 x giá 1 lõi cùng vật liệu; khác vật liệu -> để trống, báo trong bảng cáp
+    q1 = [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Cáp CXV 1x2.5mm2 m 100 5.000 500.000", "Tổng cộng: 500.000"]]
+    P1 = dien_ncc.plan([sne], None, "NCC GIẢ", "18.12", {}, q1)
+    w1 = [w for w in P1["sheets"][0]["writes"] if "2x2.5" in w["boq"]]
+    assert w1 and w1[0]["formula"] == "=5000*2" and w1[0]["value"] == 10000 and w1[0]["sure"], w1
+    c1 = [c for c in P1["sheets"][0]["cables"] if "2x2.5" in c["boq"]]
+    assert c1 and c1[0]["kind"] == "1c" and c1[0]["k"] == 2 and c1[0]["price"] == 5000, c1
+    q2 = [["STT Tên hàng ĐVT SL Đơn giá Thành tiền", "1 Cáp CVV 2x2.5mm2 m 1200 9.000 10.800.000", "Tổng cộng: 10.800.000"]]
+    P2c = dien_ncc.plan([sne], None, "NCC GIẢ", "18.12", {}, q2)
+    assert not [w for w in P2c["sheets"][0]["writes"] if "2x2.5" in w["boq"]], "CVV (PVC/PVC) ≠ CXV (XLPE): không lấy dù SL trùng"
+    assert any(c["kind"] == "none" for c in P2c["sheets"][0]["cables"]), P2c["sheets"][0]["cables"]
     # (1) PRELIM theo phạm vi: phí kiểm định van chỉ nhân cho van; vận chuyển nhân cho mọi hạng mục
     Ps = dien_ncc.plan([snap], None, "NCC GIẢ", "16.12", {"fee": "prelim"},
                        pq(tot_q, ["2 Van cổng DN100 cái 2 1.500.000 3.000.000", "3 Phí kiểm định van cổng lô 1 300.000 300.000",
@@ -1141,6 +1207,17 @@ def check_ncc(path_k, quote_out="/work/baogia.xlsx"):
     assert not any("ĐÃ GỒM VAT" in x for x in D.quote_warnings(["Đơn giá chưa bao gồm VAT"]))
     assert any("NHIỀU PHƯƠNG ÁN" in x for x in D.quote_warnings(["OPTION 2: Hệ thống báo cháy địa chỉ"]))
     assert D._find_header([["STT", "Mô tả", "ĐVT", "SL", "Đơn giá", "Đơn giá sau giảm", "Thành tiền"]])[1]["price"] == 5
+    # (18.12.2026, báo giá van thật – trước đó KHÔNG ghi được ô nào): câu dài trong thư ngỏ có cả "mô tả" và "giá" không phải tiêu đề
+    hq = [["Mô tả chi tiết về hàng hóa, giá cả, xuất sứ và bảo hành xin vui lòng xem các trang tiếp theo.", "", "", ""],
+          ["BÁO GIÁ THIẾT BỊ", "", "", ""], ["STT", "TÊN THIẾT BỊ", "Số lượng", "Đơn giá (VND)"]]
+    i_, c_ = D._find_header(hq)
+    assert i_ == 2 and c_["desc"] == 1 and c_["price"] == 3 and c_["qty"] == 2, (i_, c_)
+    # van/khớp nối trên ống nhựa ghi DN63/DN90/DN110/DN160 (= đường kính ngoài) -> quy đổi DN50/80/100/150, mức cần xem
+    for b_, q_ in (("Gate valve DN110", "Gate valve DN100"), ("Van cổng DN90", "Gate valve DN80"), ("Van cổng DN160", "Gate valve DN150"),
+                   ("Khớp nối mềm DN63", "Expansion Joint DN50")):
+        assert D.score(b_, None, {"text": q_}, [b_])[1] == "review", (b_, q_, D.score(b_, None, {"text": q_}, [b_]))
+    assert D.score("Van cổng DN40", None, {"text": "Gate valve DN32"}, ["Van cổng DN40"])[1] is None, "DN40 là DN chuẩn – không quy đổi"
+    assert D.score("Flexible connector DN100", None, {"text": "Expansion Joint DN100"}, ["Flexible connector DN100"])[1] in ("sure", "review")
     # phụ kiện không có dòng BOQ riêng: ắc quy -> tủ (theo tỉ lệ), đế -> các loại đầu báo, món chung cụm bình chia đều cho số bình
     na_ = [{"desc": "Tủ điều khiển xả khí 2 vùng", "qty": 1, "price": 10000000}, {"desc": "Ắc quy 12V 7Ah", "qty": 2, "price": 500000},
            {"desc": "Đầu báo khói quang", "qty": 10, "price": 400000}, {"desc": "Đầu báo nhiệt", "qty": 5, "price": 300000},

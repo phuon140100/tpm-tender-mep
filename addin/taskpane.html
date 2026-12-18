@@ -216,8 +216,9 @@
         <label title="Hệ số bạn muốn nhân thêm vào giá (VD giá CIF -> giá về kho). Trống = không nhân">Hệ số nhân thêm<input id="n-mult" placeholder="VD: 1.69"></label>
         <label>Hậu tố nhãn<input id="n-suffix" placeholder="VD: (VE)"></label>
       </div>
-      <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ</label>
-      <label class="radio" title="Chỉ khi bạn cần: cáp BOQ không có đúng cỡ trong báo giá -> nội suy theo số lõi (cùng tiết diện), rồi theo tiết diện giữa 2 cỡ kẹp hai bên, cùng loại cáp, không ngoại suy. Ô nội suy chữ ĐỎ, công thức hiện cách tính."><input type="checkbox" id="n-ncap"> Nội suy giá cáp (chỉ khi cần) – ô nội suy ghi chữ đỏ</label>
+      <label class="radio"><input type="checkbox" id="n-upd"> Báo giá cập nhật của NCC đã có cột – ghi đè đúng cột cũ (ô đổi giá chữ đỏ, ô trùng giá giữ nguyên)</label>
+      <label class="radio" title="Cáp luôn: đúng N lõi cùng vật liệu, không có thì N × giá 1 lõi cùng vật liệu (=139495*3). Chỉ khi bạn tick: nội suy theo tiết diện giữa 2 mốc hai bên, cùng vật liệu (cùng số lõi, rồi 1 lõi × N). Không bao giờ lấy giá khác vật liệu."><input type="checkbox" id="n-ncap"> Nội suy giá cáp (chỉ khi cần)</label>
+      <label class="radio" title="Chỉ khi bạn nói rõ: cỡ nằm ngoài các mốc -> đường thẳng qua 2 mốc gần nhất cùng vật liệu (1 mốc: tỉ lệ thuận tiết diện). Độ tin cậy thấp – kiểm tra lại."><input type="checkbox" id="n-nxs"> Cho phép ngoại suy giá cáp (độ tin cậy thấp)</label>
       <label id="n-ncol-w" class="hidden">Điền giá nội suy vào cột nào? <b>NCC</b> = cột của NCC có giá dùng để nội suy (ưu tiên, chung nhãn NCC). Cột khác: gõ chữ cột VD <b>V</b> hoặc <b>SUPP5</b><input id="n-ncol" value="NCC" placeholder="Bắt buộc khi nội suy"></label>
       </div></details>
       <div class="row end stick"><button class="btn primary" id="n-plan">Khớp báo giá</button></div>

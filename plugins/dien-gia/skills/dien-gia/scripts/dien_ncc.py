@@ -50,7 +50,7 @@ def is_spec_only(desc):
     t = norm(desc)
     return bool(t) and not re.search(r"[a-z]{3,}", re.sub(r"\b(dn|mm2?|pn|sch|kw|hp)\b", " ", t))
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 BLUE = "0000FF"
 NUMFMT = "#,##0"
 
@@ -97,9 +97,14 @@ _PHRASE_MEP = [  # (17.12.2026, người dùng duyệt) cụm Việt/Anh theo h�
     # --- cấp thoát nước ---
     (r"\bcheck valves?\b|\bnon.?return valves?\b", " van motchieu "),   # giữ chữ "van" để so loại van
     (r"\bvan giam ap\b|\bpressure reducing valves?\b|\bprv\b", " van giamap "),
-    (r"\bvan an toan\b|\b(pressure )?(safety|relief) valves?\b", " van antoan "),
-    (r"\bvan xa khi\b|\bair (release|vent) valves?\b|\bair vents?\b", " van xakhi "),
-    (r"\bkhop noi mem\b|\bflexible (joints?|connectors?|couplings?)\b", " khopmem "),
+    (r"\bvan an toan\b|\bvan xa ap\b|\b(pressure )?(safety|relief) valves?\b", " van antoan "),
+    (r"\bvan xa khi\b|\bair (release|vent) valves?\b|\bair vents?\b|\bair valves?\b", " van xakhi "),
+    # (18.12.2026, báo giá van thật: Float ≠ Foot valve, van giảm áp ≠ van hút đáy, relief ≠ air valve)
+    (r"\bvan phao\b|\bfloat valves?\b|\bball float valves?\b", " van vanphao "),
+    (r"\bvan hut( day)?\b|\bfoot valves?\b", " van vanhut "),
+    (r"\bvan can bang\b|\b(static |dynamic )?balancing valves?\b", " van canbang "),
+    (r"\bsluice valves?\b", " van vancong "), (r"\bscour valves?\b|\bvan xa can\b", " van xacan "),
+    (r"\bkhop noi mem\b|\bflexible (joints?|connectors?|couplings?)\b|\b(rubber )?expansion joints?\b", " khopmem "),
     (r"\bkhop noi nhanh\b|\b(quick|auto) ?couplings?\b", " khopnhanh "),
     (r"\bmat bich\b|\bflanges?d?\b", " bich "),
     (r"\bpheu thu san\b|\bfloor drains?\b", " pheuthusan "), (r"\bpheu thu mai\b|\broof drains?\b", " pheuthumai "),
@@ -142,7 +147,7 @@ _PHRASE_MEP = [  # (17.12.2026, người dùng duyệt) cụm Việt/Anh theo h�
 # Nhóm loại: BOQ và báo giá cùng nhóm nhưng KHÔNG có chung loại nào -> loại dòng báo giá (người dùng duyệt 17.12.2026).
 # (tên, chữ gốc bắt buộc có ở cả hai bên – None = không cần, tập loại). BOQ gộp nhiều loại (đèn sự cố + exit) vẫn khớp từng loại.
 _EXCL = [
-    ("van", "van", {"vancong", "vanbi", "buom", "motchieu", "giamap", "antoan", "xakhi", "baodong"}),
+    ("van", "van", {"vancong", "vanbi", "buom", "motchieu", "giamap", "antoan", "xakhi", "baodong", "vanphao", "vanhut", "canbang", "xacan"}),
     ("đầu phun", "dauphun", {"huonglen", "huongxuong", "gantuong"}),
     ("phụ kiện ống", None, {"co", "te", "con", "bich", "khopmem"}),
     ("bơm", "bom", {"dien", "diesel", "buap"}),
@@ -209,12 +214,30 @@ def _dims_same(a, b):
     return sa == sb or (len(sa) == len(sb) == 2 and sa == sb[::-1])
 
 
+_DN_STD = {6, 8, 10, 15, 20, 25, 32, 40, 50, 65, 80, 100, 125, 150, 200, 250, 300, 350, 400, 450, 500, 600}
+
+
+def _dn_od(sz):
+    """(18.12.2026, BOQ thật: van/khớp nối trên ống nhựa ghi "DN63 / DN90 / DN110 / DN160") DN không thuộc dãy chuẩn mà là
+    đường kính ngoài ống nhựa -> coi là D (quy đổi D<->DN theo bảng _D2DN, mức "cần xem")."""
+    odd = {x for x in sz.get("dn", ()) if _f(x).is_integer() and int(_f(x)) in _D2DN and int(_f(x)) not in _DN_STD}
+    if not odd:
+        return sz
+    sz = dict(sz)
+    sz["dn"] = sz["dn"] - odd
+    sz["d"] = set(sz.get("d", set())) | odd
+    if not sz["dn"]:
+        del sz["dn"]
+    return sz
+
+
 def size_check(sb, sq):
     """'ok' (kích thước trùng / không ai ghi), 'one' (chỉ 1 bên ghi), 'conv' (trùng nhờ quy đổi D<->DN), 'no' (khác)."""
     if not sb and not sq:
         return "ok"
     if not sb or not sq:
         return "one"
+    sb, sq = _dn_od(sb), _dn_od(sq)
     shared = set(sb) & set(sq)
     for k in shared:
         if k == "dim":
@@ -319,9 +342,11 @@ _TOTAL = re.compile(r"(tong cong|tong gia tri|tong tien|tong so tien|cong tien|g
 def _find_header(ws_rows):
     """ws_rows: list các hàng (list giá trị). Trả (chỉ số hàng tiêu đề, {desc, price, unit, brand, spec})."""
     for i, row in enumerate(ws_rows[:120]):
-        cells = [norm(v) for v in row]
+        # (18.12.2026) ô tiêu đề là nhãn NGẮN; câu dài ("Mô tả chi tiết về hàng hóa, giá cả… xem các trang tiếp theo") không phải
+        # tiêu đề -> bỏ. Cột mô tả và cột đơn giá phải là 2 cột khác nhau.
+        cells = [norm(v) if len(norm(v)) <= 40 else "" for v in row]
         desc = next((j for j, v in enumerate(cells) if v and any(k in v for k in _K_DESC)), None)
-        prices = [j for j, v in enumerate(cells) if v and any(k in v for k in _K_PRICE) and not any(k in v for k in _K_NOT_PRICE)]
+        prices = [j for j, v in enumerate(cells) if v and j != desc and any(k in v for k in _K_PRICE) and not any(k in v for k in _K_NOT_PRICE)]
         if desc is None or not prices:
             continue
         cols = {"desc": desc, "price": prices[0]}
@@ -1241,10 +1266,13 @@ def mark_accessories(items):
                 items[j].setdefault("acc", []).append(i)
 
 
-def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None):
+def price_formula(p, factor=None, div=None, rate=None, mult=None, add=None, k=None):
     """Số gốc dạng công thức, KHÔNG ROUND/MAX: =25000 ; nhân PRELIM: =25000*1.05 ; quy đổi đơn vị: =580000/8 (=580000/8*1.05);
-    ngoại tệ: =45*26200 (giá USD x tỷ giá); hệ số người dùng nêu (nhập khẩu…): =45*26200*1.69."""
+    ngoại tệ: =45*26200 (giá USD x tỷ giá); hệ số người dùng nêu (nhập khẩu…): =45*26200*1.69.
+    k: cáp N x giá 1 lõi / M sợi (18.12.2026): =139495*3 (=139495*3*1.05)."""
     body = _fnum(p)
+    if k and k != 1:
+        body += "*" + _fnum(k)
     if add:                                        # phụ kiện đi kèm cộng vào: =(15000000+2500000)*1.02
         body += "".join("+" + _add_term(a)[0] for a in add)
         if rate or div or (factor and factor != 1) or (mult and mult != 1):
@@ -1269,8 +1297,8 @@ def _add_term(a):
     return _fnum(a), a
 
 
-def price_value(p, factor=None, div=None, rate=None, mult=None, add=None):
-    return (p + sum(_add_term(a)[1] for a in (add or ()))) * (rate or 1) / (div or 1) * (factor or 1) * (mult or 1)
+def price_value(p, factor=None, div=None, rate=None, mult=None, add=None, k=None):
+    return (p + sum(_add_term(a)[1] for a in (add or ()))) * (k or 1) * (rate or 1) / (div or 1) * (factor or 1) * (mult or 1)
 
 
 def plan_sheet(g, items, ncc, date, opts=None):
@@ -1278,7 +1306,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
     update (báo giá cập nhật: ghi đè cột cũ của NCC/hãng này)."""
     opts = opts or {}
     cols = detect(g)
-    out = {"sheet": g.name, "ok": False, "writes": [], "labels": [], "info": [], "unmatched": []}
+    out = {"sheet": g.name, "ok": False, "writes": [], "labels": [], "info": [], "unmatched": [], "cables": []}
     if not cols or not cols.get("unit") or not cols.get("desc") or not cols["SUPP"]:
         return out
     out["ok"] = True
@@ -1349,7 +1377,7 @@ def plan_sheet(g, items, ncc, date, opts=None):
         return next((o for o in (label_owner(text, ncc, b, aliases) for b in brands) if o), None)
 
     for gr in groups:
-        hits = []
+        hits, nsr = [], []
         for r, desc, head in gr["rows"]:
             if VTP.search(norm(desc)):
                 continue                                   # Phần F: không điền giá NCC vào dòng vật tư phụ
@@ -1358,19 +1386,35 @@ def plan_sheet(g, items, ncc, date, opts=None):
             lines = [ln for ln in str(desc).split("\n") if ln.strip()]
             if text != desc:
                 lines = [head.split("\n")[0] + " " + str(desc)]
+            # CÁP ĐIỆN (18.12.2026): dòng cáp rõ vật liệu đi theo quy tắc cáp riêng, KHÔNG rơi về cách khớp chung
+            cp = cable_price(text, items, opts.get("interp_cable"), opts.get("extrap_cable")) \
+                if unit_class(g.value(r, U)) in ("dai", None) else None
+            if cp is not None:
+                if cp["kind"] == "nocable":
+                    continue
+                cab = {"row": r, "boq": str(desc)[:90], "key": cp["key"], "mat": cp["mat"], "n": cp["n"], "s": cp["s"], "m": cp["m"],
+                       "kind": cp["kind"], "why": cp["why"],
+                       "old": [(col_letter(c), g.value(r, c)) for c in supp if isinstance(g.value(r, c), (int, float))]}
+                if cp["kind"] in ("exact", "1c"):
+                    cab["price"], cab["k"] = items[cp["i"]]["price"], cp["k"]
+                    hits.append((r, desc, {"i": cp["i"], "score": 1.0, "level": "review" if cp["dup"] else "sure", "k": cp["k"], "cab": True,
+                                           "why": cp["why"] + (", báo giá có nhiều giá cho cùng loại – kiểm tra" if cp["dup"] else "")}))
+                elif cp["kind"] in ("interp", "extrap"):
+                    cab["formula"] = cp["formula"]
+                    nsr.append((r, desc, (cp["formula"], cp["value"], cp["why"], cp["src"])))
+                right = cab["price"] * cab["k"] if "price" in cab else None
+                fs_ = {1.0, float(opts.get("mult") or 1)} if str(opts.get("mult") or "").replace(".", "", 1).isdigit() else {1.0}
+                for cl, v in cab["old"]:             # soát lệch quy ước: "4x1C" đang dùng giá cáp 4 lõi (hoặc ngược lại)
+                    if cp.get("alt") and any(abs(v - cp["alt"][0] * f) <= 0.5 for f in fs_) and \
+                            not (right and any(abs(v - right * f) <= 0.5 for f in fs_)):
+                        cab["lech"] = f"{cl}{r} = {v:,.0f} đang theo {cp['alt'][1]} – LỆCH QUY ƯỚC (đúng: {cp['why']})"
+                        out["info"].append(cab["lech"] + " – sửa bằng chế độ Báo giá cập nhật hoặc sửa tay")
+                out["cables"].append(cab)
+                continue
             m = best_match(text, code or None, items, lines, qty_of(r), head)
             if m:
                 hits.append((r, desc, m))
-        ns = []                                      # nội suy giá cáp – CHỈ khi người dùng yêu cầu (opts interp_cable)
-        if opts.get("interp_cable"):
-            hit_r = {r for r, _, _ in hits}
-            for r, desc, head in gr["rows"]:
-                if r in hit_r or VTP.search(norm(desc)):
-                    continue
-                text = (head + " " + desc) if (is_spec_only(desc) or len(words(desc)) <= 1) else desc
-                res_ = cable_interp(text, items)
-                if res_:
-                    ns.append((r, desc, res_))
+        ns = nsr                                     # nội suy / ngoại suy cáp – CHỈ khi người dùng cho phép (opts interp_cable / extrap_cable)
         if not hits and not ns:
             continue
         lo = gr["head"] if gr["head"] is not None else max(first, gr["rows"][0][0] - 1)
@@ -1463,20 +1507,20 @@ def plan_sheet(g, items, ncc, date, opts=None):
                 items[j]["_used"] = True                # phụ kiện đã cộng vào thiết bị này
             if acc:
                 why = (why + ", " if why else "") + "cộng phụ kiện / thành phần đi kèm dòng dưới báo giá: " + "; ".join(items[j]["desc"][:40] for j in it["acc"])
-            fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc), price_value(it["price"], None, div, rate, opts.get("mult"), acc)
+            fml, val = price_formula(it["price"], None, div, rate, opts.get("mult"), acc, m.get("k")), price_value(it["price"], None, div, rate, opts.get("mult"), acc, m.get("k"))
             for j_ in m.get("src", ()):                   # co ngang/co dọc: các giá đã liệt kê ở lý do
                 items[j_]["_used"] = True
             out["writes"].append({"addr": f"{L}{r}", "row": r, "value": val, "formula": fml,
-                                  "_div": div, "_rate": rate, "_acc": acc,
+                                  "_div": div, "_rate": rate, "_acc": acc, "_k": m.get("k"), "_cab": bool(m.get("cab")),
                                   "group": gid, "sure": m["level"] == "sure" and not unit_bad and not (it.get("cur") and not rate) and not acc,
                                   "score": m["score"],
                                   "why": why,
                                   "_bq": qty_of(r),
                                   "boq": desc[:90], "quote": it["desc"][:90], "qref": it["ref"], "brand": it["brand"], "_lb": brand_of(it),
-                                  "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"]})
+                                  "note": note, "overwrite": bool(overwrite and old is not None), "old": old, "_item": m["i"], "_oldv": g.value(r, col)})
             it["_used"] = True
             bq = qty_of(r)
-            if it.get("qty") and bq and abs(it["qty"] * (div or 1) - bq) > 1e-6:
+            if it.get("qty") and bq and abs(it["qty"] * (div or 1) - bq) > 1e-6 and not m.get("cab"):   # cáp: SL chỉ tham khảo
                 w_ = out["writes"][-1]                 # chỉ ghi chú, không đổi mức chắc chắn
                 w_["why"] = (w_["why"] + ", " if w_["why"] else "") + f"SL báo giá {it['qty'] * (div or 1):g} ≠ KL BOQ {bq:g}"
         for r, desc, (f_, v_, why_, src_) in ns:   # nội suy ghi vào CỘT CỦA NCC này (mặc định – biết giá lấy của NCC nào)
@@ -1487,7 +1531,8 @@ def plan_sheet(g, items, ncc, date, opts=None):
                                   "sure": True, "interp": True, "score": 0, "why": why_, "_bq": None, "boq": desc[:90],
                                   "quote": "nội suy từ " + " / ".join(x["desc"][:40] for x in src_),
                                   "qref": ", ".join(x["ref"] for x in src_), "brand": src_[0]["brand"], "_lb": brand_of(src_[0]), "note": "NS: " + why_,
-                                  "overwrite": bool(overwrite and not empty(r, col)), "old": g.formula(r, col) or g.value(r, col), "_item": None})
+                                  "overwrite": bool(overwrite and not empty(r, col)), "old": g.formula(r, col) or g.value(r, col), "_item": None,
+                                  "_oldv": g.value(r, col)})
             hits.append((r, desc, None))
         # nhãn: hàng KHÔNG phải dòng hạng mục, gần nhất phía trên mỗi dòng giá (dòng giá liền nhau dùng chung một nhãn)
         labels, wby = {}, {w["addr"]: w for w in out["writes"] if w["group"] == gid}
@@ -1667,40 +1712,169 @@ def interp_column(spec, supp):
     return None
 
 
-def cable_interp(boq_text, items):
-    """Giá nội suy cho 1 dòng cáp BOQ từ các dòng cáp của báo giá -> (công thức, giá, lý do) hoặc None."""
-    tb = cable_spec(boq_text)
-    if not tb:
+# ---- CÁP ĐIỆN (chốt 18.12.2026 – quy tắc người dùng "ĐIỀN GIÁ CÁP"; mâu thuẫn với quy tắc cũ thì dùng mục này):
+#  1. Ký hiệu BOQ: "NC-S"/"NCxS" = cáp N lõi cỡ S. "MxC-S"/"MxNx1C-S" ghi rõ 1C (4x1C-70, 3x1Cx2.5, 4x2x1C-185 = 8 sợi)
+#     = M sợi 1 lõi. "1xNC-S" = cáp N lõi. (E) dùng chung giá dòng thường.
+#  2. Thứ tự: (a) đúng cáp N lõi cùng vật liệu, cùng cỡ (trừ BOQ ghi rõ MxC); (b) không có -> N x giá 1 lõi cùng vật liệu,
+#     cùng cỡ, công thức =139495*3; (c) không có cả hai -> để trống, báo lại. Nội suy / ngoại suy CHỈ khi người dùng cho phép.
+#  3. CẤM lấy giá khác vật liệu (Mica/LSHF ≠ Mica/Fr-PVC ≠ XLPE/PVC ≠ PVC/PVC ≠ DSTA), kể cả khi SL trùng.
+#     Dòng "(ĐK)" (điều khiển/tín hiệu) chỉ dùng cho BOQ ghi điều khiển/tín hiệu.
+_CAB_NOT = re.compile(r"\b(dau cos|cosse|cos|dau cap|dau noi|hop noi|ong noi|terminat\w*|lugs?|glands?|jointing|kep|ong luon|"
+                      r"mang|thang|khay|tray|ladder|trunking|conduit|ong|gia do|ty treo|nhan|marker|bang keo)\b")
+_CAB_S = r"(\d+(?:[.,]\d+)?)"
+_CAB_PAT = [   # (regex, -> (số lõi, cỡ, hệ số sợi/tuyến, ghi rõ 1C))
+    (re.compile(rf"(?<![\d.,])(\d+)\s*x\s*(\d+)\s*x\s*\(?\s*1\s*c\s*(?:x|-|\*)?\s*{_CAB_S}"), lambda m: (1, m[3], int(m[1]) * int(m[2]), True)),
+    (re.compile(rf"(?<![\d.,])(\d+)\s*x\s*\(?\s*1\s*c\s*(?:x|-|\*)?\s*{_CAB_S}"), lambda m: (1, m[2], int(m[1]), True)),
+    (re.compile(rf"(?<![\d.,])(\d+)\s*x\s*\(?\s*(\d+)\s*c\s*(?:x|-|\*)?\s*{_CAB_S}"), lambda m: (int(m[2]), m[3], int(m[1]), False)),
+    (re.compile(rf"(?<![\d.,x])(\d+)\s*c\s*(?:x|-|\*)?\s*{_CAB_S}"), lambda m: (int(m[1]), m[2], 1, False)),
+    (re.compile(rf"(?<![\d.,])(\d+)\s*(?:loi|core|cores)\D{{0,6}}{_CAB_S}\s*mm2"), lambda m: (int(m[1]), m[2], 1, False)),
+    (re.compile(rf"(?<![\d.,x])(\d{{1,2}})\s*x\s*{_CAB_S}(?!\s*x|[\d.,])"), lambda m: (int(m[1]), m[2], 1, False)),
+    (re.compile(rf"(?<![\w.,\-*x/])(\d+(?:[.,]\d+)?)\s*mm2"), lambda m: (1, m[1], 1, False)),
+]
+
+
+def cable_mat(text):
+    """Vật liệu cáp (lớp cách điện/vỏ) -> 'LSHF' (Mica/LSHF), 'FR' (Mica/Fr-PVC), 'LSZH', 'XLPE' (XLPE/PVC), 'PVC/PVC', 'PVC'
+    + cờ /AL /DSTA /SCR (chống nhiễu) /DK (điều khiển) /kV trung thế. Không nhận ra -> None."""
+    t = norm(text)
+    fr = bool(re.search(r"\bmica\b|\bfr\b|chong chay|chiu lua|fire.?resist", t))
+    ls = bool(re.search(r"lshf|lszh|lsoh|lsfh|halogen", t))
+    npvc = len(re.findall(r"pvc", t))
+    if fr and ls:
+        base = "LSHF"
+    elif fr:
+        base = "FR"
+    elif ls:
+        base = "LSZH"
+    elif re.search(r"xlpe|\bcxv\b|\bxp\b", t):
+        base = "XLPE"
+    elif re.search(r"\bcvv\b", t) or npvc >= 2:
+        base = "PVC/PVC"
+    elif re.search(r"\bcv\b", t) or npvc == 1:
+        base = "PVC"
+    else:
         return None
-    pts = []
-    for it in items:
+    k = [base]
+    if re.search(r"\bal\b|\bnhom\b|alumin", t): k.append("AL")
+    if re.search(r"dsta|\bsta\b|\bswa\b|\bawa\b|giap|armou?r", t): k.append("DSTA")
+    if re.search(r"chong nhieu|screen|shield", t): k.append("SCR")
+    if re.search(r"\(dk\)|dieu khien|tin hieu|control|signal", t): k.append("DK")
+    kv = [_f(x) for x in re.findall(r"(\d+(?:[.,]\d+)?)\)?\s*kv", t)]
+    if kv and max(kv) > 1.5: k.append(f"{max(kv):g}kV")
+    return "/".join(k)
+
+
+def cable_parse(text):
+    """Dòng cáp điện lực -> {'mat', 'n' (số lõi), 's' (mm2), 'm' (số sợi/tuyến nhân), 'ro1c' (BOQ ghi rõ 1C)} hoặc None
+    (không phải cáp, phụ kiện cáp, cáp có lõi tiếp địa riêng '4x25+1x16', nhiều cỡ)."""
+    t = norm(text).replace("×", "x").replace("mm²", "mm2").replace("sqmm", "mm2")
+    if "+" in t or not re.search(r"\b(cap|cable|cxv|cvv|cv|day|wire|xlpe|lshf|lszh|mica|cu)\b|/pvc|pvc/", t) or _CAB_NOT.search(t):
+        return None
+    t2 = re.sub(r"\d+(?:[.,]\d+)?\s*/\s*\d+(?:[.,]\d+)?\s*(?:\(\s*\d+(?:[.,]\d+)?\s*\))?\s*kv", " ", t)   # 0,6/1kV
+    t2 = re.sub(r"\(\s*e\s*\)", " ", t2)
+    for rx, fn in _CAB_PAT:
+        got = {fn(m) for m in rx.finditer(t2)}
+        if not got:
+            continue
+        if len(got) > 1:
+            return None
+        n, s, m, ro1c = got.pop()
+        s = _f(s)
+        if not (1 <= n <= 61 and 0.5 <= s <= 1000 and 1 <= m <= 20):
+            return None
+        return {"mat": cable_mat(t), "n": n, "s": s, "m": m, "ro1c": ro1c}
+    return None
+
+
+def _cab_lin(pts, s, k, extrap):
+    """Đường thẳng qua 2 mốc (nội suy: 2 mốc hai phía; ngoại suy: 2 mốc gần nhất; 1 mốc: tỉ lệ thuận tiết diện)."""
+    lo = [p for p in pts if p[0] < s]
+    hi = [p for p in pts if p[0] > s]
+    if not extrap:
+        if not (lo and hi):
+            return None
+        (x1, y1, i1), (x2, y2, i2) = lo[-1], hi[0]
+    elif lo and hi:
+        return None
+    elif len(pts) >= 2:
+        (x1, y1, i1), (x2, y2, i2) = (pts[-2], pts[-1]) if not hi else (pts[0], pts[1])
+    elif pts:
+        x1, y1, i1 = pts[0]
+        body, v = f"{_fnum(y1)}*{s:g}/{x1:g}", y1 * s / x1
+        return (f"={_fnum(k)}*({body})" if k != 1 else "=" + body), v * k, [i1], f"tỉ lệ thuận tiết diện từ 1 mốc {x1:g}mm2={y1:,.0f}"
+    else:
+        return None
+    a, b = _fnum(y1), _fnum(y2)
+    body = f"{a}+({b}-{a})*({s:g}-{x1:g})/({x2:g}-{x1:g})"
+    v = y1 + (y2 - y1) * (s - x1) / (x2 - x1)
+    return (f"={_fnum(k)}*({body})" if k != 1 else "=" + body), v * k, [i1, i2], f"{x1:g}mm2={y1:,.0f}, {x2:g}mm2={y2:,.0f}"
+
+
+def cable_price(text, items, interp=False, extrap=False):
+    """Giá cáp theo quy tắc ĐIỀN GIÁ CÁP. None = không phải dòng cáp rõ vật liệu (dùng cách khớp chung).
+    Trả {'kind': 'exact' | '1c' | 'interp' | 'extrap' | 'none' | 'nocable', ...}:
+      exact/1c: 'i' dòng báo giá, 'k' hệ số nhân (số sợi / số lõi), 'dup' nhiều dòng báo giá cùng khóa
+      interp/extrap: 'formula', 'value', 'src' (các dòng báo giá), 'why'
+      none: 'why' (để trống, báo lại); nocable: báo giá không có dòng cáp nào."""
+    b = cable_parse(text)
+    if not b or not b["mat"]:
+        return None
+    mat, n, s, m = b["mat"], b["n"], b["s"], b["m"]
+    Q, nomat = {}, []
+    for i, it in enumerate(items):
         if it.get("fee") or not it.get("price"):
             continue
-        sq = it.setdefault("_cab", cable_spec(it["text"]) or False)
-        if sq and sq["key"] == tb["key"] and unit_class(it.get("unit")) in ("dai", None):
-            pts.append((sq, it))
-    same = [(s_["cores"], it) for s_, it in pts if s_["mm2"] == tb["mm2"]]
-    if any(c == tb["cores"] for c, _ in same):
-        return None                                   # có giá đúng cỡ -> không nội suy (đã khớp thẳng)
-    lo = max(((c, it) for c, it in same if c < tb["cores"]), default=None, key=lambda x: x[0])
-    hi = min(((c, it) for c, it in same if c > tb["cores"]), default=None, key=lambda x: x[0])
-    sz = f"{tb['mm2']:g}mm2"
-    if lo and hi:                                     # 1a. nội suy theo số lõi
-        f, v = _lin(lo[1]["price"], lo[0], hi[1]["price"], hi[0], tb["cores"])
-        return f, v, f"NỘI SUY theo lõi {sz}: {lo[0]}C={lo[1]['price']:,.0f} ({lo[1]['ref']}), {hi[0]}C={hi[1]['price']:,.0f} ({hi[1]['ref']})", [lo[1], hi[1]]
-    near = lo or hi
-    if near:                                          # 1b. chia/nhân số lõi (cùng tiết diện)
-        p = near[1]["price"]
-        ps = _fnum(p)
-        return f"={ps}/{near[0]}*{tb['cores']}", p / near[0] * tb["cores"], \
-            f"NỘI SUY theo số lõi {sz}: {near[0]}C={p:,.0f} ({near[1]['ref']}) ÷{near[0]}×{tb['cores']}", [near[1]]
-    sc = [(s_["mm2"], it) for s_, it in pts if s_["cores"] == tb["cores"]]   # 2. nội suy theo tiết diện
-    lo = max(((m, it) for m, it in sc if m < tb["mm2"]), default=None, key=lambda x: x[0])
-    hi = min(((m, it) for m, it in sc if m > tb["mm2"]), default=None, key=lambda x: x[0])
-    if lo and hi:
-        f, v = _lin(lo[1]["price"], lo[0], hi[1]["price"], hi[0], tb["mm2"])
-        return f, v, (f"NỘI SUY theo tiết diện {tb['cores']}C: {lo[0]:g}mm2={lo[1]['price']:,.0f} ({lo[1]['ref']}), "
-                      f"{hi[0]:g}mm2={hi[1]['price']:,.0f} ({hi[1]['ref']})"), [lo[1], hi[1]]
+        if "_cp" not in it:
+            it["_cp"] = cable_parse(it["text"]) or False
+        q = it["_cp"]
+        if not q or q["m"] != 1 or unit_class(it.get("unit")) not in ("dai", None):
+            continue
+        if not q["mat"]:
+            nomat.append((q, i))
+            continue
+        Q.setdefault((q["mat"], q["n"], q["s"]), []).append(i)
+    key = f"{mat} {'%dx' % m if m > 1 else ''}{n}C-{s:g}"
+    res = {"mat": mat, "n": n, "s": s, "m": m, "ro1c": b["ro1c"], "key": key}
+    if not Q and not nomat:
+        return dict(res, kind="nocable")
+    a1 = Q.get((mat, 1, s)) if n > 1 else None
+    aN = Q.get((mat, m, s)) if b["ro1c"] and m > 1 else None
+    res["alt"] = (items[a1[0]]["price"] * n * m, f"{n * m} x giá 1 lõi") if a1 else \
+        ((items[aN[0]]["price"], f"giá cáp {m} lõi") if aN else None)   # giá theo quy ước SAI – để soát ô đang có
+    L = Q.get((mat, n, s))
+    if L:                                               # (a) đúng N lõi (BOQ ghi MxC: n = 1 -> M x giá 1 lõi)
+        why = f"cáp {key}: " + (f"{m} sợi x giá 1 lõi" if b["ro1c"] and m > 1 else (f"{m} tuyến x giá cáp {n} lõi" if m > 1 else f"đúng cáp {n} lõi")) + ", cùng vật liệu"
+        return dict(res, kind="1c" if n == 1 and m > 1 else "exact", i=L[0], k=m, dup=len({items[j]["price"] for j in L}) > 1, why=why)
+    L1 = Q.get((mat, 1, s)) if n > 1 else None
+    if L1:                                              # (b) N x giá 1 lõi
+        k = m * n
+        return dict(res, kind="1c", i=L1[0], k=k, dup=len({items[j]["price"] for j in L1}) > 1,
+                    why=f"cáp {key}: báo giá không có cáp {n} lõi -> {k} x giá cáp 1 lõi {s:g}mm2 cùng vật liệu")
+    for ex, ok in ((False, interp), (True, extrap)):    # (c) chỉ khi người dùng cho phép
+        if not ok:
+            continue
+        for core, k in ((n, m), (1, m * n)) if n > 1 else ((1, m),):
+            pts = sorted((ss, items[Li[0]]["price"], Li[0]) for (mt, nn, ss), Li in Q.items() if mt == mat and nn == core)
+            r_ = _cab_lin(pts, s, k, ex)
+            if r_:
+                f_, v_, src, how = r_
+                lab = "NGOẠI SUY (độ tin cậy thấp)" if ex else "NỘI SUY"
+                return dict(res, kind="extrap" if ex else "interp", formula=f_, value=v_, src=[items[j] for j in src],
+                            why=f"{lab} theo tiết diện – cáp {key}, mốc cáp {core} lõi {mat}: {how}" + (f", x{k}" if k != 1 else ""))
+    same = [items[i]["ref"] for q, i in nomat if q["s"] == s and q["n"] in (n, 1)]
+    why = f"cáp {key}: báo giá không có mốc cùng vật liệu đúng cỡ ({n} lõi hoặc 1 lõi {s:g}mm2) – để trống"
+    if any(mt == mat for (mt, _, _) in Q):
+        why += "; có mốc cùng vật liệu khác cỡ – chỉ nội suy khi bạn cho phép"
+    if same:
+        why += "; báo giá có dòng cùng cỡ KHÔNG ghi vật liệu (" + ", ".join(same[:3]) + ") – kiểm tra tay"
+    return dict(res, kind="none", why=why)
+
+
+def cable_interp(boq_text, items, extrap=False):
+    """Giá nội suy cáp (chỉ gọi khi người dùng cho phép) -> (công thức, giá, lý do, dòng báo giá) hoặc None."""
+    r = cable_price(boq_text, items, True, extrap)
+    if r and r["kind"] in ("interp", "extrap"):
+        return r["formula"], r["value"], r["why"], r["src"]
     return None
 
 
@@ -1764,7 +1938,7 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     for i, it in enumerate(items):
         if not it.get("fee"):
             grp_q.setdefault(canon(str(it["desc"])), []).append(i)
-    allw = [(p, w) for p in res for w in p["writes"] if w["_item"] is not None]
+    allw = [(p, w) for p in res for w in p["writes"] if w["_item"] is not None and not w.get("_cab")]
     for key, qi in grp_q.items():
         if len(qi) < 2 or len({items[i]["price"] for i in qi}) < 2:
             continue
@@ -1785,7 +1959,7 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
     by = {}
     for p in res:
         for w in p["writes"]:
-            if w["_item"] is not None:            # ô nội suy không tham gia luật 1-1
+            if w["_item"] is not None and not w.get("_cab"):   # ô nội suy / ô cáp (1 lõi dùng cho nhiều dòng N lõi) không tham gia luật 1-1
                 by.setdefault(w["_item"], []).append((p, w))
     for i, lst in by.items():
         it = items[i]
@@ -1870,8 +2044,8 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
             div, rate = w.pop("_div", None), w.pop("_rate", None)
             fx = round(1 + add[id(it)], 2) if id(it) in add else None
             if fx and fx != 1:
-                w["formula"] = price_formula(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"))
-                w["value"] = price_value(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"))
+                w["formula"] = price_formula(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"), w.get("_k"))
+                w["value"] = price_value(it["price"], fx, div, rate, opts.get("mult"), w.get("_acc"), w.get("_k"))
             w.pop("_acc", None)
             if it.get("ocr"):
                 w["why"] = (w["why"] + ", " if w["why"] else "") + ("đọc OCR – thành tiền không đọc được, chưa đối chiếu dòng" if it.get("ocr_unchecked") else "đọc OCR")
@@ -1881,6 +2055,23 @@ def plan(sheets, quote_path=None, ncc="NCC", date="", opts=None, pdf_pages=None)
                 w["sure"], w["why"] = False, "SL x đơn giá ≠ thành tiền ở báo giá" + (", " + w["why"] if w["why"] else "")
             elif chk["ok"] is False and w["sure"]:
                 w["sure"], w["why"] = False, "báo giá không khớp tổng" + (", " + w["why"] if w["why"] else "")
+    # BÁO GIÁ CẬP NHẬT (18.12.2026 – "ghi đè, giá nào thay đổi ghi chữ đỏ"): so giá mới với giá đang có; trùng giá -> giữ nguyên ô,
+    # không tô đỏ; đổi giá / ô trống được điền -> chữ ĐỎ. Ô cũ là số gõ tay (không công thức) = không rõ nguồn -> "cần xem", hỏi trước.
+    # Lần điền thường: chữ đen (kể cả ô nội suy/ngoại suy cáp – màu theo yêu cầu của lần gọi).
+    for p in res:
+        keep = []
+        for w in p["writes"]:
+            ov = w.pop("_oldv", None)
+            w["red"] = bool(opts.get("update"))
+            if w.get("overwrite") and isinstance(ov, (int, float)) and not isinstance(ov, bool):
+                if abs(ov - w["value"]) <= 0.5:
+                    p["info"].append(f"{w['addr']}: giá không đổi ({ov:,.0f}) – giữ nguyên, không tô đỏ")
+                    continue
+                if not str(w.get("old") or "").startswith("="):
+                    w["sure"] = False
+                    w["why"] = f"giá cũ {ov:,.0f} là số gõ tay, không rõ nguồn – xác nhận trước khi thay" + (", " + w["why"] if w["why"] else "")
+            keep.append(w)
+        p["writes"] = keep
     if any(OPTION_MSG in x for x in qinfo):           # nhiều phương án: không tự chọn -> mọi ô cần xem
         for p in res:
             for w in p["writes"]:
@@ -2176,7 +2367,7 @@ def apply_plan(wb, P, include="sure"):
                 continue
             c.value = w["formula"]
             c.number_format = P.get("numfmt") or NUMFMT
-            c.font = Font(name="Arial", size=10, bold=False, color="FF0000" if w.get("interp") else "000000")   # nội suy: chữ đỏ
+            c.font = Font(name="Arial", size=10, bold=False, color="FF0000" if w.get("red") else "000000")   # báo giá cập nhật: ô đổi giá chữ đỏ (18.12.2026)
             c.alignment = Alignment(horizontal="right", vertical=c.alignment.vertical, wrap_text=c.alignment.wrap_text)
             if w.get("note"):
                 c.comment = Comment(w["note"], "TPM")
@@ -2216,6 +2407,7 @@ def _cli(argv):
     ap.add_argument("--update", action="store_true", help="báo giá cập nhật: ghi đè cột cũ của NCC/hãng này")
     ap.add_argument("--fee", default="", choices=["", "prelim"], help="phụ phí: trống = chưa trả lời (giá gốc) | prelim")
     ap.add_argument("--noi-suy-cap", action="store_true", help="CHỈ khi người dùng yêu cầu: nội suy giá cáp (theo lõi, rồi tiết diện)")
+    ap.add_argument("--ngoai-suy-cap", action="store_true", help="CHỈ khi người dùng nói rõ 'ngoại suy': đường thẳng qua 2 mốc gần nhất (độ tin cậy thấp)")
     ap.add_argument("--cot-noi-suy", default="", help="BẮT BUỘC khi nội suy (HỎI người dùng): NCC = cột của NCC có giá dùng để nội suy (ưu tiên), hoặc cột khác V / SUPP5")
     ap.add_argument("--rate", default=None, help="tỷ giá khi báo giá ngoại tệ (USD…): giá ghi =giá*tỷ giá")
     ap.add_argument("--mult", default=None, help="hệ số người dùng nhân thêm (VD 1.69): =giá*tỷ giá*1.69")
@@ -2229,8 +2421,8 @@ def _cli(argv):
     names = a.sheets or [n for n in wf.sheetnames if n not in (HANDOFF_SHEET, "INDEX", "RATE")]
     grids = [OpenpyxlGrid(wf[n], wv[n]) for n in names]
     opts = {"brand": a.brand, "discount": a.discount, "suffix": a.suffix, "update": a.update, "fee": a.fee, "total": a.total,
-            "interp_cable": a.noi_suy_cap, "interp_col": a.cot_noi_suy, "rate": a.rate, "mult": a.mult}
-    if a.noi_suy_cap and not a.cot_noi_suy:
+            "interp_cable": a.noi_suy_cap, "extrap_cable": a.ngoai_suy_cap, "interp_col": a.cot_noi_suy, "rate": a.rate, "mult": a.mult}
+    if (a.noi_suy_cap or a.ngoai_suy_cap) and not a.cot_noi_suy:
         ap.error("nội suy cần --cot-noi-suy: HỎI người dùng điền giá nội suy vào cột nào")
     is_pdf = a.quote.lower().endswith(".pdf")
     P = plan(grids, None if is_pdf else a.quote, a.ncc, a.date, opts, pdf_pages_from_file(a.quote) if is_pdf else None)
