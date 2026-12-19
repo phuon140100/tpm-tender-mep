@@ -31,7 +31,7 @@ Chủ repo: GitHub `phuon140100`. Bất kỳ tài khoản Claude nào (Claude Co
 - Lỗi gặp ở file thật → thêm bẫy GIẢ LẬP vào `make_fixture.py` (không chép số liệu/tên dự án thật).
 
 ## Logo / icon
-- Icon = biểu tượng chữ T của thương hiệu TPM (gốc: `PhanMemTenderMEP/tpm/tai_nguyen/tao_bieu_tuong.py`, nền `#F4E06E` bo góc rx 52/256, chữ T `#26241F`). Vẽ lại: `cd tests && node ve-icon.mjs`.
+- Icon = biểu tượng **TPM Tender** của họ ứng dụng TPM (19.12.2026: chữ T trắng trên tấm chàm `#4C5BD4` + tờ lưới bảng tính; trước là chữ T đen nền vàng). Họ TPM: T Tender = add-in này · B BIM = phần mềm cửa sổ IFC/3D/4D · Q QS · S Site. Nguồn duy nhất: repo `tpm-qs-mep/thuong_hieu/` (`ho_ung_dung.json`, `tao_bo_nhan_dien.py`). Chép sang add-in: `cd tests && node ve-icon.mjs`.
 - Excel lưu đệm icon ribbon theo URL: đổi icon thì tăng `?v=` ở mọi URL icon trong `addin/manifest.xml` + tăng `<Version>`; máy đã cài chạy lại lệnh cài. Nếu ribbon vẫn icon cũ: đóng hết Excel, xóa `%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\AppCommands\...\b8e47848-…` rồi Add lại 1 lần từ tab SHARED FOLDER.
 
 ## Quy trình sửa (copy làm checklist)

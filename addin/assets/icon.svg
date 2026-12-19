@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="52" fill="#F4E06E"/><polygon points="34,58 222,58 198,102 152,102 152,190 104,218 104,102 58,102" fill="#26241F"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="stender" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8A97F2"/><stop offset="1" stop-color="#4C5BD4"/></linearGradient>
+<linearGradient id="dtender" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A47B8"/><stop offset="1" stop-color="#232C8C"/></linearGradient></defs>
+<rect x="290" y="90" width="670" height="830" rx="110" fill="url(#stender)"/>
+<path d="M134 250H530a70 70 0 0 1 70 70V636L450 786H134a70 70 0 0 1-70-70V320a70 70 0 0 1 70-70z" fill="url(#dtender)"/>
+<text x="324" y="520" text-anchor="middle" dominant-baseline="central" font-family="Bahnschrift, 'Segoe UI', sans-serif" font-weight="700" font-size="400" fill="#fff">T</text>
+</svg>
