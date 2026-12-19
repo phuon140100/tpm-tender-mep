@@ -983,6 +983,7 @@ async function widenPane() {
 }
 // giao diện (thanh bước, dải file, giao diện tối) – js/ui.mjs, lỗi nạp không làm hỏng add-in
 let UI = null;
+import("./fx.mjs" + QV).then((m) => m.initFx()).catch((e) => console.warn("Không nạp được hiệu ứng fx.mjs:", e));
 const uiReady = import("./ui.mjs" + QV).then((m) => { UI = m; m.initUi(); }).catch((e) => console.warn("Không nạp được ui.mjs:", e));
 if (window.Office) Office.onReady((info) => { S.inExcel = info.host === Office.HostType.Excel; if (S.inExcel) widenPane(); uiReady.then(() => UI && (UI.applyTheme(), UI.refreshFileBar())); warmUp(); });
 else warmUp();

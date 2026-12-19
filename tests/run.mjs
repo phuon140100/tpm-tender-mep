@@ -395,6 +395,11 @@ json.dumps({"got": got, "valve": suggest("P", "Flanged gate valve Van cổng m�
     if (!/html\[data-theme="dark"\]\s*\{[^}]*--card/.test(css)) throw new Error("thiếu bộ màu giao diện tối");
     if (/[;{]\s*background:\s*#fff;/.test(css.split("/* Nút mũi tên")[0])) throw new Error("CSS nền còn mã màu trắng cứng – dùng biến để có giao diện tối");
     if (/Chọn file BOQ/.test(app)) throw new Error("còn lời nhắc dùng \"Chọn file BOQ\" đã bỏ");
+    // (19.12.2026) hiệu ứng chuyển động: fx.mjs nạp không chặn; tôn trọng giảm chuyển động; KPI đếm lên trả đúng chữ gốc
+    if (!/import\("\.\/fx\.mjs" \+ QV\)\.then\([\s\S]{0,80}\.catch\(/.test(app)) throw new Error("nạp fx.mjs phải có .catch");
+    if (!/prefers-reduced-motion: reduce\) \{\s*\*, \*::before/.test(css)) throw new Error("thiếu tắt hiệu ứng khi giảm chuyển động");
+    const fx = await readFile(path.join(ROOT, "addin/js/fx.mjs"), "utf8");
+    if (!/k < 1 \? fmt\(cur\) : txt/.test(fx)) throw new Error("KPI đếm lên phải trả lại đúng chữ gốc");
     ok(`giao diện khớp mã (${ids.length} id), lệnh Điền giá NCC đã nối, Chuyển cho Claude tự chép câu lệnh`);
   } catch (e) { bad("giao diện add-in", e); }
 
